@@ -87,7 +87,6 @@ export class EnrollmentsService implements OnModuleInit {
       data: {
         kind: 'ENROLLMENT',
         studentId,
-        tutorId: student.tutorId,
         enrollmentId,
         studentName: student.fullName,
         payerContact: student.payerContact as Prisma.InputJsonValue,

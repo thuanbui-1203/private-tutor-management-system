@@ -10,7 +10,6 @@ const CLASS_ID = '22222222-2222-4222-8222-222222222222';
 
 const student = (over: object = {}) => ({
   id: STUDENT_ID,
-  tutorId: 't',
   fullName: 'Nguyễn An',
   email: null,
   dob: '2012-05-04',

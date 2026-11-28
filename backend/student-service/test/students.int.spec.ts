@@ -118,11 +118,8 @@ describe('Student: Student and Parent records (#9)', () => {
   it('creates a minor with a primary Parent: Parent pays, Parent is invited, StudentCreated published', async () => {
     const lan = `lan.${randomUUID().slice(0, 6)}@example.com`;
     const res = await minorWithParents([parent(true, lan), parent(false)]).expect(201);
-    expect(res.body).toMatchObject({
-      payer: 'PRIMARY_PARENT',
-      note: 'yếu hình học',
-      tutorId: tutor['x-user-id'],
-    });
+    expect(res.body).toMatchObject({ payer: 'PRIMARY_PARENT', note: 'yếu hình học' });
+    expect(res.body).not.toHaveProperty('tutorId'); // a centre Student (docs/08 C9)
     expect(res.body.invitation).toMatchObject({ status: 'sent', to: 'PARENT', email: lan });
     expect(invitations.at(-1)).toEqual({
       email: lan,
@@ -133,6 +130,7 @@ describe('Student: Student and Parent records (#9)', () => {
 
     const [created] = await outboxFor(res.body.id);
     expect(created.event_type).toBe('StudentCreated');
+    expect(created.data).not.toHaveProperty('tutorId');
     expect(created.data.payerContact).toEqual({
       name: 'Nguyễn Thị Lan',
       phone: '0901234567',
@@ -288,7 +286,6 @@ describe('Student: Student and Parent records (#9)', () => {
     expect(InternalStudentResponse.parse(res.body)).toEqual({
       id: s.id,
       fullName: 'Trần Minh An',
-      tutorId: tutor['x-user-id'],
       status: 'ACTIVE',
       payerContact: { name: 'Nguyễn Thị Lan', phone: '0901234567', email: 'payer@example.com' },
     });

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   enqueueEvent,
+  HttpError,
   recordChange,
   todayInVietnam,
   type AuthUser,
@@ -62,16 +63,28 @@ export class EnrollmentsService {
       throw new ConflictException('this Student is already enrolled in the class (BR-CL-03)');
     }
 
+    const requestedByTutor = actor.role === 'TUTOR' ? actor.id : null;
     const lookup = await this.students.lookup(studentId);
     if (lookup.kind === 'not-found') throw new UnprocessableEntityException('unknown Student');
-    if (lookup.kind === 'found') this.checkStudent(cls, lookup.student);
+    let confirmed = lookup.kind === 'found';
+    if (lookup.kind === 'found') {
+      this.checkStudent(lookup.student);
+      if (requestedByTutor) {
+        const may = await this.tutorMayEnroll(requestedByTutor, studentId);
+        // Same answer as an unknown id: a Tutor never learns about Students they do not teach.
+        if (may === 'no') throw new UnprocessableEntityException('unknown Student');
+        confirmed = may === 'yes';
+      }
+    }
 
     const enrollment = await this.prisma.$transaction(async (tx) => {
       await this.lockSeat(tx, cls);
-      const data =
-        lookup.kind === 'found'
+      const data = {
+        requestedByTutor,
+        ...(confirmed && lookup.kind === 'found'
           ? this.admitted(cls, lookup.student.fullName)
-          : { status: 'PENDING' as const, studentName: PLACEHOLDER_NAME, paymentDeadline: null };
+          : { status: 'PENDING' as const, studentName: PLACEHOLDER_NAME, paymentDeadline: null }),
+      };
       const saved = existing
         ? await tx.enrollment.update({
             where: { id: existing.id },
@@ -245,7 +258,11 @@ export class EnrollmentsService {
     let resolved = 0;
     for (const e of pending) {
       const lookup = await this.students.lookup(e.studentId);
-      if (lookup.kind === 'unavailable') {
+      const may =
+        lookup.kind === 'found' && e.requestedByTutor
+          ? await this.tutorMayEnroll(e.requestedByTutor, e.studentId)
+          : 'yes';
+      if (lookup.kind === 'unavailable' || may === 'unavailable') {
         if (now.getTime() - e.createdAt.getTime() > PENDING_TIMEOUT_MS) {
           await this.prisma.enrollment.update({
             where: { id: e.id },
@@ -255,10 +272,7 @@ export class EnrollmentsService {
         }
         continue;
       }
-      const valid =
-        lookup.kind === 'found' &&
-        lookup.student.tutorId === e.class.tutorId &&
-        lookup.student.status === 'ACTIVE';
+      const valid = lookup.kind === 'found' && may === 'yes' && lookup.student.status === 'ACTIVE';
       await this.prisma.$transaction(async (tx) => {
         if (!valid || e.class.status !== 'OPEN') {
           await tx.enrollment.update({
@@ -318,10 +332,23 @@ export class EnrollmentsService {
     );
   }
 
-  private checkStudent(cls: Class, student: InternalStudentResponse) {
-    if (student.tutorId !== cls.tutorId) {
-      throw new UnprocessableEntityException('the Student belongs to another Tutor');
+  /**
+   * A Student belongs to the centre (docs/08 C9). Admin / Staff enroll anyone; a Tutor only a
+   * Student they teach (or taught) or added themselves, i.e. student-service says `tutor`.
+   */
+  private async tutorMayEnroll(
+    tutorId: string,
+    studentId: string,
+  ): Promise<'yes' | 'no' | 'unavailable'> {
+    try {
+      return (await this.students.relation(studentId, tutorId)) === 'tutor' ? 'yes' : 'no';
+    } catch (err) {
+      if (err instanceof HttpError) throw err; // a real answer (4xx), not an outage
+      return 'unavailable';
     }
+  }
+
+  private checkStudent(student: InternalStudentResponse) {
     if (student.status !== 'ACTIVE') {
       throw new UnprocessableEntityException(`a ${student.status} Student cannot be enrolled`);
     }
@@ -350,6 +377,7 @@ export class EnrollmentsService {
     return enqueueEvent(exec(tx), 'StudentEnrolled', {
       enrollmentId: e.id,
       classId: cls.id,
+      tutorId: cls.tutorId,
       studentId: e.studentId,
       studentName: e.studentName,
       feeType: cls.feeType,

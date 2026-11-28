@@ -136,7 +136,6 @@ export class LifecycleService implements OnApplicationBootstrap, OnApplicationSh
       await enqueueEvent(tx as unknown as SqlExecutor, 'StudentUpdated', {
         studentId: id,
         fullName: pseudonym,
-        tutorId: student.tutorId,
         payerContact: { name: pseudonym, email: `anonymised-${id}@example.invalid` },
       });
     });

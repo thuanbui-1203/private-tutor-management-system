@@ -96,7 +96,6 @@ describe('Billing: monthly close, overdue and void-and-replace (#19)', () => {
     const studentId = randomUUID();
     await deliver('StudentCreated', {
       studentId,
-      tutorId,
       fullName: name,
       payerContact: { name: 'Lan', email: 'lan@example.com' },
     });
@@ -295,7 +294,6 @@ describe('Billing: monthly close, overdue and void-and-replace (#19)', () => {
     const [sep] = await invoicesOf(studentId);
     await deliver('StudentUpdated', {
       studentId,
-      tutorId,
       fullName: 'Nguyễn Bình',
       payerContact: { name: 'Hà', phone: '0901234567' },
     });
@@ -348,7 +346,6 @@ describe('Billing: monthly close, overdue and void-and-replace (#19)', () => {
         data: {
           kind: 'MONTHLY',
           studentId,
-          tutorId,
           studentName: 'x',
           payerContact: {},
           period: '2027-09',

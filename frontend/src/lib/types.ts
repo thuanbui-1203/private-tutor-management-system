@@ -40,9 +40,9 @@ export interface ParentView {
   email?: string | null;
 }
 
+/** A Student of the centre (docs/08 C9): no single Tutor; Tutors see the ones they teach. */
 export interface StudentView {
   id: string;
-  tutorId: string;
   fullName: string;
   email: string | null;
   dob: string;

@@ -291,7 +291,6 @@ test("a Student's balance on their page, and the revenue report", async ({ page 
     'GET /students/:id': {
       body: {
         id: STUDENT_ID,
-        tutorId: 't',
         fullName: 'Nguyễn An',
         email: null,
         dob: '2012-05-04',

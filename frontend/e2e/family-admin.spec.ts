@@ -13,7 +13,6 @@ const INVOICE_ID = '77777777-7777-4777-8777-777777777777';
 
 const child = (id: string, fullName: string, over: object = {}) => ({
   id,
-  tutorId: 't',
   fullName,
   email: null,
   dob: '2012-05-04',
@@ -309,7 +308,9 @@ test('Admin: Tutors list; disabling one with open Classes explains BR-CL-08; dis
   await expect(page.getByRole('link', { name: 'Doanh thu' })).toBeVisible();
 });
 
-test('Admin creating a Student does it on their own account (tutorId)', async ({ page }) => {
+test('Admin creating a Student makes a centre Student: no Tutor named (docs/08 C9)', async ({
+  page,
+}) => {
   const api = await as('ADMIN', page, {
     'GET /users': { body: [] },
     'POST /students': {
@@ -324,5 +325,7 @@ test('Admin creating a Student does it on their own account (tutorId)', async ({
   await page.getByLabel('Số điện thoại phụ huynh 1').fill('0901234567');
   await page.getByRole('button', { name: 'Lưu học sinh' }).click();
   await expect(main(page).getByText('Đã thêm học sinh Lê Chi')).toBeVisible();
-  expect(api.find('POST', '/students')[0].body).toMatchObject({ tutorId: users.ADMIN!.userId });
+  const body = api.find('POST', '/students')[0].body;
+  expect(body).toMatchObject({ fullName: 'Lê Chi', dob: '2014-03-02' });
+  expect(body).not.toHaveProperty('tutorId');
 });

@@ -29,8 +29,12 @@ _Tránh dùng_: Guardian
 _Tránh dùng_: Activation email, signup link
 
 **Student** – Học sinh:
-Người học ghi danh vào một hoặc nhiều lớp. Mặc định mọi học sinh đều có tài khoản; học sinh dưới 18 tuổi phải có thông tin người giám hộ.
-_Tránh dùng_: Pupil, child, "con" (trừ khi nói từ góc nhìn phụ huynh)
+Người học của **trung tâm**, ghi danh vào một hoặc nhiều lớp, có thể với nhiều giáo viên; không thuộc riêng giáo viên nào (không có `tutorId`, [docs/08 C9](docs/08-trung-tam-spec.md)). Mặc định mọi học sinh đều có tài khoản; học sinh dưới 18 tuổi phải có thông tin người giám hộ.
+_Tránh dùng_: Pupil, child, "con" (trừ khi nói từ góc nhìn phụ huynh), "học sinh của giáo viên X"
+
+**Tutor of a Student** – Giáo viên dạy học sinh (`TutorStudent`):
+Quan hệ suy ra từ ghi danh: giáo viên có lớp mà học sinh đã được ghi danh (`StudentEnrolled`), kể cả lớp em đã rời, hoặc giáo viên đã tự thêm học sinh đó để ghi danh vào lớp mình. Chỉ quan hệ này cho giáo viên xem hồ sơ học sinh; Admin và Giáo vụ xem mọi học sinh.
+_Tránh dùng_: chủ sở hữu học sinh, owner
 
 **Payer** – Người thanh toán:
 Người duy nhất của mỗi học sinh nhận và thanh toán hóa đơn. Với học sinh chưa đủ 18 tuổi là phụ huynh chính; với người học đã trưởng thành là chính học sinh đó.
@@ -144,7 +148,7 @@ _Tránh dùng_: Hashing, ẩn danh (Anonymisation là việc khác)
 
 ### Mô hình trung tâm ([docs/08](docs/08-trung-tam-spec.md), [ADR-0010](docs/adr/0010-centre-model.md))
 
-Các thuật ngữ dưới đây được cài đặt dần theo phase P1–P6 của docs/08; tên trong code đã chốt từ bây giờ.
+Các thuật ngữ dưới đây được cài đặt dần theo phase P2–P6 của docs/08; tên trong code đã chốt từ bây giờ. P1 (học sinh thuộc trung tâm, "Giáo viên dạy học sinh") đã cài đặt, xem mục Student ở trên.
 
 **Family link** – Liên kết gia đình (`FamilyLink`):
 Việc gắn một tài khoản phụ huynh với hồ sơ một học sinh (hoặc ngược lại), chỉ thành khi cả hai bên xác nhận: bằng lời mời qua email, link, hoặc mã 6 chữ số dùng một lần, hiệu lực 72 giờ, được băm khi lưu. Phụ huynh đầu tiên được liên kết là phụ huynh chính. Tự đăng ký cùng email không bao giờ tự liên kết.

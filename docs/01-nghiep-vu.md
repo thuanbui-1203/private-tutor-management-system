@@ -18,7 +18,7 @@
 |---|---|---|
 | `ADMIN` | Chủ trung tâm | Toàn bộ dữ liệu, báo cáo doanh thu, quản lý giáo viên |
 | `STAFF` | Giáo vụ ([docs/08 C2](08-trung-tam-spec.md)) | Vận hành trung tâm trên dữ liệu của mọi giáo viên: duyệt hồ sơ gia sư, học sinh, lớp, lịch, điểm danh, hóa đơn, ghi nhận thanh toán. **Không** chi lương, không xem số tài khoản ngân hàng đầy đủ, không xem nhật ký, không xem doanh thu, không phân quyền. Chỉ Admin cấp / thu hồi (BR-AU-03) |
-| `TUTOR` | Giáo viên | Chỉ học sinh, lớp, lịch, hóa đơn do mình quản lý (`tutor_id = mình`) |
+| `TUTOR` | Giáo viên | Lớp, lịch do mình dạy (`tutor_id = mình`); học sinh mình dạy hoặc đã dạy (suy ra từ ghi danh vào lớp của mình) hoặc mình vừa thêm; hóa đơn có dòng học phí của lớp mình. Học sinh thuộc trung tâm, không thuộc riêng giáo viên nào ([docs/08 C9](08-trung-tam-spec.md)) |
 | `PARENT` | Phụ huynh | Chỉ dữ liệu của con mình (bảng `student_parents`); chỉ phụ huynh chính xem học phí |
 | `STUDENT` | Học sinh | Chỉ dữ liệu của bản thân; chỉ xem học phí khi đã đủ 18 tuổi và là người thanh toán (Payer) của chính mình |
 | `SYSTEM` | Tác vụ định kỳ (cron) | Chốt hóa đơn, nhắc lịch, đánh dấu quá hạn |
@@ -168,11 +168,11 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 |---|---|---|---|---|
 | `UserRegistered` | `user.registered` | Identity | userId, email, role, selfRegistered? | Student, Notification |
 | `InvitationCreated` | `invitation.created` | Identity | invitationId, userId, email, expiresAt | Notification |
-| `StudentCreated` / `StudentUpdated` | `student.created` / `student.updated` | Student | studentId, fullName, tutorId, payerContact | Billing, Notification |
+| `StudentCreated` / `StudentUpdated` | `student.created` / `student.updated` | Student | studentId, fullName, payerContact | Billing, Notification |
 | `StudentStatusChanged` | `student.status-changed` | Student | studentId, from, to | Class, Billing |
 | `ClassCreated` / `ClassUpdated` | `class.created` / `class.updated` | Class | classId, tutorId, feeType, feeAmount, chargeAbsent, effectiveFrom | Billing, Schedule |
 | `ClassClosed` | `class.closed` | Class | classId | Schedule |
-| `StudentEnrolled` | `enrollment.enrolled` | Class | enrollmentId, classId, studentId, studentName, feeType, status, joinedAt | Schedule, Billing (lớp `MONTHLY` → hóa đơn ghi danh) |
+| `StudentEnrolled` | `enrollment.enrolled` | Class | enrollmentId, classId, tutorId?, studentId, studentName, feeType, status, joinedAt | Schedule, Billing (lớp `MONTHLY` → hóa đơn ghi danh), Student (giáo viên của lớp được xem học sinh, docs/08 P1) |
 | `EnrollmentConfirmed` | `enrollment.confirmed` | Schedule | enrollmentId, classId, studentId | Class, Notification (gửi email chào mừng, BR-NO-01) |
 | `EnrollmentSyncFailed` | `enrollment.sync-failed` | Schedule | enrollmentId, classId, studentId, error | Class (bù trừ → `REJECTED`) |
 | `StudentWithdrawn` | `enrollment.withdrawn` | Class | enrollmentId, classId, studentId, reason (`REQUESTED`, `UNPAID`, `CLASS_CLOSED`, `STUDENT_STATUS`, `SYNC_FAILED`) | Schedule, Billing |
@@ -229,7 +229,7 @@ Thuật ngữ chuẩn nằm ở [GLOSSARY.md](../GLOSSARY.md); quyết định k
 |---|---|
 | BR-AU-01 | Mỗi người dùng giữ đúng 1 vai trò. Admin có thể sở hữu lớp như một giáo viên. |
 | BR-AU-02 | Lời mời kích hoạt dùng 1 lần, hiệu lực 7 ngày; gửi lại sẽ thu hồi link cũ. |
-| BR-AU-03 | Vai trò `STAFF` (Giáo vụ) chỉ do Admin cấp hoặc thu hồi; không ai tự chọn `STAFF` hay `ADMIN` khi đăng ký, và `ADMIN` chỉ đến từ `ADMIN_EMAILS`, không cấp qua màn "Người dùng". Giáo vụ không dạy: học sinh và lớp Giáo vụ tạo phải ghi giáo viên phụ trách (`tutorId`). Giáo vụ không chi lương, không xem số tài khoản ngân hàng đầy đủ (kể cả mã VietQR của hóa đơn), nhật ký, doanh thu, không phân quyền và không ẩn danh học sinh ([docs/08 C2](08-trung-tam-spec.md)). |
+| BR-AU-03 | Vai trò `STAFF` (Giáo vụ) chỉ do Admin cấp hoặc thu hồi; không ai tự chọn `STAFF` hay `ADMIN` khi đăng ký, và `ADMIN` chỉ đến từ `ADMIN_EMAILS`, không cấp qua màn "Người dùng". Giáo vụ không dạy: lớp Giáo vụ tạo phải ghi giáo viên phụ trách (`tutorId`); học sinh thì thuộc trung tâm, không ghi giáo viên (docs/08 C9). Giáo vụ không chi lương, không xem số tài khoản ngân hàng đầy đủ (kể cả mã VietQR của hóa đơn), nhật ký, doanh thu, không phân quyền và không ẩn danh học sinh ([docs/08 C2](08-trung-tam-spec.md)). |
 | BR-ST-04 | Mọi học sinh có tài khoản theo mặc định (tạo lời mời khi thêm học sinh). Dưới 18 tuổi bắt buộc có thông tin phụ huynh; lời mời gửi cho học sinh nếu em có email, và cho cả phụ huynh chính (nếu có email và chưa có tài khoản); em chưa có email thì chỉ mời phụ huynh chính. Lời mời được gửi qua email. |
 | BR-ST-05 | Mỗi học sinh có 1 người thanh toán (Payer) duy nhất: phụ huynh chính, hoặc chính học sinh nếu đã đủ 18 tuổi. Đủ 18 tuổi không tự đổi Payer. |
 | BR-ST-06 | Một học sinh có thể có nhiều phụ huynh, đúng 1 phụ huynh chính. Phụ huynh phụ xem lịch, điểm, nhận xét nhưng không xem học phí. |

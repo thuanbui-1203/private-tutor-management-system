@@ -136,8 +136,8 @@ Gmail SMTP với App Password (cần bật xác minh 2 bước). Giới hạn Gm
 | Phần | Thay đổi |
 |---|---|
 | Service mới | tutor-service, academic-service (mỗi service một database, ADR-0003) |
-| `Student.tutorId` | Bỏ quan hệ một học sinh – một gia sư; quyền suy ra từ ghi danh (`tutor ↔ class ↔ student`). **Rủi ro nhất**: mọi kiểm tra quyền ở student, class, schedule, billing dựa vào trường này. Làm theo bước: thêm bảng quan hệ → ghi song song → chuyển đọc → xóa cột |
-| Hóa đơn | `tutorId` trên hóa đơn chuyển thành theo dòng phí; QR trỏ về trung tâm |
+| `Student.tutorId` | Bỏ quan hệ một học sinh – một gia sư; quyền suy ra từ ghi danh (`tutor ↔ class ↔ student`). **Rủi ro nhất**: mọi kiểm tra quyền ở student, class, schedule, billing dựa vào trường này. Làm theo bước: thêm bảng quan hệ → ghi song song → chuyển đọc → xóa cột. **Đã làm** ở [docs/08 P1](08-trung-tam-spec.md) (bảng `tutor_students`) |
+| Hóa đơn | `tutorId` trên hóa đơn chuyển thành theo dòng phí; QR trỏ về trung tâm. **Đã làm** ở docs/08 P1: bỏ `invoices.tutor_id`, giữ `invoice_items.tutor_id`; hóa đơn nhiều giáo viên thì QR về trung tâm (khi `PAYOUT_MODE` bật thì mọi hóa đơn về trung tâm như trước) |
 | ADR | 0001 (thêm: tự đăng ký + duyệt), 0004 (chỉ Google), 0006 (QR trung tâm), mới: 0007 file trên RTDB, 0008 chi trả qua port, 0009 xác minh gia sư |
 | Event mới | `TutorSubmitted`, `TutorVerified`, `TutorSuspended`, `LearningRequestCreated`, `MaterialPublished`, `AssignmentCreated`, `SubmissionGraded`, `WorkItemEligible`, `PayrollFunded`, `PayoutSettled` |
 

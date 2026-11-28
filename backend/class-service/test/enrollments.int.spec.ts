@@ -20,10 +20,12 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
   let app: INestApplication;
   let fakeStudents: Server;
   let studentServiceUp = true;
-  /** studentId → what student-service knows. */
-  const known = new Map<string, { tutorId: string; status: string; fullName: string }>();
-  /** `${studentId}:${userId}` → relation. */
+  /** studentId → what student-service knows (a centre Student: no Tutor, docs/08 C9). */
+  const known = new Map<string, { status: string; fullName: string }>();
+  /** `${studentId}:${userId}` → relation ('tutor' = teaches or added them). */
   const relations = new Map<string, string>();
+  /** Fails only the /access call, as if student-service went down between two calls. */
+  let accessUp = true;
   const tutor = as('TUTOR');
 
   beforeAll(async () => {
@@ -39,6 +41,7 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
       const s = known.get(id);
       if (!s) return json(404);
       if (sub === 'access') {
+        if (!accessUp) return void res.writeHead(503).end();
         const userId = url.searchParams.get('userId')!;
         return json(200, {
           studentId: id,
@@ -65,9 +68,11 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
 
   const http = () => request(app.getHttpServer());
   const service = () => app.get(EnrollmentsService);
-  const studentOf = (owner = tutor, status = 'ACTIVE') => {
+  /** A centre Student that `teacher` teaches (or added); null = nobody teaches them yet. */
+  const studentOf = (teacher: Record<string, string> | null = tutor, status = 'ACTIVE') => {
     const id = randomUUID();
-    known.set(id, { tutorId: owner['x-user-id'], status, fullName: `Học sinh ${id.slice(0, 4)}` });
+    known.set(id, { status, fullName: `Học sinh ${id.slice(0, 4)}` });
+    if (teacher) relations.set(`${id}:${teacher['x-user-id']}`, 'tutor');
     return id;
   };
   const newClass = async (body: object = {}, owner = tutor) =>
@@ -116,6 +121,7 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
     const [event] = await eventsOf(res.body.id, 'StudentEnrolled');
     expect(event).toMatchObject({
       classId,
+      tutorId: tutor['x-user-id'], // student-service derives who teaches whom from it
       studentId,
       feeType: 'PER_SESSION',
       status: 'ACTIVE',
@@ -139,8 +145,52 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
   it('rejects an invalid Student with 422', async () => {
     const classId = await newClass();
     await enroll(classId, randomUUID()).expect(422); // unknown
-    await enroll(classId, studentOf(as('TUTOR'))).expect(422); // another Tutor's
+    // A Student this Tutor does not teach: the same answer as an unknown one.
+    const other = await enroll(classId, studentOf(as('TUTOR'))).expect(422);
+    expect(other.body.message).toBe('unknown Student');
     await enroll(classId, studentOf(tutor, 'PAUSED')).expect(422);
+  });
+
+  it('who may enroll a centre Student (docs/08 P1): ADMIN, STAFF anyone; a Tutor only theirs', async () => {
+    const classId = await newClass();
+    // Nobody teaches this Student yet: the class's own Tutor may not pick them...
+    const fresh = studentOf(null);
+    await enroll(classId, fresh).expect(422);
+    // ...but Staff and an Admin may put them in any Tutor's class.
+    const byStaff = await enroll(classId, fresh, as('STAFF')).expect(201);
+    expect((await row(byStaff.body.id)).requested_by_tutor).toBeNull();
+    expect((await eventsOf(byStaff.body.id, 'StudentEnrolled'))[0].tutorId).toBe(
+      tutor['x-user-id'],
+    );
+    const byAdmin = await enroll(classId, studentOf(null), as('ADMIN')).expect(201);
+    expect(byAdmin.body.status).toBe('ACTIVE');
+    // A Tutor enrolls a Student they teach in another class (or added) and is recorded.
+    const own = await enroll(classId, studentOf()).expect(201);
+    expect((await row(own.body.id)).requested_by_tutor).toBe(tutor['x-user-id']);
+    // Parents and Students never enroll.
+    await enroll(classId, studentOf(), as('PARENT')).expect(403);
+    await enroll(classId, studentOf(), as('STUDENT')).expect(403);
+  });
+
+  it("a Tutor's PENDING enrollment is checked against that Tutor when student-service is back", async () => {
+    const classId = await newClass();
+    const notTaught = studentOf(null);
+    const taught = studentOf();
+    accessUp = false;
+    try {
+      // The lookup works but the relation cannot be checked: PENDING, never admitted blindly.
+      const a = await enroll(classId, notTaught).expect(202);
+      const b = await enroll(classId, taught).expect(202);
+      await service().reconcilePending();
+      expect((await row(a.body.id)).status).toBe('PENDING');
+      accessUp = true;
+      await service().reconcilePending();
+      expect((await row(a.body.id)).status).toBe('REJECTED');
+      expect((await row(b.body.id)).status).toBe('ACTIVE');
+      expect(await eventsOf(a.body.id, 'StudentEnrolled')).toHaveLength(0);
+    } finally {
+      accessUp = true;
+    }
   });
 
   it("refuses a duplicate, a closed class, a full class, and someone else's class", async () => {
@@ -334,6 +384,42 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
     await http().get(`/students/${studentId}/classes`).set(parent).expect(200);
     await http().get(`/students/${studentId}/classes`).set(as('PARENT')).expect(404);
     await http().get(`/students/${studentId}/classes`).set(as('TUTOR')).expect(404);
+  });
+
+  it("a Student's classes for each of the five roles (docs/08 P1)", async () => {
+    // One centre Student in two Tutors' classes.
+    const math = as('TUTOR');
+    const english = as('TUTOR');
+    const studentId = studentOf(math);
+    relations.set(`${studentId}:${english['x-user-id']}`, 'tutor');
+    const mathClass = await newClass({}, math);
+    const englishClass = await newClass({ subject: 'Anh' }, english);
+    await enroll(mathClass, studentId, math).expect(201);
+    await enroll(englishClass, studentId, as('STAFF')).expect(201);
+    const parent = as('PARENT');
+    const self = as('STUDENT');
+    relations.set(`${studentId}:${parent['x-user-id']}`, 'primary-parent');
+    relations.set(`${studentId}:${self['x-user-id']}`, 'self');
+    const classesFor = async (who: Record<string, string>) =>
+      (await http().get(`/students/${studentId}/classes`).set(who).expect(200)).body
+        .map((c: { class: { id: string } }) => c.class.id)
+        .sort();
+    const both = [mathClass, englishClass].sort();
+
+    expect(await classesFor(as('ADMIN'))).toEqual(both);
+    expect(await classesFor(as('STAFF'))).toEqual(both);
+    expect(await classesFor(parent)).toEqual(both);
+    expect(await classesFor(self)).toEqual(both);
+    // Each Tutor sees only their own class of this Student.
+    expect(await classesFor(math)).toEqual([mathClass]);
+    expect(await classesFor(english)).toEqual([englishClass]);
+    // Anyone else: 404, never whether the Student exists.
+    for (const who of [as('TUTOR'), as('PARENT'), as('STUDENT')]) {
+      await http().get(`/students/${studentId}/classes`).set(who).expect(404);
+    }
+    // A Tutor never reads another Tutor's class or roster.
+    await http().get(`/classes/${englishClass}/students`).set(math).expect(404);
+    await http().get(`/classes/${englishClass}/students`).set(as('STAFF')).expect(200);
   });
 
   it('only a VERIFIED Tutor takes Students (BR-TU-01); the newest status wins', async () => {

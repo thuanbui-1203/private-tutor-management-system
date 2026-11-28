@@ -1,13 +1,9 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { enqueueEvent, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
 import {
   isCentreRole,
   type Contact,
+  type EventEnvelope,
   type InternalStudentAccessResponse,
   type InternalStudentResponse,
   type InternalTutorPayersResponse,
@@ -53,7 +49,6 @@ export function viewFor(student: StudentRecord, relation: Relation) {
     (relation === 'self' && student.payer === 'SELF');
   return {
     id: student.id,
-    tutorId: student.tutorId,
     fullName: student.fullName,
     email: student.email,
     dob: dateOnly(student.dob),
@@ -74,6 +69,14 @@ export function viewFor(student: StudentRecord, relation: Relation) {
   };
 }
 
+/** Parents a Tutor already knows: added by them, or a Parent of a Student they teach. */
+export const parentsKnownTo = (userId: string): Prisma.ParentWhereInput => ({
+  OR: [
+    { createdBy: userId },
+    { students: { some: { student: { tutors: { some: { tutorId: userId } } } } } },
+  ],
+});
+
 /** Which Parents are linked and who is primary: ids only, no personal data. */
 const links = (s: StudentRecord) =>
   s.parents.map(({ parentId, isPrimary }) => ({ parentId, isPrimary }));
@@ -85,13 +88,12 @@ export class StudentsService {
     private readonly identity: IdentityClient,
   ) {}
 
+  /**
+   * POST /students. The Student belongs to the centre (docs/08 C9). A Tutor who adds one sees
+   * them at once (`CREATED`), so they can enroll them in one of their Classes; everyone else
+   * who teaches them later sees them through that enrollment (`ENROLLED`).
+   */
   async create(actor: AuthUser, body: CreateStudent) {
-    const tutorId = actor.role === 'TUTOR' ? actor.id : body.tutorId;
-    if (!tutorId)
-      throw new BadRequestException('Admin / Staff must say which Tutor the Student belongs to');
-    // Staff do not teach (docs/08 C2, BR-AU-03): the Student belongs to a Tutor they name.
-    if (actor.role === 'STAFF' && tutorId === actor.id)
-      throw new BadRequestException('Staff must say which Tutor the Student belongs to (tutorId)');
     checkSinglePrimary(body.parents);
     const hasPrimaryParent = body.parents.some((p) => p.isPrimary);
     const payer: PayerKind = body.payer ?? (hasPrimaryParent ? 'PRIMARY_PARENT' : 'SELF');
@@ -100,7 +102,6 @@ export class StudentsService {
     const student = await this.prisma.$transaction(async (tx) => {
       const created = await tx.student.create({
         data: {
-          tutorId,
           fullName: body.fullName,
           dob: new Date(`${body.dob}T00:00:00Z`),
           email: body.email,
@@ -110,6 +111,11 @@ export class StudentsService {
           payer,
         },
       });
+      if (actor.role === 'TUTOR') {
+        await tx.tutorStudent.create({
+          data: { tutorId: actor.id, studentId: created.id, source: 'CREATED' },
+        });
+      }
       for (const link of body.parents) await this.link(tx, actor, created.id, link);
       const full = await tx.student.findUniqueOrThrow({
         where: { id: created.id },
@@ -146,7 +152,7 @@ export class StudentsService {
     query: { status?: Student['status']; q?: string; page: number; pageSize: number },
   ) {
     const where: Prisma.StudentWhereInput = {
-      ...(actor.role === 'TUTOR' && { tutorId: actor.id }),
+      ...(actor.role === 'TUTOR' && { tutors: { some: { tutorId: actor.id } } }),
       ...(query.status && { status: query.status }),
       ...(query.q && { fullName: { contains: query.q, mode: 'insensitive' } }),
       anonymisedAt: null,
@@ -271,10 +277,36 @@ export class StudentsService {
     return {
       id: student.id,
       fullName: student.fullName,
-      tutorId: student.tutorId,
       status: student.status,
       payerContact: payerContact(student),
     };
+  }
+
+  /** Does `tutorId` teach (or did they teach, or did they add) this Student? (docs/08 P1) */
+  async teaches(tutorId: string, studentId: string): Promise<boolean> {
+    const row = await this.prisma.tutorStudent.findUnique({
+      where: { tutorId_studentId: { tutorId, studentId } },
+    });
+    return Boolean(row);
+  }
+
+  /**
+   * StudentEnrolled: the Class's Tutor now teaches the Student. Idempotent; the first reason a
+   * Tutor could see the Student is kept. A Student unknown here (anonymised and gone, or an id
+   * that never existed) is skipped: there is no one to show.
+   */
+  async onEnrolled(event: EventEnvelope<'StudentEnrolled'>, tx: SqlExecutor): Promise<void> {
+    const { tutorId, studentId } = event.data;
+    // Events published before P1 carry no tutorId; the migration backfilled those enrollments.
+    if (!tutorId) return;
+    await tx.$executeRawUnsafe(
+      `INSERT INTO tutor_students (tutor_id, student_id, source, since)
+       SELECT $1::uuid, id, 'ENROLLED', $3::timestamptz FROM students WHERE id = $2::uuid
+       ON CONFLICT (tutor_id, student_id) DO NOTHING`,
+      tutorId,
+      studentId,
+      event.occurredAt,
+    );
   }
 
   /**
@@ -287,7 +319,7 @@ export class StudentsService {
     if (!student || student.anonymisedAt) throw new NotFoundException('student not found');
     const link = student.parents.find((p) => p.parent.userId === userId);
     const relation =
-      student.tutorId === userId
+      student.userId !== userId && (await this.teaches(userId, id))
         ? 'tutor'
         : student.userId === userId
           ? 'self'
@@ -302,10 +334,10 @@ export class StudentsService {
     return { studentId: id, userId, relation, isPayer };
   }
 
-  /** billing-service: the accounts of whoever pays for this Tutor's Students (BR-ST-05). */
+  /** billing-service: the accounts of whoever pays for the Students this Tutor teaches (BR-ST-05). */
   async payersOf(tutorId: string): Promise<InternalTutorPayersResponse> {
     const students = await this.prisma.student.findMany({
-      where: { tutorId, anonymisedAt: null },
+      where: { tutors: { some: { tutorId } }, anonymisedAt: null },
       include: WITH_PARENTS,
     });
     const userIds = new Set<string>();
@@ -334,7 +366,10 @@ export class StudentsService {
   ): Promise<{ student: StudentRecord; relation: Relation }> {
     const student = await this.prisma.student.findUnique({ where: { id }, include: WITH_PARENTS });
     if (student && !student.anonymisedAt) {
-      if (isCentreRole(actor.role) || (actor.role === 'TUTOR' && student.tutorId === actor.id)) {
+      if (
+        isCentreRole(actor.role) ||
+        (actor.role === 'TUTOR' && (await this.teaches(actor.id, student.id)))
+      ) {
         return { student, relation: 'staff' };
       }
       if (actor.role === 'STUDENT' && student.userId === actor.id)
@@ -348,7 +383,7 @@ export class StudentsService {
     throw new NotFoundException('student not found');
   }
 
-  /** The Student, if the caller is their Tutor, an Admin or Staff; 404 otherwise. */
+  /** The Student, if the caller teaches them, is an Admin or Staff; 404 otherwise. */
   async staffRecord(actor: AuthUser, id: string): Promise<StudentRecord> {
     const { student, relation } = await this.visible(actor, id);
     if (relation !== 'staff') throw new NotFoundException('student not found');
@@ -358,16 +393,13 @@ export class StudentsService {
   private async link(tx: Tx, actor: AuthUser, studentId: string, link: ParentLink): Promise<void> {
     let parentId: string;
     if ('parentId' in link) {
-      const parent = await tx.parent.findUnique({
-        where: { id: link.parentId },
-        include: { students: { include: { student: { select: { tutorId: true } } } } },
+      const parent = await tx.parent.findFirst({
+        where: {
+          id: link.parentId,
+          ...(!isCentreRole(actor.role) && parentsKnownTo(actor.id)),
+        },
       });
-      const mine =
-        parent &&
-        (isCentreRole(actor.role) ||
-          parent.createdBy === actor.id ||
-          parent.students.some((s) => s.student.tutorId === actor.id));
-      if (!mine) throw new NotFoundException(`parent ${link.parentId} not found`);
+      if (!parent) throw new NotFoundException(`parent ${link.parentId} not found`);
       parentId = parent.id;
     } else {
       // The same Parent typed in again for a sibling: reuse the record this Tutor already has.
@@ -375,10 +407,7 @@ export class StudentsService {
         ? await tx.parent.findFirst({
             where: {
               email: { equals: link.email, mode: 'insensitive' },
-              OR: [
-                { createdBy: actor.id },
-                { students: { some: { student: { tutorId: actor.id } } } },
-              ],
+              ...parentsKnownTo(actor.id),
             },
           })
         : null;
@@ -410,7 +439,6 @@ export class StudentsService {
     await enqueueEvent(tx as unknown as SqlExecutor, type, {
       studentId: s.id,
       fullName: s.fullName,
-      tutorId: s.tutorId,
       payerContact: payerContact(s),
     });
   }

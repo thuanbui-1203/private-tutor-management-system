@@ -19,7 +19,7 @@ import { z } from 'zod';
 import type { Invoice, Payment, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { BankAccountsService } from '../bank/bank-accounts.service';
-import { InvoiceAccess } from '../invoices/invoice-access';
+import { InvoiceAccess, invoicesOfTutor } from '../invoices/invoice-access';
 import { dateOnly, deriveStatus, LedgerService } from '../invoices/ledger.service';
 import { vietQrPayload } from './vietqr';
 
@@ -165,11 +165,15 @@ export class PaymentsService {
   /** GET /billing/students/{id}/balance: what is still owed, Invoice by Invoice. */
   async balance(actor: AuthUser, studentId: string) {
     const student = await this.prisma.studentSnapshot.findUnique({ where: { studentId } });
-    if (!student || !(await this.access.allowed(actor, studentId, student.tutorId))) {
+    if (!student || !(await this.access.allowed(actor, studentId))) {
       throw new NotFoundException('student not found');
     }
     const invoices = await this.prisma.invoice.findMany({
-      where: { studentId, status: { in: [...PAYABLE] } },
+      where: {
+        studentId,
+        status: { in: [...PAYABLE] },
+        ...(actor.role === 'TUTOR' && invoicesOfTutor(actor.id)),
+      },
       orderBy: [{ dueDate: 'asc' }, { period: 'asc' }],
     });
     const rows = [];
@@ -187,7 +191,13 @@ export class PaymentsService {
       });
     }
     const draft = await this.prisma.invoice.findFirst({
-      where: { studentId, kind: 'MONTHLY', status: 'DRAFT', period: currentPeriod() },
+      where: {
+        studentId,
+        kind: 'MONTHLY',
+        status: 'DRAFT',
+        period: currentPeriod(),
+        ...(actor.role === 'TUTOR' && invoicesOfTutor(actor.id)),
+      },
     });
     return {
       studentId,
@@ -203,7 +213,8 @@ export class PaymentsService {
   /**
    * GET /billing/reports/revenue?from=YYYY-MM&to=YYYY-MM. `billed`: lines of issued Invoices by
    * the month they are for; `collected`: Payments minus Reversals by the month received (Vietnam
-   * time). A Tutor sees their own lines (`tutor_id`) and their Students' Payments; Admin all.
+   * time). A Tutor sees their own lines (`tutor_id`) and the Payments on Invoices with one of their
+   * lines; Admin all.
    */
   async revenue(actor: AuthUser, q: RevenueQuery) {
     const tutor = actor.role === 'TUTOR' ? actor.id : null;
@@ -221,7 +232,8 @@ export class PaymentsService {
              SUM(CASE WHEN p.kind = 'PAYMENT' THEN p.amount ELSE -p.amount END)::bigint AS amount
       FROM payments p JOIN invoices v ON v.id = p.invoice_id
       WHERE p.paid_at >= ${from} AND p.paid_at < ${until}
-        AND (${tutor}::uuid IS NULL OR v.tutor_id = ${tutor}::uuid)
+        AND (${tutor}::uuid IS NULL OR EXISTS (
+          SELECT 1 FROM invoice_items l WHERE l.invoice_id = v.id AND l.tutor_id = ${tutor}::uuid))
       GROUP BY 1`;
     const months = [];
     for (let p = q.from; p <= q.to; p = nextPeriod(p)) {
@@ -249,10 +261,11 @@ export class PaymentsService {
     }
     // When the centre pays its Tutors (PAYOUT_MODE, docs/07 §6) tuition goes to the centre only:
     // paid to the Tutor as well, the same Session would be paid twice. Otherwise the Tutor's
-    // own account while their consent is active (ADR-0006), else BILLING_BANK_*.
-    const own = process.env.PAYOUT_MODE
-      ? undefined
-      : await this.bank.transferTarget(invoice!.tutorId);
+    // own account while their consent is active (ADR-0006), else BILLING_BANK_*. A Student may
+    // learn from several Tutors (docs/08 C9): only an Invoice whose lines are all one Tutor's goes
+    // to that Tutor; any other goes to the centre.
+    const tutor = process.env.PAYOUT_MODE ? undefined : await this.soleTutorOf(invoiceId);
+    const own = tutor ? await this.bank.transferTarget(tutor) : undefined;
     const target = own ?? {
       bankBin: process.env.BILLING_BANK_BIN,
       accountNumber: process.env.BILLING_BANK_ACCOUNT,
@@ -286,6 +299,16 @@ export class PaymentsService {
       orderBy: { createdAt: 'asc' },
     });
     return rows.map((r) => r.id);
+  }
+
+  /** The one Tutor of every line that counts on this Invoice, or undefined when not exactly one. */
+  private async soleTutorOf(invoiceId: string): Promise<string | undefined> {
+    const tutors = await this.prisma.invoiceItem.findMany({
+      where: { invoiceId, superseded: false, tutorId: { not: null } },
+      distinct: ['tutorId'],
+      select: { tutorId: true },
+    });
+    return tutors.length === 1 ? tutors[0].tutorId! : undefined;
   }
 
   private async refreshStatus(tx: Tx, invoice: Invoice, now: Date) {

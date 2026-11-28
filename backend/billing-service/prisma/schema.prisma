@@ -91,9 +91,9 @@ model FeePolicy {
 
 /// Student name and Payer contact as Billing prints them on Invoices
 /// (StudentCreated / StudentUpdated / StudentStatusChanged).
+/// A Student belongs to the centre, not to one Tutor (docs/08 C9): no tutor here.
 model StudentSnapshot {
   studentId    String        @id @map("student_id") @db.Uuid
-  tutorId      String        @map("tutor_id") @db.Uuid
   fullName     String        @map("full_name") @db.VarChar(100)
   /// { name, email?, phone? }
   payerContact Json          @map("payer_contact")
@@ -160,13 +160,12 @@ model EnrollmentCopy {
 }
 
 /// One Monthly invoice per Student per period (partial unique index in the migration),
-/// plus Enrollment invoices. Never edited once ISSUED (ADR-0002).
+/// plus Enrollment invoices. Never edited once ISSUED (ADR-0002). A Student may learn from
+/// several Tutors, so the Tutor is on each line (`InvoiceItem.tutorId`), not on the Invoice.
 model Invoice {
   id                String        @id @default(uuid()) @db.Uuid
   kind              InvoiceKind
   studentId         String        @map("student_id") @db.Uuid
-  /// The Student's Tutor (scopes what a Tutor sees).
-  tutorId           String        @map("tutor_id") @db.Uuid
   /// ENROLLMENT invoices only.
   enrollmentId      String?       @map("enrollment_id") @db.Uuid
   studentName       String        @map("student_name_snapshot") @db.VarChar(100)
@@ -185,7 +184,6 @@ model Invoice {
   payments          Payment[]
 
   @@index([studentId, period])
-  @@index([tutorId, period])
   @@map("invoices")
 }
 
@@ -197,7 +195,9 @@ model InvoiceItem {
   invoice          Invoice           @relation(fields: [invoiceId], references: [id])
   type             ItemType
   studentId        String            @map("student_id") @db.Uuid
-  tutorId          String            @map("tutor_id") @db.Uuid
+  /// The Tutor of the line's Class: scopes what a Tutor sees (docs/08 P1). Null, like classId,
+  /// only for balance carried between months (no single Class or Tutor).
+  tutorId          String?           @map("tutor_id") @db.Uuid
   /// Null only for balance carried between months (no single Class).
   classId          String?           @map("class_id") @db.Uuid
   sessionId        String?           @map("session_id") @db.Uuid
@@ -218,6 +218,7 @@ model InvoiceItem {
   @@index([invoiceId])
   @@index([sessionId, studentId])
   @@index([enrollmentId])
+  @@index([tutorId, invoiceId])
   @@map("invoice_items")
 }
 

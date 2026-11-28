@@ -390,7 +390,6 @@ test("a Student's monthly attendance history on their page", async ({ page }) =>
     'GET /students/:id': {
       body: {
         id: STUDENT_A,
-        tutorId: 't',
         fullName: 'An',
         email: null,
         dob: '2012-05-04',

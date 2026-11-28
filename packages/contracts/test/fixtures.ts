@@ -29,13 +29,11 @@ export const validData: { [K in EventType]: EventData<K> } = {
   StudentCreated: {
     studentId: ids.student,
     fullName: 'Trần Minh An',
-    tutorId: ids.tutor,
     payerContact: payer,
   },
   StudentUpdated: {
     studentId: ids.student,
     fullName: 'Trần Minh An',
-    tutorId: ids.tutor,
     payerContact: { name: 'Trần Minh An', phone: '0912345678' },
   },
   StudentStatusChanged: { studentId: ids.student, from: 'ACTIVE', to: 'PAUSED' },
@@ -59,6 +57,7 @@ export const validData: { [K in EventType]: EventData<K> } = {
   StudentEnrolled: {
     enrollmentId: ids.enrollment,
     classId: ids.class,
+    tutorId: ids.tutor,
     studentId: ids.student,
     studentName: 'Trần Minh An',
     feeType: 'MONTHLY',
@@ -143,8 +142,8 @@ export const invalidData: { [K in EventType]: { reason: string; data: unknown } 
     data: { ...validData.StudentCreated, payerContact: { name: 'Lan' } },
   },
   StudentUpdated: {
-    reason: 'tutorId is not a UUID (e.g. a Firebase uid)',
-    data: { ...validData.StudentUpdated, tutorId: 'Xk2a9FbQ1sR7firebaseUid' },
+    reason: 'studentId is not a UUID (e.g. a Firebase uid)',
+    data: { ...validData.StudentUpdated, studentId: 'Xk2a9FbQ1sR7firebaseUid' },
   },
   StudentStatusChanged: {
     reason: 'from equals to',

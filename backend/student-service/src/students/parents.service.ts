@@ -4,7 +4,7 @@ import { isCentreRole } from '@tms/contracts';
 import type { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import type { NewParent, UpdateParent } from './schemas';
-import { StudentsService, viewFor } from './students.service';
+import { parentsKnownTo, StudentsService, viewFor } from './students.service';
 
 @Injectable()
 export class ParentsService {
@@ -28,23 +28,17 @@ export class ParentsService {
 
   /** Changing a primary Parent's contact changes the Payer contact Billing keeps (StudentUpdated). */
   async update(actor: AuthUser, id: string, body: z.infer<typeof UpdateParent>) {
-    const parent = await this.prisma.parent.findUnique({
-      where: { id },
-      include: { students: { include: { student: { select: { tutorId: true } } } } },
+    const parent = await this.prisma.parent.findFirst({
+      where: { id, ...(!isCentreRole(actor.role) && parentsKnownTo(actor.id)) },
     });
-    const mine =
-      parent &&
-      (isCentreRole(actor.role) ||
-        parent.createdBy === actor.id ||
-        parent.students.some((s) => s.student.tutorId === actor.id));
-    if (!mine) throw new NotFoundException('parent not found');
+    if (!parent) throw new NotFoundException('parent not found');
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.parent.update({ where: { id }, data: body });
       await recordChange(tx, {
         action: 'parent.update',
         entityType: 'Parent',
         entityId: id,
-        before: { ...parent, students: undefined },
+        before: parent,
         after: updated,
       });
       await this.students.publishForParent(tx, id);

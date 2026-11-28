@@ -50,7 +50,10 @@ export class StudentsController {
     return this.students.me(actor);
   }
 
-  /** Tutor (owner) or Admin see everything; Parents their children; a Student themselves. Others 404. */
+  /**
+   * Admin, Staff and the Tutors who teach them see everything; Parents their children; a
+   * Student themselves. Others 404.
+   */
   @Get(':id')
   get(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.students.get(actor, id);

@@ -5,11 +5,14 @@ import { Contact, Id, IsoDateTime } from './primitives';
 // Request / response bodies of the synchronous service-to-service calls.
 // `/internal/**` paths are blocked at the API gateway; only services call them.
 
-/** student-service `GET /internal/students/{id}`, called by class-service when enrolling. */
+/**
+ * student-service `GET /internal/students/{id}`, called by class-service when enrolling. A Student
+ * belongs to the centre, not to one Tutor (docs/08 C9); who teaches them comes from
+ * `/internal/students/{id}/access`.
+ */
 export const InternalStudentResponse = z.object({
   id: Id,
   fullName: z.string().min(1).max(100),
-  tutorId: Id,
   status: StudentStatus,
   payerContact: Contact,
 });
@@ -57,7 +60,8 @@ export type InternalCreateInvitationResponse = z.infer<typeof InternalCreateInvi
  * student-service `GET /internal/students/{id}/access?userId=`: how a signed-in user
  * relates to a Student, so other services (Class, Schedule, Billing) can apply the
  * same visibility rules (BR-ST-06, BR-SC-10) without knowing who the Parents are.
- * `relation` is null when the user may not see the Student at all.
+ * `relation` is null when the user may not see the Student at all. `tutor` means the user
+ * teaches (or taught) the Student in one of their Classes, or added them (docs/08 P1).
  */
 export const StudentRelation = z.enum(['tutor', 'primary-parent', 'secondary-parent', 'self']);
 export type StudentRelation = z.infer<typeof StudentRelation>;
@@ -76,9 +80,9 @@ export const InternalStudentAccessResponse = z.object({
 export type InternalStudentAccessResponse = z.infer<typeof InternalStudentAccessResponse>;
 
 /**
- * student-service `GET /internal/tutors/{id}/payers`: the users who settle the Invoices of this
- * Tutor's Students (BR-ST-05), so billing-service shows a Tutor only their own Payers' bank
- * details (ADR-0006).
+ * student-service `GET /internal/tutors/{id}/payers`: the users who settle the Invoices of the
+ * Students this Tutor teaches (BR-ST-05), so billing-service shows a Tutor only their own Payers'
+ * bank details (ADR-0006).
  */
 export const InternalTutorPayersResponse = z.object({
   tutorId: Id,

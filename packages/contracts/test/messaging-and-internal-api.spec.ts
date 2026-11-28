@@ -32,14 +32,23 @@ describe('internal API DTOs', () => {
     roundTrip(InternalStudentResponse, {
       id: ids.student,
       fullName: 'Trần Minh An',
-      tutorId: ids.tutor,
       status: 'ACTIVE',
       payerContact: { name: 'Nguyễn Thị Lan', email: 'lan@example.com' },
     });
     expect(
-      InternalStudentResponse.safeParse({ id: ids.student, fullName: 'An', tutorId: ids.tutor })
+      InternalStudentResponse.safeParse({ id: ids.student, fullName: 'An', status: 'ACTIVE' })
         .success,
     ).toBe(false);
+    // A Student belongs to the centre (docs/08 C9): the lookup no longer names a Tutor.
+    expect(
+      InternalStudentResponse.parse({
+        id: ids.student,
+        fullName: 'An',
+        tutorId: ids.tutor,
+        status: 'ACTIVE',
+        payerContact: { name: 'Lan', phone: '0901234567' },
+      }),
+    ).not.toHaveProperty('tutorId');
   });
 
   it('open classes of a Tutor', () => {

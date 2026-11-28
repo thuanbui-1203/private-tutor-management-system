@@ -71,6 +71,7 @@ export const EVENT_CATALOG = {
     consumers: ['notification'],
     data: z.object({ invitationId: Id, userId: Id, email: z.email(), expiresAt: IsoDateTime }),
   }),
+  // A Student belongs to the centre, not to one Tutor (docs/08 C9): no tutorId.
   StudentCreated: define({
     routingKey: 'student.created',
     producer: 'student',
@@ -78,7 +79,6 @@ export const EVENT_CATALOG = {
     data: z.object({
       studentId: Id,
       fullName: z.string().min(1).max(100),
-      tutorId: Id,
       payerContact: Contact,
     }),
   }),
@@ -89,7 +89,6 @@ export const EVENT_CATALOG = {
     data: z.object({
       studentId: Id,
       fullName: z.string().min(1).max(100),
-      tutorId: Id,
       payerContact: Contact,
     }),
   }),
@@ -136,11 +135,16 @@ export const EVENT_CATALOG = {
   StudentEnrolled: define({
     routingKey: 'enrollment.enrolled',
     producer: 'class',
-    consumers: ['schedule', 'billing'],
+    consumers: ['schedule', 'billing', 'student'],
     data: z
       .object({
         enrollmentId: Id,
         classId: Id,
+        /**
+         * The Class's Tutor: student-service derives which Tutors teach which Students from it
+         * (docs/08 P1). Optional only so events published before P1 still parse.
+         */
+        tutorId: Id.optional(),
         studentId: Id,
         studentName: z.string().min(1).max(100),
         feeType: FeeType,
