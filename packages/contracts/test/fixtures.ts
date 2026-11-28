@@ -137,8 +137,8 @@ export const validData: { [K in EventType]: EventData<K> } = {
 /** One payload per event that breaks its contract, with the reason. */
 export const invalidData: { [K in EventType]: { reason: string; data: unknown } } = {
   UserRegistered: {
-    reason: 'unknown role',
-    data: { ...validData.UserRegistered, role: 'OWNER' },
+    reason: 'dob is not an ISO date',
+    data: { ...validData.UserRegistered, dob: '12/04/2010' },
   },
   InvitationCreated: {
     reason: 'expiresAt is not an ISO datetime',

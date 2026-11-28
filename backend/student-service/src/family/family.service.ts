@@ -76,6 +76,14 @@ const parentView = (p: Parent) => ({
   email: p.email,
 });
 
+/** The kind of code each kind of account enters; none for other roles. */
+const codeFor = (actor: AuthUser): FamilyLink['direction'] | undefined =>
+  actor.role === 'STUDENT'
+    ? 'PARENT_INVITES_CHILD'
+    : actor.role === 'PARENT'
+      ? 'STUDENT_INVITES_GUARDIAN'
+      : undefined;
+
 /**
  * Family accounts (docs/08 §3.1): a Parent's own contact, the children they add, and family link
  * codes in both directions. A code is the only way an account joins a family on its own: never
@@ -220,6 +228,12 @@ export class FamilyService {
     }
 
     const { link, code } = await this.prisma.$transaction(async (tx) => {
+      // Serialises code creation per Student: two requests at once would otherwise each miss the
+      // other's uncommitted code and both stay live.
+      await tx.$queryRawUnsafe(
+        'SELECT id FROM students WHERE id = $1::uuid FOR UPDATE',
+        student.id,
+      );
       const now = new Date();
       const revoked = await tx.familyLink.updateMany({
         where: {
@@ -388,9 +402,21 @@ export class FamilyService {
 
   // ------------------------------------------------------------ helpers
 
-  private liveByHash(tx: Tx | PrismaService, codeHash: string, now: Date) {
+  private liveByHash(
+    tx: Tx | PrismaService,
+    codeHash: string,
+    now: Date,
+    direction?: FamilyLink['direction'],
+  ) {
     return tx.familyLink.findFirst({
-      where: { codeHash, usedAt: null, revokedAt: null, lockedAt: null, expiresAt: { gt: now } },
+      where: {
+        codeHash,
+        ...(direction && { direction }),
+        usedAt: null,
+        revokedAt: null,
+        lockedAt: null,
+        expiresAt: { gt: now },
+      },
       include: { student: { include: WITH_PARENTS } },
     });
   }
@@ -398,28 +424,49 @@ export class FamilyService {
   /**
    * The live link this code opens, for this kind of account, or an error. With `linkId` (the
    * e-mailed link), a wrong code counts against that link and the 5th locks it. Without one there
-   * is no single code to lock, so wrong codes count against the user instead (5 an hour).
+   * is no single code to lock, so wrong codes count against the user instead (5 an hour), and a
+   * code meant for the other kind of account counts as wrong too: it never tells a prober that a
+   * code is live.
    */
   private async resolve(actor: AuthUser, code: string, linkId?: string): Promise<LinkWithStudent> {
     const now = new Date();
-    let link: LinkWithStudent | null;
+    let link: LinkWithStudent;
     if (linkId) {
-      link = await this.prisma.familyLink.findUnique({
+      const found = await this.prisma.familyLink.findUnique({
         where: { id: linkId },
         include: { student: { include: WITH_PARENTS } },
       });
-      if (!link || link.student.anonymisedAt) throw invalid(0);
-      if (link.lockedAt) throw locked();
-      if (link.usedAt || link.revokedAt || link.expiresAt <= now) throw gone();
-      if (!familyCodeMatches(code, link.codeHash)) await this.wrongTry(link);
+      if (!found || found.student.anonymisedAt) throw invalid(0);
+      if (found.lockedAt) throw locked();
+      if (found.usedAt || found.revokedAt || found.expiresAt <= now) throw gone();
+      if (!familyCodeMatches(code, found.codeHash)) await this.wrongTry(found);
+      link = found;
     } else {
-      const failures = await this.prisma.familyCodeFailure.count({
-        where: {
-          userId: actor.id,
-          at: { gte: new Date(now.getTime() - FAMILY_CODE_FAILURE_WINDOW_MS) },
-        },
+      type Outcome = { blocked: true } | { link: LinkWithStudent } | { attemptsLeft: number };
+      const outcome = await this.prisma.$transaction(async (tx): Promise<Outcome> => {
+        // One evaluation at a time per user, so counting, looking up and recording a failure is
+        // atomic: a burst of requests cannot all read "fewer than 5" and get past the limit.
+        await tx.$executeRawUnsafe(
+          'SELECT pg_advisory_xact_lock(hashtext($1))',
+          `family-code:${actor.id}`,
+        );
+        const failures = await tx.familyCodeFailure.count({
+          where: {
+            userId: actor.id,
+            at: { gte: new Date(now.getTime() - FAMILY_CODE_FAILURE_WINDOW_MS) },
+          },
+        });
+        if (failures >= FAMILY_CODE_MAX_TRIES) return { blocked: true };
+        const direction = codeFor(actor);
+        const found = direction
+          ? await this.liveByHash(tx, hashFamilyCode(code), now, direction)
+          : null;
+        if (found && !found.student.anonymisedAt) return { link: found as LinkWithStudent };
+        // Recorded in this transaction and returned, not thrown, so it is committed.
+        await tx.familyCodeFailure.create({ data: { userId: actor.id } });
+        return { attemptsLeft: FAMILY_CODE_MAX_TRIES - failures - 1 };
       });
-      if (failures >= FAMILY_CODE_MAX_TRIES) {
+      if ('blocked' in outcome) {
         throw new HttpException(
           {
             message:
@@ -429,16 +476,11 @@ export class FamilyService {
           HttpStatus.TOO_MANY_REQUESTS,
         );
       }
-      link = await this.liveByHash(this.prisma, hashFamilyCode(code), now);
-      if (!link || link.student.anonymisedAt) {
-        await this.prisma.familyCodeFailure.create({ data: { userId: actor.id } });
-        throw invalid(FAMILY_CODE_MAX_TRIES - failures - 1);
-      }
+      if (!('link' in outcome)) throw invalid(outcome.attemptsLeft);
+      link = outcome.link;
     }
-    const fits =
-      (actor.role === 'STUDENT' && link.direction === 'PARENT_INVITES_CHILD') ||
-      (actor.role === 'PARENT' && link.direction === 'STUDENT_INVITES_GUARDIAN');
-    if (!fits) {
+    // Only reachable with `linkId`, where the code itself was right.
+    if (link.direction !== codeFor(actor)) {
       throw new UnprocessableEntityException({
         message:
           link.direction === 'PARENT_INVITES_CHILD'

@@ -289,13 +289,27 @@ describe('Student: family accounts and learner profile (docs/08 P2)', () => {
       ).body;
       expect(code.direction).toBe('PARENT_INVITES_CHILD');
 
-      // The wrong kind of account cannot use it, and a Student who already has a profile is told so.
-      const wrongRole = await http()
+      // The wrong kind of account cannot use it. Entered on its own, the code counts as wrong (it
+      // never tells a prober that it is live); with the e-mailed link the reason is given.
+      const otherParent = await parentWithProfile();
+      const probed = await http()
         .post('/family/codes/accept')
-        .set(await parentWithProfile())
+        .set(otherParent)
         .send({ code: code.code })
         .expect(422);
+      expect(probed.body).toMatchObject({ code: 'FAMILY_CODE_INVALID', attemptsLeft: 4 });
+      const failures = await env.db.query(
+        'SELECT count(*)::int AS n FROM family_code_failures WHERE user_id = $1',
+        [otherParent['x-user-id']],
+      );
+      expect(failures.rows[0].n).toBe(1);
+      const wrongRole = await http()
+        .post('/family/codes/accept')
+        .set(otherParent)
+        .send({ code: code.code, linkId: code.linkId })
+        .expect(422);
       expect(wrongRole.body.code).toBe('FAMILY_CODE_WRONG_ROLE');
+      // A Student who already has a profile is told so.
       const { me: hasProfile } = await selfStudent();
       const already = await http()
         .post('/family/codes/accept')
@@ -394,6 +408,42 @@ describe('Student: family accounts and learner profile (docs/08 P2)', () => {
         .send({ code: '123456' })
         .expect(429);
       expect(blocked.body.code).toBe('FAMILY_CODE_TOO_MANY_TRIES');
+    });
+
+    it('a burst of wrong codes at once still gets only 5 evaluated', async () => {
+      const parent = await parentWithProfile();
+      const replies = await Promise.all(
+        Array.from({ length: 20 }, (_, i) =>
+          http()
+            .post('/family/codes/inspect')
+            .set(parent)
+            .send({ code: String(900000 + i) }),
+        ),
+      );
+      const statuses = replies.map((r) => r.status).sort();
+      expect(statuses.filter((s) => s === 422)).toHaveLength(5);
+      expect(statuses.filter((s) => s === 429)).toHaveLength(15);
+      const failures = await env.db.query(
+        'SELECT count(*)::int AS n FROM family_code_failures WHERE user_id = $1',
+        [parent['x-user-id']],
+      );
+      expect(failures.rows[0].n).toBe(5);
+    });
+
+    it('codes made at the same moment still leave one live code', async () => {
+      const { me, id } = await selfStudent();
+      const made = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          http().post('/family/codes').set(me).send({ studentId: id }),
+        ),
+      );
+      expect(made.map((r) => r.status)).toEqual([201, 201, 201, 201, 201]);
+      const live = await env.db.query(
+        `SELECT count(*)::int AS n FROM family_links
+          WHERE student_id = $1 AND used_at IS NULL AND revoked_at IS NULL AND locked_at IS NULL`,
+        [id],
+      );
+      expect(live.rows[0].n).toBe(1);
     });
 
     it('only the Student or their Parent makes codes for them; others get 404', async () => {

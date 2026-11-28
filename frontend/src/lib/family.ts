@@ -117,9 +117,12 @@ export function familyErrorText(err: unknown): string {
   if (err instanceof ApiError) {
     const body = err.body as { code?: string; attemptsLeft?: number } | null;
     if (body?.code === 'FAMILY_CODE_INVALID') {
-      return body.attemptsLeft !== undefined
-        ? `Mã không đúng. Còn ${body.attemptsLeft} lần thử.`
-        : 'Mã không đúng.';
+      const wrong =
+        body.attemptsLeft !== undefined
+          ? `Mã không đúng. Còn ${body.attemptsLeft} lần thử.`
+          : 'Mã không đúng.';
+      // Without the e-mailed link, a code meant for the other kind of account counts as wrong.
+      return `${wrong} Lưu ý: mã mời con do tài khoản học sinh nhập, mã mời phụ huynh do tài khoản phụ huynh nhập.`;
     }
     if (body?.code && CODE_TEXT[body.code]) return CODE_TEXT[body.code];
   }

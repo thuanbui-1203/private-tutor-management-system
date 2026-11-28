@@ -155,7 +155,7 @@ Học sinh tự tạo tài khoản, chọn vai trò học sinh và khai họ tê
 _Tránh dùng_: Học sinh tự do, học sinh vãng lai
 
 **Family link** – Liên kết gia đình (`FamilyLink`):
-Việc gắn một tài khoản phụ huynh với hồ sơ một học sinh (hoặc tài khoản học sinh với hồ sơ phụ huynh đã tạo cho em), chỉ thành khi bên kia nhập đúng **mã liên kết gia đình**: 6 chữ số, dùng một lần, hiệu lực 72 giờ, chỉ lưu bản băm, sai 5 lần thì khóa, mã mới thu hồi mã cũ (BR-ST-10). Mã có thể gửi kèm email (link `/family/link`). Phụ huynh đầu tiên được liên kết là phụ huynh chính. Tự đăng ký cùng email không bao giờ tự liên kết.
+Việc gắn một tài khoản phụ huynh với hồ sơ một học sinh (hoặc tài khoản học sinh với hồ sơ phụ huynh đã tạo cho em), chỉ thành khi bên kia nhập đúng **mã liên kết gia đình**: 6 chữ số, dùng một lần, hiệu lực 72 giờ, chỉ lưu bản băm, mở link email mà sai 5 lần thì khóa mã, chỉ nhập mã thì mỗi tài khoản sai tối đa 5 lần mỗi giờ, mã mới thu hồi mã cũ (BR-ST-10). Mã có thể gửi kèm email (link `/family/link`). Phụ huynh đầu tiên được liên kết là phụ huynh chính. Tự đăng ký cùng email không bao giờ tự liên kết.
 _Tránh dùng_: Guardian binding, kết bạn, ghép tài khoản
 
 **Acting as the child** – Xem như con (`actedBy`):

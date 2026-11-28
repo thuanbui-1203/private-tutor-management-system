@@ -37,6 +37,33 @@ describe.each(EVENT_TYPES)('%s', (eventType: EventType) => {
   });
 });
 
+describe('UserRegistered: the sign-up profile (docs/08 P2)', () => {
+  const raw = (data: Record<string, unknown>) => ({
+    eventId: ids.user,
+    eventType: 'UserRegistered',
+    occurredAt: '2026-11-18T09:00:00Z',
+    correlationId: ids.correlation,
+    version: 1,
+    data: { ...validData.UserRegistered, ...data },
+  });
+
+  it.each([
+    ['unknown role', { role: 'OWNER' }],
+    ['dob with a time', { dob: '2010-04-12T00:00:00Z' }],
+    ['dob in day/month/year', { dob: '12/04/2010' }],
+    ['dob not a date at all', { dob: 'yesterday' }],
+    ['blank fullName', { fullName: '   ' }],
+    ['fullName over 100 characters', { fullName: 'A'.repeat(101) }],
+    ['fullName not a string', { fullName: 42 }],
+  ])('rejects %s', (_reason, data) => {
+    expect(safeParseEvent(raw(data)).success).toBe(false);
+  });
+
+  it('accepts a sign-up without fullName and dob (they are optional)', () => {
+    expect(safeParseEvent(raw({ fullName: undefined, dob: undefined })).success).toBe(true);
+  });
+});
+
 describe('envelope', () => {
   const valid = createEvent('ClassClosed', { classId: ids.class }, meta);
 
