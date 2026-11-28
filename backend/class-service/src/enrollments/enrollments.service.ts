@@ -348,19 +348,32 @@ export class EnrollmentsService {
   }
 
   /**
-   * A Student belongs to the centre (docs/08 C9). Admin / Staff enroll anyone; a Tutor only a
-   * Student they teach (or taught) or added themselves, i.e. student-service says `tutor`.
+   * A Student belongs to the centre (docs/08 C9). Admin / Staff enroll anyone. A Tutor follows
+   * the same rule as for changing the Student (student-service StudentsService.tutorMayChange):
+   * no *other* Tutor teaches the Student now, and the Tutor either teaches them now or added the
+   * record (CREATED, or LEGACY: their own Student before P1). A former Tutor (history only) is
+   * refused. Who teaches now comes from this service's own live Enrollments; a PENDING one of
+   * the Tutor's own is not checked yet, so it does not count as teaching.
    */
   private async tutorMayEnroll(
     tutorId: string,
     studentId: string,
   ): Promise<'yes' | 'no' | 'unavailable'> {
+    let access;
     try {
-      return (await this.students.relation(studentId, tutorId)) === 'tutor' ? 'yes' : 'no';
+      access = await this.students.access(studentId, tutorId);
     } catch (err) {
       if (err instanceof HttpError) throw err; // a real answer (4xx), not an outage
       return 'unavailable';
     }
+    if (access?.relation !== 'tutor') return 'no';
+    const live = await this.prisma.enrollment.findMany({
+      where: { studentId, status: { in: [...LIVE] } },
+      select: { status: true, class: { select: { tutorId: true } } },
+    });
+    if (live.some((e) => e.class.tutorId !== tutorId)) return 'no';
+    const teachesNow = live.some((e) => e.status !== 'PENDING');
+    return teachesNow || access.addedRecord ? 'yes' : 'no';
   }
 
   private checkStudent(student: InternalStudentResponse) {

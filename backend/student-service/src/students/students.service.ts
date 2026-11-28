@@ -329,20 +329,27 @@ export class StudentsService {
     const student = await this.prisma.student.findUnique({ where: { id }, include: WITH_PARENTS });
     if (!student || student.anonymisedAt) throw new NotFoundException('student not found');
     const link = student.parents.find((p) => p.parent.userId === userId);
-    const relation =
-      student.userId !== userId && (await this.teaches(userId, id))
-        ? 'tutor'
-        : student.userId === userId
-          ? 'self'
-          : link
-            ? link.isPrimary
-              ? 'primary-parent'
-              : 'secondary-parent'
-            : null;
+    const taught =
+      student.userId === userId
+        ? null
+        : await this.prisma.tutorStudent.findUnique({
+            where: { tutorId_studentId: { tutorId: userId, studentId: id } },
+          });
+    const relation = taught
+      ? 'tutor'
+      : student.userId === userId
+        ? 'self'
+        : link
+          ? link.isPrimary
+            ? 'primary-parent'
+            : 'secondary-parent'
+          : null;
     const isPayer =
       (relation === 'primary-parent' && student.payer === 'PRIMARY_PARENT') ||
       (relation === 'self' && student.payer === 'SELF');
-    return { studentId: id, userId, relation, isPayer };
+    // Who teaches the Student now is class-service's to say; it combines the two (docs/08 P1).
+    const addedRecord = taught?.source === 'CREATED' || taught?.source === 'LEGACY';
+    return { studentId: id, userId, relation, isPayer, addedRecord };
   }
 
   /** billing-service: the accounts of whoever pays for the Students this Tutor teaches (BR-ST-05). */

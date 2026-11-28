@@ -189,6 +189,21 @@ describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
     expect(await payersOf(legacy.tutorB)).toEqual([]);
   });
 
+  it('/access says whether a Tutor added the record (CREATED, LEGACY) or only teaches (ENROLLED)', async () => {
+    const added = async (id: string, userId: string) =>
+      (await http().get(`/internal/students/${id}/access?userId=${userId}`).expect(200)).body
+        .addedRecord;
+    expect(await added(legacy.an, legacy.tutorA)).toBe(true); // LEGACY
+    const creator = as('TUTOR');
+    const s = await centreStudent(creator);
+    expect(await added(s.id, creator['x-user-id'])).toBe(true); // CREATED
+    const teacher = as('TUTOR');
+    await enrolled({ studentId: s.id, tutorId: teacher['x-user-id'] });
+    expect(await relation(s.id, teacher['x-user-id'])).toBe('tutor');
+    expect(await added(s.id, teacher['x-user-id'])).toBe(false); // ENROLLED only
+    expect(await added(s.id, randomUUID())).toBe(false);
+  });
+
   it('ADMIN and STAFF see every Student; a Tutor sees one only once enrolled in their Class', async () => {
     const s = await centreStudent();
     const teacher = as('TUTOR');

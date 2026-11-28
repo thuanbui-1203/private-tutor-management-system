@@ -22,16 +22,49 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
   let studentServiceUp = true;
   /** studentId → what student-service knows (a centre Student: no Tutor, docs/08 C9). */
   const known = new Map<string, { status: string; fullName: string }>();
-  /** `${studentId}:${userId}` → relation ('tutor' = teaches or added them). */
+  /** `${studentId}:${userId}` → relation ('tutor' = teaches, taught or added them). */
   const relations = new Map<string, string>();
+  /** `${studentId}:${userId}` of a Tutor who only taught the Student (ENROLLED), never added them. */
+  const enrolledOnly = new Set<string>();
   /** Fails only the /access call, as if student-service went down between two calls. */
   let accessUp = true;
   /** studentId → an HTTP status /access answers with instead of a relation (a real 4xx). */
   const accessFails = new Map<string, number>();
   const tutor = as('TUTOR');
+  /** Rows that existed before requested_by_tutor was added (migration 20261129000000). */
+  const legacy = {
+    classId: randomUUID(),
+    notTaught: randomUUID(),
+    added: randomUUID(),
+    pendingNotTaught: randomUUID(),
+    pendingAdded: randomUUID(),
+    active: randomUUID(),
+  };
 
   beforeAll(async () => {
-    env = await createTestDb('class_enr_it');
+    env = await createTestDb('class_enr_it', {
+      '20261129000000_enrollment_requested_by_tutor': async (db) => {
+        await db.query(
+          `INSERT INTO classes (id, tutor_id, name, subject, type, max_students, fee_type,
+             fee_amount, fee_effective_from, updated_at)
+           VALUES ($1, $2, 'Lý 9', 'Lý', 'GROUP', 6, 'PER_SESSION', 200000, '2026-11', now())`,
+          [legacy.classId, tutor['x-user-id']],
+        );
+        const insert = (id: string, studentId: string, status: string) =>
+          db.query(
+            `INSERT INTO enrollments (id, class_id, student_id, student_name, status, updated_at)
+             VALUES ($1, $2, $3, '(đang xác minh)', $4, now())`,
+            [id, legacy.classId, studentId, status],
+          );
+        await insert(legacy.pendingNotTaught, legacy.notTaught, 'PENDING');
+        await insert(legacy.pendingAdded, legacy.added, 'PENDING');
+        await insert(legacy.active, randomUUID(), 'ACTIVE');
+      },
+    });
+    for (const id of [legacy.notTaught, legacy.added]) {
+      known.set(id, { status: 'ACTIVE', fullName: `Học sinh ${id.slice(0, 4)}` });
+    }
+    relations.set(`${legacy.added}:${tutor['x-user-id']}`, 'tutor');
     fakeStudents = createServer((req, res) => {
       if (!studentServiceUp) return void res.writeHead(503).end();
       const url = new URL(req.url!, 'http://x');
@@ -46,10 +79,12 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
         if (!accessUp) return void res.writeHead(503).end();
         if (accessFails.has(id)) return json(accessFails.get(id)!);
         const userId = url.searchParams.get('userId')!;
+        const relation = relations.get(`${id}:${userId}`) ?? null;
         return json(200, {
           studentId: id,
           userId,
-          relation: relations.get(`${id}:${userId}`) ?? null,
+          relation,
+          addedRecord: relation === 'tutor' && !enrolledOnly.has(`${id}:${userId}`),
         });
       }
       json(200, { id, ...s, payerContact: { name: 'Lan', phone: '0901234567' } });
@@ -71,7 +106,7 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
 
   const http = () => request(app.getHttpServer());
   const service = () => app.get(EnrollmentsService);
-  /** A centre Student that `teacher` teaches (or added); null = nobody teaches them yet. */
+  /** A centre Student that `teacher` added (CREATED); null = no Tutor knows them yet. */
   const studentOf = (teacher: Record<string, string> | null = tutor, status = 'ACTIVE') => {
     const id = randomUUID();
     known.set(id, { status, fullName: `Học sinh ${id.slice(0, 4)}` });
@@ -223,6 +258,50 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
     } finally {
       accessUp = true;
     }
+  });
+
+  it('a PENDING enrollment from before the migration is checked against the class Tutor', async () => {
+    // The migration charged both to the class's Tutor; the admitted row stays NULL.
+    expect((await row(legacy.pendingNotTaught)).requested_by_tutor).toBe(tutor['x-user-id']);
+    expect((await row(legacy.pendingAdded)).requested_by_tutor).toBe(tutor['x-user-id']);
+    expect((await row(legacy.active)).requested_by_tutor).toBeNull();
+    await service().reconcilePending();
+    expect((await row(legacy.pendingNotTaught)).status).toBe('REJECTED');
+    expect(await eventsOf(legacy.pendingNotTaught, 'StudentEnrolled')).toHaveLength(0);
+    expect((await row(legacy.pendingAdded)).status).toBe('ACTIVE');
+  });
+
+  it('a Tutor enrolls only a Student no other Tutor teaches now, and they teach or added', async () => {
+    const other = as('TUTOR');
+    const mine = await newClass();
+    const second = await newClass();
+    const theirs = await newClass({}, other);
+    /** A Student `tutor` taught once (ENROLLED history only, never added them). */
+    const formerly = () => {
+      const id = studentOf();
+      enrolledOnly.add(`${id}:${tutor['x-user-id']}`);
+      return id;
+    };
+    // Taught in the past, nobody teaches them now (e.g. a lapsed AWAITING_PAYMENT): refused.
+    const lapsed = formerly();
+    const refused = await enroll(mine, lapsed).expect(422);
+    expect(refused.body.message).toBe('unknown Student');
+    // Taught in the past, another Tutor teaches them now: refused, same answer.
+    const moved = formerly();
+    await enroll(theirs, moved, as('STAFF')).expect(201);
+    expect((await enroll(mine, moved).expect(422)).body.message).toBe('unknown Student');
+    // Even the Tutor who added the record (CREATED / LEGACY) is refused while another teaches.
+    const shared = studentOf();
+    await enroll(theirs, shared, as('STAFF')).expect(201);
+    await enroll(mine, shared).expect(422);
+    // ...but Staff and an Admin still may.
+    await enroll(mine, shared, as('STAFF')).expect(201);
+    // Teaches them now in another class (ENROLLED, not added): allowed.
+    const current = formerly();
+    await enroll(second, current, as('STAFF')).expect(201);
+    await enroll(mine, current).expect(201);
+    // Added them and nobody teaches them yet: allowed.
+    await enroll(mine, studentOf()).expect(201);
   });
 
   it("refuses a duplicate, a closed class, a full class, and someone else's class", async () => {

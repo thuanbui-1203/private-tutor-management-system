@@ -89,6 +89,12 @@ export const InternalStudentAccessResponse = z.object({
    * Defaults to false so an older student-service never grants Payer rights by accident.
    */
   isPayer: z.boolean().default(false),
+  /**
+   * The user is a Tutor who added this Student's record: CREATED, or LEGACY (their own Student
+   * before P1). With who teaches the Student now (class-service), it decides whether a Tutor
+   * may enroll or change the Student (docs/08 P1). Defaults to false, like isPayer.
+   */
+  addedRecord: z.boolean().default(false),
 });
 export type InternalStudentAccessResponse = z.infer<typeof InternalStudentAccessResponse>;
 
