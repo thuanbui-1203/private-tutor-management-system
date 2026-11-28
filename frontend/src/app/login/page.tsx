@@ -25,7 +25,9 @@ function LoginForm() {
       <SignInPanel
         onReady={(s) =>
           router.replace(
-            s.role ? (localPath(params.get('next')) ?? HOME_OF[s.role]) : '/register?complete=1',
+            s.role
+              ? (localPath(params.get('next')) ?? HOME_OF[s.role])
+              : `/register?complete=1${localPath(params.get('next')) ? `&next=${encodeURIComponent(params.get('next')!)}` : ''}`,
           )
         }
       />

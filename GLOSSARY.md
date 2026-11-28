@@ -148,18 +148,26 @@ _Tránh dùng_: Hashing, ẩn danh (Anonymisation là việc khác)
 
 ### Mô hình trung tâm ([docs/08](docs/08-trung-tam-spec.md), [ADR-0010](docs/adr/0010-centre-model.md))
 
-Các thuật ngữ dưới đây được cài đặt dần theo phase P2–P6 của docs/08; tên trong code đã chốt từ bây giờ. P1 (học sinh thuộc trung tâm, "Giáo viên dạy học sinh") đã cài đặt, xem mục Student ở trên.
+Các thuật ngữ dưới đây được cài đặt dần theo phase P2–P6 của docs/08; tên trong code đã chốt từ bây giờ. P1 (học sinh thuộc trung tâm, "Giáo viên dạy học sinh") đã cài đặt, xem mục Student ở trên. P2 (liên kết gia đình, hồ sơ người học, khảo sát đầu vào, "Xem như con", học sinh tự đăng ký) đã cài đặt.
+
+**Self-registered student** – Học sinh tự đăng ký (`Student.selfRegistered`):
+Học sinh tự tạo tài khoản, chọn vai trò học sinh và khai họ tên, ngày sinh: hệ thống tạo hồ sơ `Student` của trung tâm gắn với đúng tài khoản đó, không gắn với hồ sơ người khác đã nhập cùng email. Dưới 18 tuổi thì chưa ghi danh được lớp có thu phí cho đến khi có phụ huynh chính (BR-ST-11).
+_Tránh dùng_: Học sinh tự do, học sinh vãng lai
 
 **Family link** – Liên kết gia đình (`FamilyLink`):
-Việc gắn một tài khoản phụ huynh với hồ sơ một học sinh (hoặc ngược lại), chỉ thành khi cả hai bên xác nhận: bằng lời mời qua email, link, hoặc mã 6 chữ số dùng một lần, hiệu lực 72 giờ, được băm khi lưu. Phụ huynh đầu tiên được liên kết là phụ huynh chính. Tự đăng ký cùng email không bao giờ tự liên kết.
+Việc gắn một tài khoản phụ huynh với hồ sơ một học sinh (hoặc tài khoản học sinh với hồ sơ phụ huynh đã tạo cho em), chỉ thành khi bên kia nhập đúng **mã liên kết gia đình**: 6 chữ số, dùng một lần, hiệu lực 72 giờ, chỉ lưu bản băm, mở link email mà sai 5 lần thì khóa mã, chỉ nhập mã thì mỗi tài khoản sai tối đa 5 lần mỗi giờ, mã mới thu hồi mã cũ (BR-ST-10). Mã có thể gửi kèm email (link `/family/link`). Phụ huynh đầu tiên được liên kết là phụ huynh chính. Tự đăng ký cùng email không bao giờ tự liên kết.
 _Tránh dùng_: Guardian binding, kết bạn, ghép tài khoản
 
+**Acting as the child** – Xem như con (`actedBy`):
+Chế độ của phụ huynh có con chưa có tài khoản riêng: phụ huynh dùng các màn học tập của con (hồ sơ người học, khảo sát; về sau tài liệu, nộp bài) thay con. Mọi thao tác ghi `actedBy` là phụ huynh. Khi con có tài khoản (nhập mã), lịch sử giữ nguyên vì gắn với `Student.id`.
+_Tránh dùng_: Đăng nhập hộ, impersonate
+
 **Learning profile** – Hồ sơ người học (`LearningProfile`):
-Thông tin học tập của một học sinh mà trung tâm dùng để ghép gia sư: trường, khối, chương trình (`MOET`, `SPECIALIZED`, `INTERNATIONAL`, `BILINGUAL`), học lực theo môn, mục tiêu, khu vực, hình thức mong muốn, khung giờ rảnh. Học sinh hoặc phụ huynh sửa; gia sư của em và Giáo vụ xem.
+Thông tin học tập của một học sinh mà trung tâm dùng để ghép gia sư: trường, khối, chương trình (`MOET`, `SPECIALIZED`, `INTERNATIONAL`, `BILINGUAL`), học lực theo môn, mục tiêu, khu vực (phường/xã, hoặc quốc gia + múi giờ IANA), hình thức mong muốn (`OFFLINE`, `ONLINE`, `HYBRID`), khung giờ rảnh theo thứ. Học sinh hoặc phụ huynh sửa; gia sư đang dạy em chỉ xem; Giáo vụ xem và sửa.
 _Tránh dùng_: Student profile (là hồ sơ `Student`), học bạ
 
 **Placement survey** – Khảo sát đầu vào (`PlacementSurvey`):
-Bảng hỏi ngắn theo môn (tự đánh giá, điểm gần nhất, phần còn yếu, mục tiêu) gắn với một yêu cầu học. Không chấm điểm tự động.
+Bảng hỏi ngắn theo môn (tự đánh giá 1–5, điểm gần nhất, phần còn yếu, mục tiêu), lưu nguyên như đã trả lời; sẽ gắn với một yêu cầu học ở P4. Không chấm điểm tự động.
 _Tránh dùng_: Placement test, bài kiểm tra đầu vào
 
 **Learning request** – Yêu cầu học (`LearningRequest`):

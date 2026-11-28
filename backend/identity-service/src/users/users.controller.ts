@@ -35,7 +35,32 @@ const UserChangeBody = z
  * POST /auth/register. ADMIN is never chosen: it comes from ADMIN_EMAILS. STAFF is never
  * chosen either: only an Admin grants it, through PATCH /users/{id} (docs/08 C2).
  */
-const RegisterBody = z.object({ role: Role.extract(['TUTOR', 'PARENT', 'STUDENT']) });
+const RegisterBody = z
+  .object({
+    role: Role.extract(['TUTOR', 'PARENT', 'STUDENT']),
+    /**
+     * A Student may give their name and date of birth (docs/08 §3.1): student-service then
+     * creates their centre Student record from UserRegistered. Left out, they finish it later
+     * (POST /students/me) or join the profile a Parent made for them with a family link code.
+     */
+    profile: z
+      .object({
+        fullName: z.string().trim().min(1).max(100),
+        dob: z.iso.date().refine(plausibleBirthDate, { message: 'not a plausible date of birth' }),
+      })
+      .optional(),
+  })
+  .refine((b) => !b.profile || b.role === 'STUDENT', {
+    message: 'only a Student gives a profile at sign-up',
+    path: ['profile'],
+  });
+
+/** Between 3 and 100 years ago: a typo such as 2100 or 1900 is refused at the door. */
+function plausibleBirthDate(dob: string): boolean {
+  const year = Number(dob.slice(0, 4));
+  const now = new Date().getUTCFullYear();
+  return year <= now - 3 && year >= now - 100;
+}
 
 const UserQuery = z.object({
   role: Role.optional(),
@@ -62,7 +87,18 @@ export class UsersController {
     @Body(new ZodBody(RegisterBody)) body: z.infer<typeof RegisterBody>,
     @Headers('authorization') authorization?: string,
   ): Promise<UserView> {
-    return this.users.register(await this.firebase.fromHeader(authorization), body.role);
+    return this.users.register(
+      await this.firebase.fromHeader(authorization),
+      body.role,
+      body.profile,
+    );
+  }
+
+  /** Service-to-service (student-service): a user's e-mail. Blocked at the gateway. */
+  @Public()
+  @Get('internal/users/:id')
+  internal(@Param('id', ParseUUIDPipe) id: string) {
+    return this.users.internal(id);
   }
 
   @Get('users/me')

@@ -26,6 +26,12 @@ const toView = ({ id, email, role, status, createdAt }: User): UserView => ({
 /** Roles a person may choose at their first sign-in; ADMIN comes only from ADMIN_EMAILS. */
 export type SelfRole = 'TUTOR' | 'PARENT' | 'STUDENT';
 
+/** What a Student gives at sign-up so student-service can create their record. */
+export interface StudentProfile {
+  fullName: string;
+  dob: string;
+}
+
 const adminEmails = () =>
   new Set(
     (process.env.ADMIN_EMAILS ?? '')
@@ -53,7 +59,11 @@ export class UsersService {
    * UserRegistered and sets the `userId` + `role` claims, all-or-nothing: the claims are set
    * last inside the transaction, so a Firebase failure rolls the row and the event back.
    */
-  async register(token: DecodedIdToken, chosen: SelfRole): Promise<UserView> {
+  async register(
+    token: DecodedIdToken,
+    chosen: SelfRole,
+    profile?: StudentProfile,
+  ): Promise<UserView> {
     if (token.role !== undefined || token.userId !== undefined) {
       throw new ConflictException('this account already has a role');
     }
@@ -73,6 +83,8 @@ export class UsersService {
           email,
           role,
           selfRegistered: true,
+          // Only a Student's own name and date of birth, for their centre record (docs/08 §3.1).
+          ...(role === 'STUDENT' && profile && { fullName: profile.fullName, dob: profile.dob }),
         });
         await recordChange(tx, {
           action: 'user.register',
@@ -138,6 +150,13 @@ export class UsersService {
       take: 500,
     });
     return rows.map(toView);
+  }
+
+  /** GET /internal/users/{id} (InternalUserResponse), for student-service. */
+  async internal(id: string) {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) throw new NotFoundException('user not found');
+    return { id: user.id, email: user.email, role: user.role, status: user.status };
   }
 
   async findById(id: string): Promise<UserView> {

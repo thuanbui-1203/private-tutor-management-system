@@ -19,7 +19,14 @@ const payer = { name: 'Nguyễn Thị Lan', email: 'lan@example.com', phone: '09
 
 /** One valid payload per event. Typed so that a new event without a fixture fails to compile. */
 export const validData: { [K in EventType]: EventData<K> } = {
-  UserRegistered: { userId: ids.user, email: 'tutor@tms.local', role: 'TUTOR' },
+  UserRegistered: {
+    userId: ids.user,
+    email: 'student@example.com',
+    role: 'STUDENT',
+    selfRegistered: true,
+    fullName: 'Trần Minh An',
+    dob: '2010-04-12',
+  },
   InvitationCreated: {
     invitationId: ids.invitation,
     userId: ids.user,
@@ -130,8 +137,8 @@ export const validData: { [K in EventType]: EventData<K> } = {
 /** One payload per event that breaks its contract, with the reason. */
 export const invalidData: { [K in EventType]: { reason: string; data: unknown } } = {
   UserRegistered: {
-    reason: 'unknown role',
-    data: { ...validData.UserRegistered, role: 'OWNER' },
+    reason: 'dob is not an ISO date',
+    data: { ...validData.UserRegistered, dob: '12/04/2010' },
   },
   InvitationCreated: {
     reason: 'expiresAt is not an ISO datetime',

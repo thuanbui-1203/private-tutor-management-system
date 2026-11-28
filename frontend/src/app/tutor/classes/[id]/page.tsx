@@ -19,6 +19,7 @@ import {
   useLoad,
 } from '@/components/ui';
 import { ApiError, api, describeError, request } from '@/lib/api';
+import { familyErrorText } from '@/lib/family';
 import { formatDateTime, formatPeriod, nextPeriod, todayVn } from '@/lib/format';
 import { FEE_TYPE_LABEL } from '@/lib/labels';
 import type { ClassView, EnrollmentView, Page, StudentView } from '@/lib/types';
@@ -367,7 +368,7 @@ function EnrollForm({
                     err.status === 409 &&
                     /already enrolled/i.test(err.message)
                   ? 'Học sinh này đã ghi danh vào lớp rồi.'
-                  : describeError(err),
+                  : familyErrorText(err),
             );
           }
         }}

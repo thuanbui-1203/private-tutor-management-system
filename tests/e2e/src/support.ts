@@ -144,6 +144,22 @@ export async function newTutor({ verified = true } = {}): Promise<Client> {
   return client;
 }
 
+/**
+ * Someone who signs up on their own as a Student or a Parent (docs/08 §3.1): Google sign-in →
+ * POST /api/auth/register (a Student with name and date of birth) → token with the claims.
+ */
+export async function selfRegistered(
+  role: 'STUDENT' | 'PARENT',
+  profile?: { fullName: string; dob: string },
+): Promise<{ client: Client; userId: string }> {
+  const email = `${role.toLowerCase()}.${randomUUID().slice(0, 8)}@e2e.test`;
+  const client = new Client((await google(email)).idToken, email);
+  const reg = await client.post('/auth/register', { role, ...(profile && { profile }) });
+  if (reg.status !== 201) throw new Error(`register: ${reg.status} ${JSON.stringify(reg.body)}`);
+  await client.refresh();
+  return { client, userId: reg.body.id as string };
+}
+
 const ok = (r: Reply, what: string) => {
   if (r.status >= 300) throw new Error(`${what}: ${r.status} ${JSON.stringify(r.body)}`);
   return r.body;

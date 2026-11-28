@@ -8,6 +8,8 @@ describe('gateway route table (docs/02 §2)', () => {
     ['POST', '/auth/invitations', 'identity', 'role'],
     ['GET', '/students', 'student', 'role'],
     ['GET', '/parents/me/children', 'student', 'role'],
+    ['POST', '/family/codes/accept', 'student', 'role'],
+    ['PUT', '/students/3f1c/learning-profile', 'student', 'role'],
     ['GET', '/students/42/classes', 'class', 'role'],
     ['GET', '/students/42/attendance', 'schedule', 'role'],
     ['POST', '/classes/1/enrollments', 'class', 'role'],

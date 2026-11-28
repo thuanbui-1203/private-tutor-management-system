@@ -48,6 +48,7 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 - Giáo viên tự đăng ký hoặc được Admin mời qua email.
 - Giáo vụ (`STAFF`) không tự đăng ký được: người đó đăng nhập như mọi người, rồi Admin đổi vai trò sang `STAFF` ở màn "Người dùng" (BR-AU-03).
 - Tài khoản phụ huynh và học sinh do giáo viên **mời**: hệ thống gửi link kích hoạt, người nhận tự đặt mật khẩu.
+- Học sinh và phụ huynh cũng **tự tạo tài khoản** được ([docs/08 §3.1](08-trung-tam-spec.md)). Học sinh khai họ tên và ngày sinh khi đăng ký thì có ngay hồ sơ học sinh của trung tâm; gia đình liên kết với nhau bằng mã liên kết gia đình (BR-ST-10), không bao giờ tự gắn theo email.
 - Đăng nhập bằng email + mật khẩu qua **Firebase Authentication** (giai đoạn sau có thể thêm Google) ([ADR-0004](adr/0004-firebase-authentication.md)).
 - Firebase lưu mật khẩu, cấp ID token (hiệu lực 1 giờ, SDK tự làm mới), xử lý quên mật khẩu và chặn đăng nhập sai liên tục (thay cho quy tắc tự khóa 15 phút trước đây).
 - Identity Service vẫn quản lý vai trò (lưu thành custom claim trên tài khoản Firebase), lời mời và việc vô hiệu hóa giáo viên. Mỗi lần đổi vai trò hoặc vô hiệu hóa, Identity thu hồi phiên đăng nhập để thay đổi có hiệu lực ngay.
@@ -56,6 +57,8 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 
 - Hồ sơ gồm họ tên, ngày sinh, trường, khối lớp, ghi chú (điểm yếu, mục tiêu), phụ huynh liên kết.
 - Một phụ huynh có thể có nhiều con; mỗi học sinh có tối đa 1 phụ huynh chính.
+- Phụ huynh tự thêm hồ sơ con được; con chưa có tài khoản thì phụ huynh dùng chế độ **"Xem như con"** để làm thay ở các màn học tập, mọi thao tác ghi `actedBy` là phụ huynh.
+- **Hồ sơ người học** (trường, khối, chương trình, học lực theo môn, mục tiêu, khu vực, hình thức, khung giờ rảnh) và **khảo sát đầu vào** theo môn (tự đánh giá, không chấm tự động): học sinh và phụ huynh sửa; giáo viên đang dạy em chỉ xem; Giáo vụ, Admin xem và sửa ([docs/08 §3.2](08-trung-tam-spec.md)).
 - Vòng đời học sinh: `ACTIVE → PAUSED → ACTIVE`, `ACTIVE → GRADUATED`, `ACTIVE/PAUSED → DROPPED`.
 - **Quy tắc:**
   - BR-ST-01: không được xóa hẳn học sinh còn hóa đơn `ISSUED` hoặc `OVERDUE`.
@@ -166,7 +169,7 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 
 | Event | Routing key | Service phát | Payload chính | Service nhận |
 |---|---|---|---|---|
-| `UserRegistered` | `user.registered` | Identity | userId, email, role, selfRegistered? | Student, Notification |
+| `UserRegistered` | `user.registered` | Identity | userId, email, role, selfRegistered?, fullName?, dob? | Student (học sinh tự đăng ký có họ tên + ngày sinh → tạo hồ sơ `Student` gắn với tài khoản, docs/08 §3.1), Notification |
 | `InvitationCreated` | `invitation.created` | Identity | invitationId, userId, email, expiresAt | Notification |
 | `StudentCreated` / `StudentUpdated` | `student.created` / `student.updated` | Student | studentId, fullName, payerContact | Billing, Notification |
 | `StudentStatusChanged` | `student.status-changed` | Student | studentId, from, to | Class, Billing |
@@ -236,6 +239,8 @@ Thuật ngữ chuẩn nằm ở [GLOSSARY.md](../GLOSSARY.md); quyết định k
 | BR-ST-07 | Ghi chú trong hồ sơ học sinh chỉ giáo viên, Admin và Giáo vụ xem. |
 | BR-ST-08 | Ẩn danh học sinh chỉ thực hiện theo yêu cầu, khi học sinh đã `DROPPED` / `GRADUATED` và mọi hóa đơn đã `PAID` hoặc `VOID`; dữ liệu cá nhân bị xóa, số liệu tiền được giữ với mã giả danh. |
 | BR-ST-09 | Học sinh thuộc trung tâm (docs/08 C9). Giáo viên **xem** học sinh mình dạy, đã dạy hoặc vừa thêm, nhưng chỉ **sửa** (thông tin, phụ huynh, liên hệ phụ huynh chính, trạng thái) và **ghi danh** vào lớp mình khi không có giáo viên nào khác đang dạy em (ghi danh còn hiệu lực ở lớp của người khác) và chính mình đang dạy em hoặc là người đã thêm em; ngược lại → 403 khi sửa, 422 khi ghi danh (như học sinh không tồn tại), do Giáo vụ / Admin làm. Lý do: đổi trạng thái tạm dừng / rút em khỏi mọi lớp (BR-ST-03) và liên hệ người thanh toán dùng chung cho mọi hóa đơn. Hóa đơn có dòng của nhiều giáo viên: mỗi giáo viên chỉ thấy dòng và tổng của lớp mình, không thấy thanh toán; chỉ Giáo vụ / Admin ghi nhận, đảo, hủy và lấy VietQR (docs/08 C10). |
+| BR-ST-10 | Liên kết gia đình chỉ bằng **mã liên kết gia đình** (docs/08 §3.1): 6 chữ số, hiệu lực 72 giờ, dùng một lần, chỉ lưu bản băm; mở link email (có `linkId`) mà nhập sai 5 lần thì khóa mã đó; chỉ nhập 6 chữ số thì mỗi tài khoản sai tối đa 5 lần mỗi giờ (429), mã dành cho loại tài khoản kia cũng tính là sai; sinh mã mới thì mã cũ mất hiệu lực. Hai chiều: phụ huynh tạo hồ sơ con rồi mời con (con nhập mã thì nhận hồ sơ đó), hoặc học sinh mời giám hộ (phụ huynh nhập mã là xác nhận). Phụ huynh đầu tiên được liên kết thành phụ huynh chính. Mã có thể gửi qua email; tự đăng ký không bao giờ tự liên kết theo email. Mỗi lần liên kết ghi Change record. |
+| BR-ST-11 | Học sinh **dưới 18 tuổi** (theo ngày ở Việt Nam) chỉ được ghi danh vào lớp có thu phí khi đã có phụ huynh chính liên kết; không thì 422 `GUARDIAN_REQUIRED`. Từ 18 tuổi tự là người thanh toán (`SELF`) được. Học thử miễn phí (docs/08 C3, P4) không cần. |
 | BR-CL-06 | Ghi danh `PENDING` (chờ Student Service), `AWAITING_PAYMENT` và `ACTIVE` đều giữ chỗ. |
 | BR-CL-07 | Lớp `MONTHLY`: ghi danh ở trạng thái `AWAITING_PAYMENT` cho đến khi thanh toán hóa đơn ghi danh; sau 7 ngày chưa thanh toán thì chuyển `WITHDRAWN` (lý do `UNPAID`), nhả chỗ và phát `StudentWithdrawn`. Trong 7 ngày vẫn được học; khoản đã phát sinh không bị xóa. |
 | BR-CL-08 | Giáo viên chỉ bị vô hiệu hóa (không xóa) và chỉ khi không còn lớp đang mở; Admin chuyển lớp sang giáo viên khác trước. |

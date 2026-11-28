@@ -172,6 +172,27 @@ describe('Identity: Invitations and user administration (#7)', () => {
     expect(row.rows[0].invited_by).toBe(TUTOR['x-user-id']);
   });
 
+  it('/internal/family-invitations e-mails a family link code and creates no account', async () => {
+    const to = uniqueEmail('guardian');
+    const mail = {
+      to,
+      direction: 'STUDENT_INVITES_GUARDIAN',
+      inviterName: 'Trần Minh An',
+      studentName: 'Trần Minh An',
+      linkId: randomUUID(),
+      code: '123456',
+      expiresAt: new Date(Date.now() + 72 * 3_600_000).toISOString(),
+    };
+    const res = await http().post('/internal/family-invitations').send(mail).expect(200);
+    expect(typeof res.body.sent).toBe('boolean');
+    const users = await env.db.query('SELECT 1 FROM users WHERE email = $1', [to]);
+    expect(users.rowCount).toBe(0);
+    await http()
+      .post('/internal/family-invitations')
+      .send({ ...mail, code: 'abc' })
+      .expect(400);
+  });
+
   it("a role change revokes the user's existing ID tokens", async () => {
     const tutor = await registeredTutor();
     const firebase = app.get(FirebaseAuthService);

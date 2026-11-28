@@ -186,6 +186,9 @@ services:
       BILLING_SERVICE_URL: http://billing-service:3006
       # docs/08 P1: before a Tutor changes a Student, who teaches them now.
       CLASS_SERVICE_URL: http://class-service:3003
+      # docs/08 P2: family link codes (identity sends the e-mail, gives an account's e-mail).
+      IDENTITY_SERVICE_URL: http://identity-service:3001
+      FAMILY_CODE_SECRET: ${FAMILY_CODE_SECRET:-}
     ports: ['3002:3002']
 
   class-service:

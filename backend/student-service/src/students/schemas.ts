@@ -48,6 +48,29 @@ export const UpdateParent = NewParent.partial().refine((v) => Object.keys(v).len
   message: 'nothing to update',
 });
 
+/** Between 3 and 100 years ago, so a typo such as 2100 is refused at the door. */
+export const BirthDate = z.iso.date().refine(
+  (d) => {
+    const year = Number(d.slice(0, 4));
+    const now = new Date().getUTCFullYear();
+    return year <= now - 3 && year >= now - 100;
+  },
+  { message: 'not a plausible date of birth' },
+);
+
+/** A Student's own profile at sign-up (POST /students/me), or a child a Parent adds. */
+export const SelfProfile = z.object({
+  fullName: name,
+  dob: BirthDate,
+  school: z.string().trim().max(150).optional(),
+  grade: z.number().int().min(1).max(12).optional(),
+});
+export type SelfProfile = z.infer<typeof SelfProfile>;
+
+/** The signed-in Parent's own contact (PUT /parents/me). */
+export const ParentProfile = z.object({ fullName: name, phone });
+export type ParentProfile = z.infer<typeof ParentProfile>;
+
 export const ListStudents = z.object({
   status: z.enum(['ACTIVE', 'PAUSED', 'GRADUATED', 'DROPPED']).optional(),
   q: z.string().trim().max(100).optional(),

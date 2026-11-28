@@ -15,8 +15,42 @@ export const InternalStudentResponse = z.object({
   fullName: z.string().min(1).max(100),
   status: StudentStatus,
   payerContact: Contact,
+  /**
+   * Under 18 today (Vietnam date) and no primary Parent linked yet (docs/08 §3.1): the Student may
+   * not be enrolled in a paid Class. Defaults to false so an older student-service never blocks.
+   */
+  guardianRequired: z.boolean().default(false),
 });
 export type InternalStudentResponse = z.infer<typeof InternalStudentResponse>;
+
+/** identity-service `GET /internal/users/{id}`: a user's e-mail, role and status. */
+export const InternalUserResponse = z.object({
+  id: Id,
+  email: z.email(),
+  role: Role,
+  status: z.enum(['PENDING', 'ACTIVE', 'DISABLED']),
+});
+export type InternalUserResponse = z.infer<typeof InternalUserResponse>;
+
+/**
+ * identity-service `POST /internal/family-invitations`, called by student-service when a family
+ * link code is sent by e-mail (docs/08 §3.1). Identity owns the mail path (the same SMTP sender as
+ * the activation e-mail); it builds the link from `linkId`. The code travels only in the e-mail.
+ */
+export const InternalFamilyInvitationRequest = z.object({
+  to: z.email(),
+  /** PARENT_INVITES_CHILD: a Parent invites their child; STUDENT_INVITES_GUARDIAN: the reverse. */
+  direction: z.enum(['PARENT_INVITES_CHILD', 'STUDENT_INVITES_GUARDIAN']),
+  inviterName: z.string().min(1).max(100),
+  studentName: z.string().min(1).max(100),
+  linkId: Id,
+  code: z.string().regex(/^\d{6}$/),
+  expiresAt: IsoDateTime,
+});
+export type InternalFamilyInvitationRequest = z.infer<typeof InternalFamilyInvitationRequest>;
+
+export const InternalFamilyInvitationResponse = z.object({ sent: z.boolean() });
+export type InternalFamilyInvitationResponse = z.infer<typeof InternalFamilyInvitationResponse>;
 
 /** class-service `GET /internal/tutors/{id}/open-classes`, called by identity-service before disabling a Tutor (BR-CL-08). */
 export const InternalOpenClassesResponse = z.object({

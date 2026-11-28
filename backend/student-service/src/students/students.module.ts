@@ -1,4 +1,8 @@
 import { Module } from '@nestjs/common';
+import { FamilyController, ParentSelfController } from '../family/family.controller';
+import { FamilyService } from '../family/family.service';
+import { LearnerController } from '../learner/learner.controller';
+import { LearnerService } from '../learner/learner.service';
 import { ClassServiceCurrentTutors, CurrentTutors } from './class.client';
 import { EnrollmentLinker } from './enrollment-linker';
 import { IdentityClient } from './identity.client';
@@ -15,13 +19,19 @@ import { UserLinker } from './user-linker';
 @Module({
   controllers: [
     StudentsController,
+    // Before ParentsController, so /parents/me is never read as a Parent id.
+    ParentSelfController,
     ParentsController,
+    FamilyController,
+    LearnerController,
     InternalStudentsController,
     InternalTutorPayersController,
   ],
   providers: [
     StudentsService,
     ParentsService,
+    FamilyService,
+    LearnerService,
     IdentityClient,
     UserLinker,
     EnrollmentLinker,

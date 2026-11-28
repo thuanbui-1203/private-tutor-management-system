@@ -26,7 +26,16 @@ export function checkPayer(input: {
   payer: PayerKind;
   hasPrimaryParent: boolean;
   email?: string | null;
+  /**
+   * A minor who signed up on their own has no Parent yet: one joins later with a family link
+   * code (docs/08 §3.1). Until then the record is valid with PRIMARY_PARENT as Payer, and paid
+   * enrollment is refused instead (GUARDIAN_REQUIRED, class-service).
+   */
+  guardianMayFollow?: boolean;
 }): void {
+  if (input.guardianMayFollow && !input.hasPrimaryParent && input.payer === 'PRIMARY_PARENT') {
+    return;
+  }
   if (isMinor(input.dob)) {
     if (!input.hasPrimaryParent) {
       throw new UnprocessableEntityException(

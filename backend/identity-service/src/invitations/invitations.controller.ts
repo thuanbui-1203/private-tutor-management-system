@@ -2,8 +2,9 @@ import { Body, Controller, Headers, HttpCode, HttpStatus, Param, Post } from '@n
 import { ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
 import { CurrentUser, Public, Roles, type AuthUser, ZodBody } from '@tms/common';
-import { InternalCreateInvitationRequest } from '@tms/contracts';
+import { InternalCreateInvitationRequest, InternalFamilyInvitationRequest } from '@tms/contracts';
 import { FirebaseAuthService } from '../firebase/firebase-auth.service';
+import { InvitationMailer } from './invitation-mailer';
 import { InvitationsService } from './invitations.service';
 
 const InviteBody = InternalCreateInvitationRequest.omit({ invitedBy: true });
@@ -14,6 +15,7 @@ export class InvitationsController {
   constructor(
     private readonly invitations: InvitationsService,
     private readonly firebase: FirebaseAuthService,
+    private readonly mailer: InvitationMailer,
   ) {}
 
   /** A Tutor, Admin or Staff invites a Parent or Student; re-sending revokes the previous link. */
@@ -35,6 +37,20 @@ export class InvitationsController {
     @Body(new ZodBody(InternalCreateInvitationRequest)) body: InternalCreateInvitationRequest,
   ) {
     return this.invitations.invite(body);
+  }
+
+  /**
+   * A family link code sent by e-mail (docs/08 §3.1), for student-service: the same SMTP path as
+   * the activation e-mail. No account is created: the recipient signs in (or signs up) on their
+   * own and enters the code. Blocked at the gateway.
+   */
+  @Public()
+  @Post('internal/family-invitations')
+  @HttpCode(HttpStatus.OK)
+  async familyInvitation(
+    @Body(new ZodBody(InternalFamilyInvitationRequest)) body: InternalFamilyInvitationRequest,
+  ) {
+    return { sent: await this.mailer.sendFamilyLink(body) };
   }
 
   /**

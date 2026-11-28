@@ -293,6 +293,7 @@ describe('Student: Student and Parent records (#9)', () => {
       fullName: 'Trần Minh An',
       status: 'ACTIVE',
       payerContact: { name: 'Nguyễn Thị Lan', phone: '0901234567', email: 'payer@example.com' },
+      guardianRequired: false, // a minor with a primary Parent (docs/08 §3.1)
     });
     await http().get(`/internal/students/${randomUUID()}`).expect(404);
   });
