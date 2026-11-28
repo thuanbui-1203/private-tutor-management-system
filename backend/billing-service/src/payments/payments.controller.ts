@@ -11,7 +11,7 @@ export class PaymentsController {
 
   /** Record money received; never more than what is still owed (BR-BI-07). */
   @Post('invoices/:id/payments')
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   record(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -22,7 +22,7 @@ export class PaymentsController {
 
   /** Cancel a wrongly recorded Payment (Payments are never edited or deleted). */
   @Post('payments/:id/reversal')
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   reverse(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -32,17 +32,22 @@ export class PaymentsController {
   }
 
   @Get('students/:id/balance')
-  @Roles('TUTOR', 'ADMIN', 'PARENT', 'STUDENT')
+  @Roles('TUTOR', 'ADMIN', 'STAFF', 'PARENT', 'STUDENT')
   balance(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.payments.balance(actor, id);
   }
 
+  /** The centre's money: not Staff work (docs/08 C2, docs/02 role matrix). */
   @Get('reports/revenue')
   @Roles('TUTOR', 'ADMIN')
   revenue(@CurrentUser() actor: AuthUser, @Query(new ZodBody(RevenueQuery)) query: RevenueQuery) {
     return this.payments.revenue(actor, query);
   }
 
+  /**
+   * Not Staff: the payload carries the receiving account in full, which may be the Tutor's
+   * own decrypted bank account (docs/08 C2: Staff never see full account numbers).
+   */
   @Get('invoices/:id/qr')
   @Roles('TUTOR', 'ADMIN', 'PARENT', 'STUDENT')
   qr(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {

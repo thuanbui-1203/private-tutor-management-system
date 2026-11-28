@@ -69,9 +69,9 @@ export class MyProfileController {
   }
 }
 
-/** Admins review Tutors. */
+/** Admins and Staff review Tutors (docs/08 C2). */
 @ApiTags('tutors')
-@Roles('ADMIN')
+@Roles('ADMIN', 'STAFF')
 @Controller('tutors')
 export class ReviewController {
   constructor(private readonly profiles: ProfilesService) {}

@@ -5,11 +5,12 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { enqueueEvent, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
-import type {
-  Contact,
-  InternalStudentAccessResponse,
-  InternalStudentResponse,
-  InternalTutorPayersResponse,
+import {
+  isCentreRole,
+  type Contact,
+  type InternalStudentAccessResponse,
+  type InternalStudentResponse,
+  type InternalTutorPayersResponse,
 } from '@tms/contracts';
 import type { Parent, Prisma, Student, StudentParent } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -87,7 +88,10 @@ export class StudentsService {
   async create(actor: AuthUser, body: CreateStudent) {
     const tutorId = actor.role === 'TUTOR' ? actor.id : body.tutorId;
     if (!tutorId)
-      throw new BadRequestException('an Admin must say which Tutor the Student belongs to');
+      throw new BadRequestException('Admin / Staff must say which Tutor the Student belongs to');
+    // Staff do not teach (docs/08 C2, BR-AU-03): the Student belongs to a Tutor they name.
+    if (actor.role === 'STAFF' && tutorId === actor.id)
+      throw new BadRequestException('Staff must say which Tutor the Student belongs to (tutorId)');
     checkSinglePrimary(body.parents);
     const hasPrimaryParent = body.parents.some((p) => p.isPrimary);
     const payer: PayerKind = body.payer ?? (hasPrimaryParent ? 'PRIMARY_PARENT' : 'SELF');
@@ -275,8 +279,8 @@ export class StudentsService {
 
   /**
    * Other services (Class, Schedule, Billing) ask how a user relates to a Student, so they
-   * apply the same visibility rules. Admins are not resolved here: callers already know the
-   * role and let Admins see everything.
+   * apply the same visibility rules. Admins and Staff are not resolved here: callers already
+   * know the role and let them see everything.
    */
   async access(id: string, userId: string): Promise<InternalStudentAccessResponse> {
     const student = await this.prisma.student.findUnique({ where: { id }, include: WITH_PARENTS });
@@ -330,7 +334,7 @@ export class StudentsService {
   ): Promise<{ student: StudentRecord; relation: Relation }> {
     const student = await this.prisma.student.findUnique({ where: { id }, include: WITH_PARENTS });
     if (student && !student.anonymisedAt) {
-      if (actor.role === 'ADMIN' || (actor.role === 'TUTOR' && student.tutorId === actor.id)) {
+      if (isCentreRole(actor.role) || (actor.role === 'TUTOR' && student.tutorId === actor.id)) {
         return { student, relation: 'staff' };
       }
       if (actor.role === 'STUDENT' && student.userId === actor.id)
@@ -344,7 +348,7 @@ export class StudentsService {
     throw new NotFoundException('student not found');
   }
 
-  /** The Student, if the caller is their Tutor or an Admin; 404 otherwise. */
+  /** The Student, if the caller is their Tutor, an Admin or Staff; 404 otherwise. */
   async staffRecord(actor: AuthUser, id: string): Promise<StudentRecord> {
     const { student, relation } = await this.visible(actor, id);
     if (relation !== 'staff') throw new NotFoundException('student not found');
@@ -360,7 +364,7 @@ export class StudentsService {
       });
       const mine =
         parent &&
-        (actor.role === 'ADMIN' ||
+        (isCentreRole(actor.role) ||
           parent.createdBy === actor.id ||
           parent.students.some((s) => s.student.tutorId === actor.id));
       if (!mine) throw new NotFoundException(`parent ${link.parentId} not found`);

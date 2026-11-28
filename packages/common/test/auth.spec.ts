@@ -58,6 +58,11 @@ describe('AuthGuard (X-User-Id / X-User-Role from the gateway)', () => {
     await get('/tutor-only').set('x-user-id', TUTOR_ID).set('x-user-role', 'PARENT').expect(403);
   });
 
+  it('knows STAFF (docs/08 C2): signed in, but only where a route lists it', async () => {
+    await get('/any-role').set('x-user-id', TUTOR_ID).set('x-user-role', 'STAFF').expect(200);
+    await get('/tutor-only').set('x-user-id', TUTOR_ID).set('x-user-role', 'STAFF').expect(403);
+  });
+
   it('passes an allowed role and exposes the user to the handler', async () => {
     const res = await get('/tutor-only')
       .set('x-user-id', TUTOR_ID)

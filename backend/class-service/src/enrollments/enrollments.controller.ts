@@ -15,7 +15,7 @@ export class EnrollmentsController {
   constructor(private readonly enrollments: EnrollmentsService) {}
 
   /** 201 ACTIVE / AWAITING_PAYMENT, or 202 PENDING when student-service is unavailable. */
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Post('classes/:id/enrollments')
   async enroll(
     @CurrentUser() actor: AuthUser,
@@ -32,7 +32,7 @@ export class EnrollmentsController {
     return enrollment;
   }
 
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Patch('classes/:id/enrollments/:eid')
   change(
     @CurrentUser() actor: AuthUser,

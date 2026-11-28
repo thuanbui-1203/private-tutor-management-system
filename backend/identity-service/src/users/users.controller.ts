@@ -18,14 +18,23 @@ import { Role } from '@tms/contracts';
 import { FirebaseAuthService } from '../firebase/firebase-auth.service';
 import { UsersService, type UserView } from './users.service';
 
-/** PATCH /users/{id}: at least one of role, status. PENDING is set only by invitations. */
+/**
+ * PATCH /users/{id}: at least one of role, status. PENDING is set only by invitations, and
+ * ADMIN is never granted here: it comes only from ADMIN_EMAILS (ADR-0004).
+ */
 const UserChangeBody = z
-  .object({ role: Role.optional(), status: z.enum(['ACTIVE', 'DISABLED']).optional() })
+  .object({
+    role: Role.exclude(['ADMIN']).optional(),
+    status: z.enum(['ACTIVE', 'DISABLED']).optional(),
+  })
   .refine((c) => c.role !== undefined || c.status !== undefined, {
     message: 'give a role and / or a status',
   });
 
-/** POST /auth/register. ADMIN is never chosen: it comes from ADMIN_EMAILS. */
+/**
+ * POST /auth/register. ADMIN is never chosen: it comes from ADMIN_EMAILS. STAFF is never
+ * chosen either: only an Admin grants it, through PATCH /users/{id} (docs/08 C2).
+ */
 const RegisterBody = z.object({ role: Role.extract(['TUTOR', 'PARENT', 'STUDENT']) });
 
 const UserQuery = z.object({
@@ -61,20 +70,23 @@ export class UsersController {
     return this.users.findById(user.id);
   }
 
-  /** Admin: users by role / status (e.g. the Tutors list), newest first. */
-  @Roles('ADMIN')
+  /** Admin and Staff: users by role / status (e.g. the Tutors list), newest first. */
+  @Roles('ADMIN', 'STAFF')
   @Get('users')
   list(@Query(new ZodBody(UserQuery)) query: z.infer<typeof UserQuery>): Promise<UserView[]> {
     return this.users.list(query);
   }
 
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'STAFF')
   @Get('users/:id')
   findOne(@Param('id', ParseUUIDPipe) id: string): Promise<UserView> {
     return this.users.findById(id);
   }
 
-  /** Change role and / or disable / re-enable (BR-CL-08). Revokes the user's sessions. */
+  /**
+   * Change role and / or disable / re-enable (BR-CL-08). Revokes the user's sessions. Admin
+   * only: granting or revoking STAFF and disabling users are not Staff work (docs/08 C2).
+   */
   @Roles('ADMIN')
   @Patch('users/:id')
   update(

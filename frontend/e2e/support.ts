@@ -10,7 +10,7 @@ const EMULATOR = 'http://127.0.0.1:9099';
 const PROJECT = 'demo-tms';
 const KEY = 'demo-key';
 
-export type Role = 'ADMIN' | 'TUTOR' | 'PARENT' | 'STUDENT';
+export type Role = 'ADMIN' | 'STAFF' | 'TUTOR' | 'PARENT' | 'STUDENT';
 
 export interface TestUser {
   email: string;

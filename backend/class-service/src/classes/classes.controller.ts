@@ -18,7 +18,7 @@ import { ClassesService, CreateClass, UpdateClass } from './classes.service';
 const ListQuery = z.object({ status: z.enum(['OPEN', 'CLOSED']).optional() });
 
 @ApiTags('classes')
-@Roles('TUTOR', 'ADMIN')
+@Roles('TUTOR', 'ADMIN', 'STAFF')
 @Controller('classes')
 export class ClassesController {
   constructor(private readonly classes: ClassesService) {}

@@ -12,6 +12,7 @@ import {
   type AuthUser,
   type SqlExecutor,
 } from '@tms/common';
+import { isCentreRole } from '@tms/contracts';
 import { z } from 'zod';
 import type { Prisma, Schedule, Session } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -116,7 +117,10 @@ export class SchedulesService {
 
   list(actor: AuthUser, classId?: string) {
     return this.prisma.schedule.findMany({
-      where: { ...(actor.role !== 'ADMIN' && { tutorId: actor.id }), ...(classId && { classId }) },
+      where: {
+        ...(!isCentreRole(actor.role) && { tutorId: actor.id }),
+        ...(classId && { classId }),
+      },
       orderBy: [{ weekday: 'asc' }, { startTime: 'asc' }],
     });
   }
@@ -124,7 +128,7 @@ export class SchedulesService {
   /** DELETE /schedules/{id}: ends the Schedule and cancels its future Sessions (BR-SC-07). */
   async end(actor: AuthUser, id: string) {
     const schedule = await this.prisma.schedule.findUnique({ where: { id } });
-    if (!schedule || (actor.role !== 'ADMIN' && schedule.tutorId !== actor.id)) {
+    if (!schedule || (!isCentreRole(actor.role) && schedule.tutorId !== actor.id)) {
       throw new NotFoundException('schedule not found');
     }
     if (schedule.endedAt) throw new ConflictException('the schedule has already ended');
@@ -290,7 +294,7 @@ export class SchedulesService {
     return rows.map((r) => r.studentId);
   }
 
-  /** The local Class copy, if the caller owns it (or is Admin) and it is open. */
+  /** The local Class copy, if the caller owns it (or is Admin / Staff) and it is open. */
   async ownedClass(actor: AuthUser, classId: string) {
     const cls = await this.prisma.classView.findUnique({ where: { classId } });
     if (!cls) {
@@ -298,7 +302,7 @@ export class SchedulesService {
         'this class has not reached the schedule service yet; try again in a moment',
       );
     }
-    if (actor.role !== 'ADMIN' && cls.tutorId !== actor.id)
+    if (!isCentreRole(actor.role) && cls.tutorId !== actor.id)
       throw new NotFoundException('class not found');
     if (!cls.open) throw new UnprocessableEntityException('the class is closed');
     return cls;

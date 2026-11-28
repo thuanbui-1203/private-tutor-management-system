@@ -548,6 +548,9 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
       accountName: 'NGUYEN VAN GIAO',
     });
     expect(own.body.payload).toContain('01109988776655');
+    // Staff never see a full bank account number (docs/08 C2); the Admin still may.
+    await http().get(`/billing/invoices/${invoice.id}/qr`).set(as('STAFF')).expect(403);
+    await http().get(`/billing/invoices/${invoice.id}/qr`).set(as('ADMIN')).expect(200);
 
     // The centre pays its Tutors: tuition never goes to a Tutor directly (docs/07 §6).
     process.env.PAYOUT_MODE = 'sandbox';

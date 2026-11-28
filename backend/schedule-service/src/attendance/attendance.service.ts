@@ -13,7 +13,7 @@ import {
   type AuthUser,
   type SqlExecutor,
 } from '@tms/common';
-import { AttendanceStatus, Period } from '@tms/contracts';
+import { AttendanceStatus, isCentreRole, Period } from '@tms/contracts';
 import { z } from 'zod';
 import type { Prisma, Session } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -262,7 +262,7 @@ export class AttendanceService {
 
   private async owned(db: Tx | PrismaService, actor: AuthUser, id: string) {
     const s = await db.session.findUnique({ where: { id } });
-    if (!s || (actor.role !== 'ADMIN' && s.tutorId !== actor.id)) {
+    if (!s || (!isCentreRole(actor.role) && s.tutorId !== actor.id)) {
       throw new NotFoundException('session not found');
     }
     return s;

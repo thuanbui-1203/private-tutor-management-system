@@ -12,6 +12,7 @@ import type {
 
 export const ROLE_LABEL: Record<Role, string> = {
   ADMIN: 'Quản trị viên',
+  STAFF: 'Giáo vụ',
   TUTOR: 'Giáo viên',
   PARENT: 'Phụ huynh',
   STUDENT: 'Học sinh',
@@ -77,6 +78,7 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
 /** Where each role lands after signing in. */
 export const HOME_OF: Record<Role, string> = {
   ADMIN: '/admin',
+  STAFF: '/staff',
   TUTOR: '/tutor',
   PARENT: '/parent',
   STUDENT: '/student',

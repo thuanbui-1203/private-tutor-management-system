@@ -2,8 +2,15 @@ import { z } from 'zod';
 
 // Shared enums that cross service boundaries. Names follow GLOSSARY.md.
 
-export const Role = z.enum(['ADMIN', 'TUTOR', 'PARENT', 'STUDENT']);
+/** STAFF (Giáo vụ) runs the centre's daily operations for the Admin (docs/08 C2). */
+export const Role = z.enum(['ADMIN', 'STAFF', 'TUTOR', 'PARENT', 'STUDENT']);
 export type Role = z.infer<typeof Role>;
+
+/** Roles that see and manage every Tutor's Students, Classes, Sessions and Invoices (docs/08 C2). */
+export const CENTRE_ROLES = ['ADMIN', 'STAFF'] as const satisfies readonly Role[];
+
+/** True for the Admin and Staff: centre operations are not limited to one Tutor's data. */
+export const isCentreRole = (role: Role): boolean => role === 'ADMIN' || role === 'STAFF';
 
 export const StudentStatus = z.enum(['ACTIVE', 'PAUSED', 'GRADUATED', 'DROPPED']);
 export type StudentStatus = z.infer<typeof StudentStatus>;

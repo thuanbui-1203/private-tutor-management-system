@@ -1,6 +1,6 @@
 # 08. Spec mô hình trung tâm: Admin / Giáo vụ, Học sinh, Phụ huynh
 
-> Trạng thái: đã duyệt 2026-11-29, đang cài đặt theo phase ở mục 6. Nguồn: đề xuất "Chuyển đổi sang mô hình Trung tâm Gia sư & Đào tạo" của chủ dự án. Trọng tâm là **trung tâm (Admin, Giáo vụ)** và **học sinh / phụ huynh**. Phần gia sư chỉ được ghi lại và so sánh với những gì đã có ([docs/07](07-gia-su-spec.md)), không làm lại.
+> Trạng thái: đã duyệt 2026-11-29, đang cài đặt theo phase ở mục 6. **P0 xong** (2026-11-29): vai trò `STAFF` (Giáo vụ) ở identity, các service và frontend (`/staff`, màn "Người dùng" để Admin cấp / thu hồi), ma trận quyền ở [docs/02 §2b](02-cac-service.md), thuật ngữ trong GLOSSARY, [ADR-0010](adr/0010-centre-model.md). Tiếp theo: P1. Nguồn: đề xuất "Chuyển đổi sang mô hình Trung tâm Gia sư & Đào tạo" của chủ dự án. Trọng tâm là **trung tâm (Admin, Giáo vụ)** và **học sinh / phụ huynh**. Phần gia sư chỉ được ghi lại và so sánh với những gì đã có ([docs/07](07-gia-su-spec.md)), không làm lại.
 > Thuật ngữ chuẩn nằm trong [GLOSSARY.md](../GLOSSARY.md). "Gia sư" trong tài liệu này là `Tutor`.
 
 ## 1. Quyết định đã chốt

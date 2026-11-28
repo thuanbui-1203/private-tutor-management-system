@@ -107,6 +107,24 @@ describe('Student: lifecycle and Anonymisation (#10)', () => {
     await setStatus(id, 'PAUSED', admin).expect(200);
   });
 
+  it('Staff create a Student only for a Tutor they name, never for themselves (docs/08 C2)', async () => {
+    const staff = as('STAFF');
+    const body = (tutorId?: string) => ({
+      ...(tutorId && { tutorId }),
+      fullName: 'Tự Giao',
+      dob: `${year - 25}-01-01`,
+      email: `giao.${randomUUID().slice(0, 6)}@example.com`,
+      invite: false,
+      parents: [],
+    });
+    await http().post('/students').set(staff).send(body()).expect(400);
+    await http().post('/students').set(staff).send(body(staff['x-user-id'])).expect(400);
+    const ok = await http().post('/students').set(staff).send(body(tutor['x-user-id'])).expect(201);
+    expect(ok.body.tutorId).toBe(tutor['x-user-id']);
+    // The Admin teaches, so an Admin's own id is still allowed.
+    await http().post('/students').set(admin).send(body(admin['x-user-id'])).expect(201);
+  });
+
   it('drops a Student paused for more than 60 days, not one paused for 59 (BR-ST-02)', async () => {
     const longPaused = await student('PAUSED');
     const job = app.get(LifecycleService);

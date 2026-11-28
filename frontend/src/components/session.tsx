@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { configureApi } from '@/lib/api';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { HOME_OF, ROLE_LABEL } from '@/lib/labels';
+import { staffMayOpen } from '@/lib/nav';
 import type { Role } from '@/lib/types';
 import { Loading } from './ui';
 
@@ -50,6 +51,9 @@ export function RoleGate({ roles, children }: { roles: Role[]; children: React.R
   }, [loading, session, signedOut, router, pathname]);
   if (loading || !session || !session.emailVerified || !session.role) return <Loading />;
   if (!roles.includes(session.role)) return <Forbidden home={HOME_OF[session.role]} />;
+  // Staff share the Admin / Tutor screens, but only those of centre operations (docs/08 C2).
+  if (session.role === 'STAFF' && !staffMayOpen(pathname))
+    return <Forbidden home={HOME_OF.STAFF} />;
   return <>{children}</>;
 }
 

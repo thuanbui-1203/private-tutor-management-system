@@ -13,6 +13,7 @@ import {
   type AuthUser,
   type SqlExecutor,
 } from '@tms/common';
+import { isCentreRole } from '@tms/contracts';
 import { z } from 'zod';
 import type { Prisma, Session, SessionStatus } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -235,7 +236,7 @@ export class SessionsService {
     });
   }
 
-  /** GET /sessions: Tutors their own, Admin all, Parents / Students those of one Student. */
+  /** GET /sessions: Tutors their own, Admin / Staff all, Parents / Students one Student's. */
   async list(actor: AuthUser, q: SessionQuery) {
     const from = q.from ?? todayInVietnam();
     const to = q.to ?? addDays(from, 30);
@@ -247,7 +248,7 @@ export class SessionsService {
       lte: new Date(`${to}T00:00:00Z`),
     };
     let scope: Prisma.SessionWhereInput;
-    if (actor.role === 'ADMIN') scope = {};
+    if (isCentreRole(actor.role)) scope = {};
     else if (actor.role === 'TUTOR') scope = { tutorId: actor.id };
     else scope = await this.studentScope(actor, q.studentId);
     const rows = await this.prisma.session.findMany({
@@ -296,7 +297,7 @@ export class SessionsService {
 
   private async owned(actor: AuthUser, id: string): Promise<Session> {
     const s = await this.prisma.session.findUnique({ where: { id } });
-    if (!s || (actor.role !== 'ADMIN' && s.tutorId !== actor.id)) {
+    if (!s || (!isCentreRole(actor.role) && s.tutorId !== actor.id)) {
       throw new NotFoundException('session not found');
     }
     return s;
