@@ -18,9 +18,15 @@ import { Role } from '@tms/contracts';
 import { FirebaseAuthService } from '../firebase/firebase-auth.service';
 import { UsersService, type UserView } from './users.service';
 
-/** PATCH /users/{id}: at least one of role, status. PENDING is set only by invitations. */
+/**
+ * PATCH /users/{id}: at least one of role, status. PENDING is set only by invitations, and
+ * ADMIN is never granted here: it comes only from ADMIN_EMAILS (ADR-0004).
+ */
 const UserChangeBody = z
-  .object({ role: Role.optional(), status: z.enum(['ACTIVE', 'DISABLED']).optional() })
+  .object({
+    role: Role.exclude(['ADMIN']).optional(),
+    status: z.enum(['ACTIVE', 'DISABLED']).optional(),
+  })
   .refine((c) => c.role !== undefined || c.status !== undefined, {
     message: 'give a role and / or a status',
   });

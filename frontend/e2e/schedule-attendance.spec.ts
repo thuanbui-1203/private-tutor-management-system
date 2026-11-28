@@ -46,6 +46,24 @@ function session(inHours: number, over: object = {}) {
   };
 }
 
+/** Vietnam-local date strings: today, and the Monday of a date's week. */
+const todayVn = () => new Date(Date.now() + 7 * HOUR).toISOString().slice(0, 10);
+function mondayOf(date: string) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+/**
+ * The calendar opens on the current week / month; a Session days ahead may fall in the next
+ * one (on a Sunday, or at the end of a month), so step forward to it.
+ */
+async function showSessionOf(page: Page, date: string, mode: 'week' | 'month') {
+  const today = todayVn();
+  const ahead =
+    mode === 'week' ? mondayOf(date) > mondayOf(today) : date.slice(0, 7) > today.slice(0, 7);
+  if (ahead) await page.getByRole('button', { name: 'Sau →' }).click();
+}
+
 let tutor: TestUser;
 test.beforeAll(async () => {
   tutor = await createUser('TUTOR');
@@ -168,6 +186,7 @@ test('calendar: Sessions by day with their Class and status; cancel suggests a m
     'POST /sessions': { status: 201, body: session(72) },
   });
   await page.getByRole('link', { name: 'Lịch dạy' }).click();
+  await showSessionOf(page, upcoming.date, 'week');
   const card = main(page).getByRole('article', { name: `Toán 8 ${upcoming.startTime}` });
   await expect(card).toContainText('Sắp diễn ra');
   await expect(card.getByRole('button', { name: 'Mở buổi học' })).toHaveCount(0); // not yet within 15 minutes
@@ -226,6 +245,7 @@ test('rescheduling onto another Session shows which one it overlaps (BR-SC-01)',
   });
   await page.goto('/tutor/schedule');
   await page.getByRole('button', { name: 'Tháng' }).click();
+  await showSessionOf(page, upcoming.date, 'month');
   const card = main(page).getByRole('article').first();
   await card.getByRole('button', { name: 'Dời buổi' }).click();
   await card.getByLabel('Ngày mới').fill('2027-01-05');

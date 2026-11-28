@@ -86,12 +86,13 @@ Gateway chỉ chuyển claim `role` xuống (`X-User-Role`); **mỗi service t�
 | Lớp, ghi danh | `/classes/**`, `/students/{id}/classes` | ✔ | ✔ (tạo lớp phải ghi `tutorId`: Giáo vụ không dạy) |
 | Lịch lặp, buổi học, hủy / dời / bù buổi | `/schedules/**`, `/sessions/**` | ✔ | ✔ |
 | Điểm danh: xem, ghi, sửa trong 48 giờ | `/sessions/{id}/attendance`, `/students/{id}/attendance` | ✔ | ✔ |
-| Hóa đơn: xem, hủy và phát hành thay thế, công nợ, VietQR | `/billing/invoices/**`, `/billing/enrollments/{id}/invoice`, `/billing/students/{id}/**` | ✔ | ✔ |
+| Hóa đơn: xem, hủy và phát hành thay thế, công nợ | `/billing/invoices/**` (trừ `/qr`), `/billing/enrollments/{id}/invoice`, `/billing/students/{id}/**` | ✔ | ✔ |
 | Ghi nhận thanh toán, bút toán đảo | `POST /billing/invoices/{id}/payments`, `POST /billing/payments/{id}/reversal` | ✔ | ✔ |
 | Ẩn danh học sinh | `DELETE /students/{id}` | ✔ | 403 |
 | Báo cáo doanh thu | `/billing/reports/revenue` | ✔ | 403 |
 | Chi trả công giáo viên (mức công, công dạy, chốt kỳ, QR chi) | `/billing/payroll/**` (trừ webhook của nhà cung cấp) | ✔ | 403 |
 | Số tài khoản ngân hàng đầy đủ của người thanh toán | `GET /billing/bank-accounts` | ✔ | 403 |
+| Mã VietQR của hóa đơn (chứa đầy đủ số tài khoản nhận, có thể là tài khoản riêng của giáo viên) | `GET /billing/invoices/{id}/qr` | ✔ | 403 (màn hình hóa đơn không hiện khối VietQR cho Giáo vụ) |
 | Tài khoản ngân hàng của chính mình | `/billing/bank-account`, `/billing/bank-account/consent` | ✔ | 403 (Giáo vụ không nhận hay trả tiền qua hệ thống) |
 | Nhật ký kiểm toán | `/audit/**` | ✔ | 403 |
 | Đổi vai trò, cấp / thu hồi `STAFF`, vô hiệu hóa người dùng | `PATCH /users/{id}` | ✔ | 403 |
@@ -114,7 +115,7 @@ Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Front
 | POST | `/auth/invitations/{token}/accept` | Kích hoạt tài khoản từ lời mời (body `password`, tối thiểu 8 ký tự): đặt mật khẩu qua Firebase Admin SDK, gán claim `userId` + `role`, chuyển `ACTIVE`, phát `UserRegistered`. Token không tồn tại → 404; đã dùng, đã thu hồi hoặc hết hạn → 410 | Public |
 | GET | `/users/me` | Thông tin người đang đăng nhập | Đã đăng nhập |
 | GET | `/users?role=&status=`, `/users/{id}` | Danh sách người dùng (mới nhất trước), một người dùng | ADMIN, STAFF |
-| PATCH | `/users/{id}` | Quản lý người dùng; body `role` và / hoặc `status` (`ACTIVE` / `DISABLED`). Đổi vai trò cập nhật claim; đây là cách **duy nhất** cấp hoặc thu hồi vai trò `STAFF` (Giáo vụ, [docs/08 C2](08-trung-tam-spec.md)). Vô hiệu hóa khóa tài khoản Firebase (giáo viên chỉ khi không còn lớp mở, BR-CL-08, gọi class-service `GET /internal/tutors/{id}/open-classes`); mọi thay đổi đều thu hồi phiên đăng nhập và ghi Change record. Admin không tự sửa tài khoản của mình | ADMIN |
+| PATCH | `/users/{id}` | Quản lý người dùng; body `role` và / hoặc `status` (`ACTIVE` / `DISABLED`). Đổi vai trò cập nhật claim; đây là cách **duy nhất** cấp hoặc thu hồi vai trò `STAFF` (Giáo vụ, [docs/08 C2](08-trung-tam-spec.md)). Không cấp được `ADMIN` ở đây (400): `ADMIN` chỉ đến từ `ADMIN_EMAILS` ([ADR-0004](adr/0004-firebase-authentication.md)). Vô hiệu hóa khóa tài khoản Firebase (giáo viên chỉ khi không còn lớp mở, BR-CL-08, gọi class-service `GET /internal/tutors/{id}/open-classes`); mọi thay đổi đều thu hồi phiên đăng nhập và ghi Change record. Admin không tự sửa tài khoản của mình | ADMIN |
 
 **Phát event:** `UserRegistered`, `InvitationCreated`
 **Nhận event:** không có
@@ -241,7 +242,7 @@ Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Front
 | GET | `/billing/invoices?period=&status=&kind=&studentId=` | Danh sách hóa đơn (`kind` = `MONTHLY` / `ENROLLMENT`); giáo viên chỉ thấy hóa đơn của học sinh mình | TUTOR, ADMIN, STAFF |
 | GET | `/billing/invoices/{id}` | Chi tiết hóa đơn và các dòng phí (FEE, ADJUSTMENT) | TUTOR, ADMIN, STAFF, Payer |
 | GET | `/billing/enrollments/{enrollmentId}/invoice` | Hóa đơn ghi danh của một ghi danh `MONTHLY` | TUTOR, ADMIN, STAFF, Payer |
-| GET | `/billing/invoices/{id}/qr` | Chuỗi VietQR (NAPAS 247, chuẩn EMVCo) để chuyển khoản số còn nợ, nội dung `TMS <8 ký tự đầu id>`; tài khoản nhận là tài khoản giáo viên đã lưu khi Consent còn hiệu lực, nếu không thì `BILLING_BANK_BIN` / `BILLING_BANK_ACCOUNT` / `BILLING_BANK_ACCOUNT_NAME`, không có cả hai → 503; hóa đơn đã trả đủ / nháp / hủy → 409 | TUTOR, ADMIN, STAFF, Payer |
+| GET | `/billing/invoices/{id}/qr` | Chuỗi VietQR (NAPAS 247, chuẩn EMVCo) để chuyển khoản số còn nợ, nội dung `TMS <8 ký tự đầu id>`; tài khoản nhận là tài khoản giáo viên đã lưu khi Consent còn hiệu lực, nếu không thì `BILLING_BANK_BIN` / `BILLING_BANK_ACCOUNT` / `BILLING_BANK_ACCOUNT_NAME`, không có cả hai → 503; hóa đơn đã trả đủ / nháp / hủy → 409; Giáo vụ → 403 vì mã chứa đầy đủ số tài khoản ([docs/08 C2](08-trung-tam-spec.md)) | TUTOR, ADMIN, Payer |
 | GET | `/billing/bank-account` | Tài khoản ngân hàng của chính mình (số luôn ở dạng `••••1234`), trạng thái `ACTIVE` / `MASKED`, Consent và `policyVersion` hiện hành ([ADR-0006](adr/0006-bank-details-with-consent.md)) | TUTOR, ADMIN, PARENT, STUDENT |
 | PUT | `/billing/bank-account` | Lưu tài khoản; body phải có `consent: true` và `policyVersion` hiện hành, thiếu → 400 và không lưu gì; số tài khoản mã hóa AES-256-GCM bằng `BANK_DATA_KEY` (thiếu khóa → 503) | TUTOR, ADMIN, PARENT, STUDENT |
 | DELETE | `/billing/bank-account/consent` | Rút đồng ý: xóa số đầy đủ và tên chủ tài khoản, giữ BIN + 4 số cuối; Consent giữ lại với `withdrawn_at`; không có Consent đang hiệu lực → 404 | TUTOR, ADMIN, PARENT, STUDENT |

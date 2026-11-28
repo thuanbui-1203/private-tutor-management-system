@@ -89,6 +89,9 @@ export class StudentsService {
     const tutorId = actor.role === 'TUTOR' ? actor.id : body.tutorId;
     if (!tutorId)
       throw new BadRequestException('Admin / Staff must say which Tutor the Student belongs to');
+    // Staff do not teach (docs/08 C2, BR-AU-03): the Student belongs to a Tutor they name.
+    if (actor.role === 'STAFF' && tutorId === actor.id)
+      throw new BadRequestException('Staff must say which Tutor the Student belongs to (tutorId)');
     checkSinglePrimary(body.parents);
     const hasPrimaryParent = body.parents.some((p) => p.isPrimary);
     const payer: PayerKind = body.payer ?? (hasPrimaryParent ? 'PRIMARY_PARENT' : 'SELF');

@@ -21,6 +21,7 @@ import {
   useLoad,
 } from '@/components/ui';
 import { ApiError, api, describeError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { formatMoney, formatPeriod } from '@/lib/format';
 import { INVOICE_KIND_LABEL, PAYMENT_METHOD_LABEL } from '@/lib/labels';
 import type { BalanceView, InvoiceView, PaymentMethod, QrView } from '@/lib/types';
@@ -38,6 +39,8 @@ export function InvoiceDetail({
 }) {
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState('');
+  // VietQR shows the receiving account in full: never to Staff (docs/08 C2).
+  const isStaff = useAuth().session?.role === 'STAFF';
   const [reasonError, setReasonError] = useState('');
   const [error, setError] = useState('');
   const payable = PAYABLE.includes(invoice.status);
@@ -227,7 +230,7 @@ export function InvoiceDetail({
           onDone={onChanged}
         />
       )}
-      {payable && (invoice.outstanding ?? 1) > 0 && <VietQr invoiceId={invoice.id} />}
+      {payable && !isStaff && (invoice.outstanding ?? 1) > 0 && <VietQr invoiceId={invoice.id} />}
 
       {canManage && payable && (invoice.paid ?? 0) === 0 && (
         <>

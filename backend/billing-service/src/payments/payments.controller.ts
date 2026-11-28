@@ -44,8 +44,12 @@ export class PaymentsController {
     return this.payments.revenue(actor, query);
   }
 
+  /**
+   * Not Staff: the payload carries the receiving account in full, which may be the Tutor's
+   * own decrypted bank account (docs/08 C2: Staff never see full account numbers).
+   */
   @Get('invoices/:id/qr')
-  @Roles('TUTOR', 'ADMIN', 'STAFF', 'PARENT', 'STUDENT')
+  @Roles('TUTOR', 'ADMIN', 'PARENT', 'STUDENT')
   qr(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.payments.qr(actor, id);
   }

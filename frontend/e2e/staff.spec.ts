@@ -79,6 +79,42 @@ test('Staff create a Class for the Tutor they pick (Staff do not teach)', async 
   });
 });
 
+test('Staff record a payment on an invoice but never see the VietQR account number', async ({
+  page,
+}) => {
+  const id = '77777777-7777-4777-8777-777777777777';
+  const api = await as('STAFF', page, {
+    'GET /billing/invoices/:id': {
+      body: {
+        id,
+        kind: 'MONTHLY',
+        studentId: '11111111-1111-4111-8111-111111111111',
+        enrollmentId: null,
+        studentName: 'Nguyễn An',
+        payerContact: { name: 'Trần Lan', email: 'lan@example.com' },
+        period: '2026-12',
+        total: 1_300_000,
+        status: 'ISSUED',
+        issuedAt: '2026-12-31T17:00:00.000Z',
+        dueDate: '2027-01-10',
+        replacesInvoiceId: null,
+        paid: 0,
+        outstanding: 1_300_000,
+        payments: [],
+        items: [],
+      },
+    },
+    'GET /billing/invoices/:id/qr': {
+      body: { invoiceId: id, amount: 1, accountNumber: '9988776655', payload: 'x' },
+    },
+  });
+  await page.goto(`/tutor/invoices/${id}`);
+  await expect(main(page).getByRole('button', { name: 'Ghi nhận' })).toBeVisible();
+  await expect(main(page).getByRole('region', { name: 'VietQR' })).toHaveCount(0);
+  await expect(main(page)).not.toContainText('9988776655');
+  expect(api.find('GET', `/billing/invoices/${id}/qr`)).toHaveLength(0);
+});
+
 test('Staff read the users list but cannot change roles', async ({ page }) => {
   await as('STAFF', page, { 'GET /users': { body: [TUTOR] } });
   await page.goto('/admin/users');

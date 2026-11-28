@@ -180,15 +180,15 @@ describe('Identity: Invitations and user administration (#7)', () => {
     const res = await http()
       .patch(`/users/${tutor.id}`)
       .set(ADMIN)
-      .send({ role: 'ADMIN' })
+      .send({ role: 'STAFF' })
       .expect(200);
-    expect(res.body.role).toBe('ADMIN');
+    expect(res.body.role).toBe('STAFF');
 
     await expect(firebase.verifyIdToken(tutor.token)).rejects.toMatchObject({
       code: 'auth/id-token-revoked',
     });
     const fresh = await signIn(tutor.email);
-    expect(claimsOf(fresh.idToken)).toMatchObject({ role: 'ADMIN', userId: tutor.id });
+    expect(claimsOf(fresh.idToken)).toMatchObject({ role: 'STAFF', userId: tutor.id });
   });
 
   it('refuses to disable a Tutor who still owns an open Class (BR-CL-08)', async () => {
@@ -236,6 +236,10 @@ describe('Identity: Invitations and user administration (#7)', () => {
     await http().get(`/users/${tutor.id}`).set(ADMIN).expect(200);
     await http().patch(`/users/${tutor.id}`).set(TUTOR).send({ role: 'ADMIN' }).expect(403);
     await http().patch(`/users/${tutor.id}`).set(ADMIN).send({}).expect(400);
+    // ADMIN comes only from ADMIN_EMAILS (ADR-0004): never granted here, and nothing is recorded.
+    await http().patch(`/users/${tutor.id}`).set(ADMIN).send({ role: 'ADMIN' }).expect(400);
+    const row = await env.db.query('SELECT role FROM users WHERE id = $1', [tutor.id]);
+    expect(row.rows[0].role).toBe('TUTOR');
     await http()
       .patch(`/users/${ADMIN['x-user-id']}`)
       .set(ADMIN)
@@ -255,7 +259,7 @@ describe('Identity: Invitations and user administration (#7)', () => {
 
   it('Change records: registration, invitation, acceptance and admin changes; never the uid or email', async () => {
     const tutor = await registeredTutor();
-    await http().patch(`/users/${tutor.id}`).set(ADMIN).send({ role: 'ADMIN' }).expect(200);
+    await http().patch(`/users/${tutor.id}`).set(ADMIN).send({ role: 'STAFF' }).expect(200);
     await http().patch(`/users/${tutor.id}`).set(TUTOR).send({ role: 'TUTOR' }).expect(403);
 
     const userRecords = await changeRecords(tutor.id);
@@ -268,7 +272,7 @@ describe('Identity: Invitations and user administration (#7)', () => {
       firebaseUid: { to: '[personal]' },
       role: { to: 'TUTOR' },
     });
-    expect(userRecords[1].changes).toEqual({ role: { from: 'TUTOR', to: 'ADMIN' } });
+    expect(userRecords[1].changes).toEqual({ role: { from: 'TUTOR', to: 'STAFF' } });
 
     const parentEmail = uniqueEmail('parent');
     const { body } = await invite(parentEmail).expect(201);

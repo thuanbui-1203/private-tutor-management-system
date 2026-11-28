@@ -109,6 +109,8 @@ describe('End-to-end: Staff (Giáo vụ) role, docs/08 P0', () => {
       return r.body as { id: string; total: number };
     });
     expect((await staff.get('/billing/invoices')).status).toBe(200);
+    // The VietQR payload names the receiving account in full (docs/08 C2).
+    expect((await staff.get(`/billing/invoices/${invoice.id}/qr`)).status).toBe(403);
     const paid = await staff.post(`/billing/invoices/${invoice.id}/payments`, {
       amount: invoice.total,
       method: 'CASH',
