@@ -38,6 +38,17 @@ export const WithdrawReason = z.enum([
 ]);
 export type WithdrawReason = z.infer<typeof WithdrawReason>;
 
+/** A Session's status (schedule-service, docs/01 §4.4). */
+export const SessionStatus = z.enum([
+  'SCHEDULED',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'CANCELLED',
+  'RESCHEDULED',
+  'MISSED',
+]);
+export type SessionStatus = z.infer<typeof SessionStatus>;
+
 export const AttendanceStatus = z.enum(['PRESENT', 'LATE', 'EXCUSED', 'ABSENT']);
 export type AttendanceStatus = z.infer<typeof AttendanceStatus>;
 

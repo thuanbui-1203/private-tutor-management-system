@@ -36,6 +36,29 @@ const fee = {
   chargeAbsent: z.boolean(),
 };
 
+const grade = z.number().int().min(1).max(12);
+/** What the catalog shows and filters on (docs/08 §4.1). All optional; null clears a field. */
+const listing = {
+  gradeFrom: grade.nullable(),
+  gradeTo: grade.nullable(),
+  mode: z.enum(['OFFLINE', 'ONLINE']).nullable(),
+  provinceCode: z.number().int().positive().nullable(),
+  wardCode: z.number().int().positive().nullable(),
+  description: z.string().trim().max(1000).nullable(),
+};
+type Listing = { [K in keyof typeof listing]?: z.infer<(typeof listing)[K]> };
+
+/** Grades in order; a place only for a Class that meets at one, a ward only inside a province. */
+export function listingProblem(l: Listing): string | null {
+  if ((l.gradeFrom == null) !== (l.gradeTo == null)) return 'gradeFrom and gradeTo go together';
+  if (l.gradeFrom != null && l.gradeTo != null && l.gradeFrom > l.gradeTo)
+    return 'gradeFrom must not be above gradeTo';
+  if (l.mode === 'ONLINE' && (l.provinceCode != null || l.wardCode != null))
+    return 'an ONLINE class has no province or ward';
+  if (l.wardCode != null && l.provinceCode == null) return 'a ward needs its province';
+  return null;
+}
+
 export const CreateClass = z
   .object({
     /** Admin / Staff: create for a Tutor. An Admin defaults to themselves (BR-AU-01); Staff must say. */
@@ -48,10 +71,15 @@ export const CreateClass = z
     feeType: fee.feeType,
     feeAmount: fee.feeAmount,
     chargeAbsent: fee.chargeAbsent.default(true),
+    ...z.object(listing).partial().shape,
   })
   .refine((c) => (c.type === 'GROUP') === (c.maxStudents !== undefined), {
     message: 'a GROUP class needs maxStudents (2–8); a ONE_ON_ONE class has exactly one seat',
     path: ['maxStudents'],
+  })
+  .superRefine((c, ctx) => {
+    const problem = listingProblem(c);
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
   });
 export type CreateClass = z.infer<typeof CreateClass>;
 
@@ -61,6 +89,7 @@ export const UpdateClass = z
     subject: z.string().trim().min(1).max(50),
     maxStudents: z.number().int().min(2).max(8),
     ...fee,
+    ...listing,
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'nothing to update' });
@@ -87,6 +116,12 @@ export class ClassesService {
           feeAmount: body.feeAmount,
           chargeAbsent: body.chargeAbsent,
           feeEffectiveFrom: currentPeriod(),
+          gradeFrom: body.gradeFrom ?? null,
+          gradeTo: body.gradeTo ?? null,
+          mode: body.mode ?? null,
+          provinceCode: body.provinceCode ?? null,
+          wardCode: body.wardCode ?? null,
+          description: body.description || null,
         },
       });
       await this.publishFee(tx, 'ClassCreated', created);
@@ -124,6 +159,8 @@ export class ClassesService {
     const current = await this.owned(actor, id);
     if (current.status === 'CLOSED')
       throw new ConflictException('a closed class cannot be changed');
+    const problem = listingProblem({ ...current, ...body });
+    if (problem) throw new UnprocessableEntityException(problem);
     if (body.maxStudents !== undefined) {
       if (current.type === 'ONE_ON_ONE') {
         throw new UnprocessableEntityException('a ONE_ON_ONE class always has one seat');

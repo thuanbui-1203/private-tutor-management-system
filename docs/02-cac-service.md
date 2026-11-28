@@ -53,11 +53,12 @@
 | `/students/{id}/classes` | class-service | Như trên |
 | `/students/{id}/attendance` | schedule-service | Như trên |
 | `/students/**`, `/parents/**`, `/family/**` | student-service | Như trên |
-| `/classes/**` | class-service | Như trên |
+| `/classes/**` (kể cả catalog `/classes/catalog`), `/favourites/**`, `/proposals/**`, `/learning-requests/**` | class-service | Như trên |
 | `/schedules/**`, `/sessions/**` | schedule-service | Như trên |
 | `GET /calendar/{token}.ics` | schedule-service | Không (token riêng trong đường dẫn) |
 | `/billing/**` | billing-service | ID token có claim `userId` + `role` |
 | `/audit/**` | audit-service | Như trên (chỉ ADMIN, service tự kiểm tra) |
+| `/tutors/**` (kể cả danh bạ `/tutors/directory`) | tutor-service | Như trên |
 | `/academic/**`, `/notifications/**`, `/webhooks/**` | – | Trả 501 (ngoài phạm vi MVP, BR-SYS-03) |
 | Mọi đường dẫn có đoạn `internal` | – | Trả 404: API nội bộ không bao giờ đi qua gateway |
 
@@ -97,6 +98,7 @@ Gateway chỉ chuyển claim `role` xuống (`X-User-Role`); **mỗi service t�
 | Nhật ký kiểm toán | `/audit/**` | ✔ | 403 |
 | Đổi vai trò, cấp / thu hồi `STAFF`, vô hiệu hóa người dùng | `PATCH /users/{id}` | ✔ | 403 |
 | Hồ sơ gia sư của chính mình | `/tutors/me/**` | ✔ (Admin có dạy) | 403 |
+| Catalog lớp, danh bạ gia sư (mọi vai trò đã đăng nhập), yêu cầu học | `GET /classes/catalog`, `/tutors/directory/**`, `GET /learning-requests` | ✔ | ✔ |
 
 Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Frontend ẩn các mục bị cấm khỏi menu của Giáo vụ và chặn mở thẳng đường dẫn (`staffMayOpen` trong `frontend/src/lib/nav.ts`), nhưng đó chỉ là trải nghiệm; quyền thật do service quyết định.
 ---
@@ -154,7 +156,7 @@ Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Front
 | GET, PUT | `/students/{id}/learning-profile` | Hồ sơ người học (trường, khối, chương trình `MOET` / `SPECIALIZED` / `INTERNATIONAL` / `BILINGUAL`, học lực theo môn, mục tiêu, khu vực phường/xã hoặc quốc gia + múi giờ IANA, hình thức `OFFLINE` / `ONLINE` / `HYBRID`, khung giờ rảnh theo thứ). Phụ huynh sửa thì ghi `actedBy` ("Xem như con") | Đọc: học sinh, phụ huynh, giáo viên đang dạy em (hỏi class-service), ADMIN, STAFF. Sửa: học sinh, phụ huynh, ADMIN, STAFF (giáo viên → 403) |
 | GET, POST | `/students/{id}/placement-surveys` | Khảo sát đầu vào theo môn (tự đánh giá 1–5, điểm gần nhất, phần còn yếu, mục tiêu), lưu nguyên, không chấm tự động; `learningRequestId` để dành cho P4 | Như hồ sơ người học |
 | POST | `/parents`, PATCH `/parents/{id}` | Quản lý phụ huynh (đổi liên hệ của phụ huynh chính → phát lại `StudentUpdated`). Giáo viên chỉ sửa phụ huynh mà mình được sửa mọi học sinh của người đó (BR-ST-09), không thì 403 | TUTOR, ADMIN, STAFF |
-| GET | `/internal/students/{id}` | DTO `InternalStudentResponse` cho class-service (tên, trạng thái, người thanh toán, `guardianRequired`: dưới 18 tuổi và chưa có phụ huynh chính; không có giáo viên) | Nội bộ |
+| GET | `/internal/students/{id}` | DTO `InternalStudentResponse` cho class-service (tên, trạng thái, người thanh toán, `guardianRequired`: dưới 18 tuổi và chưa có phụ huynh chính, `minor`: dưới 18 tuổi, để gửi đề xuất cho phụ huynh, docs/08 §4.1; không có giáo viên) | Nội bộ |
 | GET | `/internal/students/{id}/access?userId=` | Quan hệ của người dùng với học sinh (`tutor` = có dòng trong `tutor_students`, `primary-parent`, `secondary-parent`, `self` hoặc null) và `isPayer` (người đó có phải người thanh toán không, BR-ST-05), `addedRecord` (giáo viên đó đã thêm học sinh: `CREATED` hoặc `LEGACY`; class-service dùng khi giáo viên ghi danh), để class / schedule / billing áp cùng quy tắc xem | Nội bộ |
 | GET | `/internal/tutors/{id}/payers` | Tài khoản của những người thanh toán cho học sinh giáo viên này dạy (BR-ST-05), để billing chỉ cho giáo viên xem đúng tài khoản ngân hàng của họ | Nội bộ |
 
@@ -174,14 +176,15 @@ Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Front
 
 ## 5. Class Service
 
-**Dữ liệu:** `classes`, `enrollments` (`UNIQUE(class_id, student_id)`), `outbox_events`, `processed_events`
+**Dữ liệu:** `classes` (kèm thông tin tuyển sinh: `grade_from` / `grade_to`, `mode` `OFFLINE` / `ONLINE`, `province_code` / `ward_code`, `description`), `enrollments` (`UNIQUE(class_id, student_id)`), `tutor_standings`, `class_sessions` (bản sao buổi từ `SessionChanged`, docs/08 §4.1), `favourites`, `parent_proposals`, `learning_requests`, `outbox_events`, `processed_events`
 
 | Method | Endpoint | Mô tả | Quyền |
 |---|---|---|---|
 | GET | `/classes?status=` | Danh sách lớp (giáo viên chỉ thấy lớp của mình) | TUTOR, ADMIN, STAFF |
+| GET | `/classes/catalog?subject=&grade=&mode=&provinceCode=&wardCode=&weekday=&from=&to=&feeType=&feeMax=&tutorId=` | Lớp đang tuyển sinh (docs/08 §4.1): lớp `OPEN`, gia sư `VERIFIED` (bản sao `tutor_standings`), còn chỗ (`PENDING`, `AWAITING_PAYMENT`, `ACTIVE` giữ chỗ). Lọc theo môn (chứa, không phân biệt hoa thường), khối (nằm trong `grade_from`–`grade_to`), hình thức, tỉnh / phường, thứ và giờ (một buổi `SCHEDULED` trong 4 tuần tới bắt đầu từ `from`, kết thúc trước `to`, giờ Việt Nam; lấy từ `class_sessions`, không gọi schedule-service), học phí niêm yết tối đa. Mỗi lớp kèm `weeklySlots`, `seatsLeft`, `nextSessionAt`; không có `chargeAbsent`, lịch sử học phí hay danh sách học sinh. Lớp tạo trước P3 chưa có khối / hình thức / nơi học thì vẫn hiện, chỉ không khớp khi lọc theo các trường đó | Mọi vai trò |
 | GET | `/classes/{id}` | Chi tiết lớp | TUTOR (chủ sở hữu), ADMIN, STAFF |
-| POST | `/classes` | Tạo lớp: `ONE_ON_ONE` luôn 1 chỗ, `GROUP` 2–8 chỗ; học phí số nguyên VND; `chargeAbsent` mặc định true; Admin có thể tạo cho giáo viên khác (`tutorId`) hoặc tự dạy (BR-AU-01); phát `ClassCreated` hiệu lực từ kỳ hiện tại | TUTOR, ADMIN, STAFF |
-| PATCH | `/classes/{id}` | Sửa lớp; đổi học phí / `chargeAbsent` phát `ClassUpdated` với `effectiveFrom` = kỳ sau (BR-CL-04); không giảm sĩ số dưới số chỗ đã giữ; lớp đã đóng → 409 | TUTOR (chủ sở hữu), ADMIN, STAFF |
+| POST | `/classes` | Tạo lớp: `ONE_ON_ONE` luôn 1 chỗ, `GROUP` 2–8 chỗ; học phí số nguyên VND; `chargeAbsent` mặc định true; Admin có thể tạo cho giáo viên khác (`tutorId`) hoặc tự dạy (BR-AU-01); thông tin tuyển sinh không bắt buộc (`gradeFrom` và `gradeTo` đi cùng nhau, lớp `ONLINE` không có tỉnh / phường, phường cần tỉnh; sai → 400); phát `ClassCreated` hiệu lực từ kỳ hiện tại | TUTOR, ADMIN, STAFF |
+| PATCH | `/classes/{id}` | Sửa lớp, kể cả thông tin tuyển sinh (`null` để xóa; sau khi gộp với dữ liệu cũ mà sai quy tắc trên → 422); đổi học phí / `chargeAbsent` phát `ClassUpdated` với `effectiveFrom` = kỳ sau (BR-CL-04); không giảm sĩ số dưới số chỗ đã giữ; lớp đã đóng → 409 | TUTOR (chủ sở hữu), ADMIN, STAFF |
 | POST | `/classes/{id}/close` | Đóng lớp: mọi ghi danh còn hiệu lực → `WITHDRAWN` (lý do `CLASS_CLOSED`, mỗi ghi danh một `StudentWithdrawn`), rồi `ClassClosed` (BR-CL-05) | TUTOR (chủ sở hữu), ADMIN, STAFF |
 | GET | `/classes/{id}/students` | Học sinh đang giữ chỗ hoặc tạm nghỉ trong lớp | TUTOR (chủ sở hữu), ADMIN, STAFF |
 | GET | `/internal/tutors/{id}/open-classes` | Lớp đang mở của giáo viên, cho identity-service trước khi vô hiệu hóa (BR-CL-08) | Nội bộ |
@@ -189,6 +192,13 @@ Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Front
 | POST | `/classes/{id}/enrollments` | Ghi danh học sinh của trung tâm. Admin, Giáo vụ ghi danh bất kỳ học sinh nào vào lớp của bất kỳ giáo viên nào; giáo viên ghi danh theo cùng quy tắc như khi sửa học sinh (BR-ST-09): không có giáo viên nào khác đang dạy em (ghi danh còn hiệu lực ở lớp của người khác, kể cả `PENDING`), và chính mình đang dạy em (ghi danh `AWAITING_PAYMENT` / `ACTIVE` / `PAUSED` ở lớp mình) hoặc là người đã thêm em (student-service `.../access` trả `tutor` và `addedRecord`); giáo viên chỉ từng dạy em (học sinh đã rời lớp, ghi danh `AWAITING_PAYMENT` quá hạn) không ghi danh lại được. Học sinh khác → 422 như học sinh không tồn tại, kể cả khi em đang `PAUSED` / `DROPPED` (kiểm tra quyền trước trạng thái, để không lộ trạng thái; docs/08 P1). Gia sư của lớp chưa `VERIFIED` → 422 `TUTOR_NOT_VERIFIED` (BR-TU-01, bản sao từ `TutorStatusChanged`). Học sinh dưới 18 tuổi chưa có phụ huynh chính (`guardianRequired` từ student-service) vào lớp có thu phí → 422 `GUARDIAN_REQUIRED` (BR-ST-11; ghi danh `PENDING` cũng bị `REJECTED` khi đối soát; lớp học thử miễn phí ở P4 sẽ được miễn qua `needsGuardian`). Trả `201` với `status = ACTIVE` (lớp `PER_SESSION`) hoặc `AWAITING_PAYMENT` (lớp `MONTHLY`); trả `202` với `PENDING` khi Student Service không phản hồi (giáo viên yêu cầu thì `requested_by_tutor` được kiểm tra lại khi đối soát; ghi danh `PENDING` có từ trước migration được gán cho giáo viên của lớp để cũng được kiểm tra) | TUTOR, ADMIN, STAFF |
 | PATCH | `/classes/{id}/enrollments/{eid}` | `status`: `PAUSED` (từ ACTIVE), `ACTIVE` (từ PAUSED), `WITHDRAWN` (lý do `REQUESTED`, phát `StudentWithdrawn`); chuyển khác → 409 | TUTOR (chủ sở hữu), ADMIN, STAFF |
 | GET | `/students/{studentId}/classes` | Các lớp của một học sinh; phụ huynh / học sinh được kiểm tra qua student-service `GET /internal/students/{id}/access` | TUTOR (lớp của mình), ADMIN, STAFF, PARENT (con), STUDENT (bản thân) |
+| GET | `/favourites` | Lớp yêu thích (dạng mục catalog; lớp đã đóng / hết chỗ vẫn hiện với `available: false`) và `tutorIds` gia sư yêu thích của tài khoản | STUDENT, PARENT |
+| PUT / DELETE | `/favourites/classes/{id}`, `/favourites/tutors/{id}` | Thêm (chỉ lớp đang trong catalog, gia sư `VERIFIED`, ngược lại 404; thêm lại không lỗi) / bỏ yêu thích; trả danh sách mới | STUDENT, PARENT |
+| POST | `/proposals` | "Gửi đề xuất cho phụ huynh" (docs/08 §4.1): `studentId` của chính mình (`relation = self`, ngược lại 404), đúng một trong `classId` (lớp trong catalog) / `tutorId` (gia sư `VERIFIED`), `message`. Từ 18 tuổi → 422 `NOT_A_MINOR` (tự gửi yêu cầu học ở P4); dưới 18 chưa có phụ huynh chính → 422 `GUARDIAN_REQUIRED`; đề xuất giống hệt đang chờ → 409. Ghi Change record | STUDENT |
+| GET | `/proposals?studentId=` | Đề xuất của học sinh, kèm `canDecide` (chỉ phụ huynh chính quyết định) và tên lớp | STUDENT (bản thân), PARENT (con) |
+| POST | `/proposals/{id}/approve` | Phụ huynh chính đồng ý: đề xuất → `APPROVED`, tạo `LearningRequest` `SUBMITTED` (cùng lớp / gia sư, lời nhắn làm ghi chú) trong cùng giao dịch, ghi Change record cho cả hai; phụ huynh phụ → 403; đã quyết định → 409 | PARENT |
+| POST | `/proposals/{id}/decline` | Phụ huynh chính từ chối kèm `reason` (bắt buộc); không tạo yêu cầu học | PARENT |
+| GET | `/learning-requests?studentId=` | Yêu cầu học (docs/08 §4.2; P3 chỉ tạo từ đề xuất được duyệt, P4 thêm ghép gia sư, học thử). Admin / Giáo vụ thấy tất cả; học sinh và phụ huynh phải truyền `studentId` của mình / con | ADMIN, STAFF, STUDENT, PARENT |
 
 **Ghi danh lớp `MONTHLY`** ([sơ đồ Saga](diagrams/07-sequence-enrollment-saga.puml)):
 - Ghi danh tạo ở trạng thái `AWAITING_PAYMENT` với `payment_deadline = now + 7 ngày` (BR-CL-07). Học sinh vẫn được vào roster và đi học trong thời gian này.
@@ -197,7 +207,7 @@ Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Front
 - Hết hạn mà chưa thanh toán thì chuyển `WITHDRAWN` với `withdraw_reason = UNPAID` và phát `StudentWithdrawn`.
 
 **Phát event:** `ClassCreated`, `ClassUpdated`, `ClassClosed`, `StudentEnrolled` (kèm `tutorId` của lớp, để student-service biết giáo viên nào dạy học sinh nào), `StudentWithdrawn`
-**Nhận event:** `StudentStatusChanged` (tạm dừng hoặc rút ghi danh), `EnrollmentConfirmed` (ghi `roster_confirmed_at`), `EnrollmentSyncFailed` (giao dịch bù trừ), `PaymentReceived` (kích hoạt ghi danh `AWAITING_PAYMENT`)
+**Nhận event:** `StudentStatusChanged` (tạm dừng hoặc rút ghi danh), `EnrollmentConfirmed` (ghi `roster_confirmed_at`), `EnrollmentSyncFailed` (giao dịch bù trừ), `PaymentReceived` (kích hoạt ghi danh `AWAITING_PAYMENT`), `TutorStatusChanged` (BR-TU-01, catalog), `SessionChanged` (`class_sessions`: thứ và giờ của catalog; event cũ đến muộn không ghi đè event mới)
 **Gọi đồng bộ:** student-service
 **Được gọi đồng bộ bởi:** identity-service (`/internal/tutors/{id}/open-classes`), student-service (`/internal/students/{id}/tutors`)
 **Tác vụ định kỳ:** hằng ngày chuyển các ghi danh `AWAITING_PAYMENT` quá `payment_deadline` sang `WITHDRAWN`; đối soát các ghi danh `PENDING` (một ghi danh lỗi không chặn các ghi danh khác; student-service trả 4xx cho quyền của giáo viên → `REJECTED`)
@@ -224,7 +234,7 @@ Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Front
 | GET | `/students/{id}/attendance?month=YYYY-MM` | Lịch sử chuyên cần một tháng (mặc định tháng này) kèm tổng theo trạng thái. Chỉ có dòng của chính học sinh đó, không lộ học sinh khác trong lớp nhóm (BR-SC-10); giáo viên chỉ thấy buổi của mình | TUTOR, ADMIN, STAFF, PARENT, STUDENT |
 | GET | `/calendar/{token}.ics` | Lịch dạng iCal để đồng bộ Google / Apple Calendar | Token riêng |
 
-**Phát event:** `SessionScheduled`, `SessionCancelled`, `SessionRescheduled` (dời buổi: thay cho cặp hủy + tạo mới), `AttendanceRecorded`, `AttendanceCorrected`, `EnrollmentConfirmed`
+**Phát event:** `SessionScheduled`, `SessionCancelled`, `SessionRescheduled` (dời buổi: thay cho cặp hủy + tạo mới), `AttendanceRecorded`, `AttendanceCorrected`, `EnrollmentConfirmed`, `SessionChanged` (toàn bộ trạng thái một buổi mỗi khi tạo, mở, hủy, dời hoặc lưu điểm danh, kèm học sinh có mặt / đi muộn; cho bản sao ở class-service và tutor-service, docs/08 §4.1; buổi chuyển `MISSED` không phát vì đã qua, không ảnh hưởng lịch trống hay thống kê). Migration `20261129100000_session_changed_backfill` phát `SessionChanged` cho các buổi chưa kết thúc và các buổi `COMPLETED` có từ trước; các dòng outbox này hẹn 10 phút sau mới gửi (relay bỏ qua dòng có `created_at` ở tương lai) để class-service và tutor-service triển khai cùng lúc kịp khai báo queue
 **Nhận event:** `StudentEnrolled`, `StudentWithdrawn`, `ClassClosed`
 **Gọi đồng bộ:** student-service `GET /internal/students/{id}/access` (phụ huynh / học sinh xem lịch, lịch sử chuyên cần); lớp và roster lấy từ bản sao cục bộ, không gọi class-service
 **Tác vụ định kỳ:** mỗi giờ chuyển các buổi `SCHEDULED` / `IN_PROGRESS` đã quá giờ kết thúc 24h mà chưa điểm danh sang `MISSED` (BR-SC-06); mỗi ngày sinh thêm buổi cho lịch lặp để luôn đủ 3 tháng
@@ -333,10 +343,12 @@ Hồ sơ gia sư và việc xác minh ([docs/07](07-gia-su-spec.md) §2). Cổng
 |---|---|---|---|
 | GET | `/tutors/locations/provinces`, `/tutors/locations/provinces/{code}/wards` | 34 tỉnh và phường/xã sau sắp xếp 2025, cho ô chọn; khu vực `LOCAL` chỉ nhận mã có trong danh sách và phường/xã thuộc đúng tỉnh | Mọi vai trò |
 | GET / PUT | `/tutors/me` | Hồ sơ của mình (lần đầu tạo bản `DRAFT`). PUT thay cả danh sách môn, khu vực, giờ rảnh; môn đã duyệt giữ trạng thái, môn mới `PENDING`. Đổi loại, tên, trường khi đã `VERIFIED` thì hồ sơ về `SUBMITTED` | TUTOR, ADMIN |
-| POST | `/tutors/me/credentials` | Minh chứng kèm file (base64 trong JSON): PDF / PNG / JPEG theo byte đầu, tối đa 5 MB (413), kho đầy 507 | TUTOR, ADMIN |
+| POST | `/tutors/me/credentials` | Minh chứng kèm file (base64 trong JSON): PDF / PNG / JPEG theo byte đầu, tối đa 5 MB (413), kho đầy 507; `score` (điểm / xếp loại của chứng chỉ, không bắt buộc, công khai ở danh bạ khi đã xác minh) | TUTOR, ADMIN |
 | DELETE | `/tutors/me/credentials/{id}` | Xóa minh chứng và nội dung file | TUTOR, ADMIN |
 | GET | `/tutors/me/credentials/{id}/file` | Tải file (attachment) | Chủ hồ sơ |
 | POST | `/tutors/me/submit` | Gửi duyệt; thiếu gì thì 422 kèm `missing` (BR-TU-03) | TUTOR, ADMIN |
+| GET | `/tutors/directory?subject=&grade=&provinceCode=&online=true&weekday=&q=&ids=` | Danh bạ gia sư `VERIFIED` (docs/08 §4.1): tên hiển thị, loại, trường, môn × khối đã duyệt, bằng cấp / chứng chỉ đã duyệt còn hạn (tên, nơi cấp, điểm, nhãn "Đã xác minh bởi Trung tâm"), khu vực, thống kê (`sessionsTaught` buổi `COMPLETED`, `studentsTaught` học sinh khác nhau có mặt / đi muộn, `averageRating` = null cho đến khi có đánh giá được duyệt ở P6). **Không bao giờ** có email, số điện thoại, file, số hiệu văn bằng, GPA, giới thiệu, học phí đề xuất, lịch sử duyệt (chỉ đọc các trường liệt kê sẵn; `directory.int.spec.ts` kiểm tra trên JSON). Lọc theo môn, khối, tỉnh, dạy online, thứ có giờ dạy, tên, danh sách id | Mọi vai trò |
+| GET | `/tutors/directory/{id}` | Như trên cho một gia sư, thêm `weeklyHours` và **lịch trống thực tế** `freeSlots`: khung giờ dạy của 28 ngày tới (theo múi giờ của khung) trừ các buổi `SCHEDULED` / `IN_PROGRESS` của gia sư (bản sao `tutor_sessions` từ `SessionChanged`, không gọi schedule-service) và phần đã qua của hôm nay; gia sư chưa `VERIFIED` → 404 | Mọi vai trò |
 | GET | `/tutors?status=&waiting=true` | Danh sách để duyệt | ADMIN, STAFF |
 | GET | `/tutors/{id}`, `/tutors/{id}/credentials/{cid}/file` | Hồ sơ kèm lịch sử duyệt; file minh chứng | ADMIN, STAFF |
 | POST | `/tutors/{id}/review` | `VERIFY`, `NEEDS_CHANGES`, `REJECT`, `SUSPEND`, `REINSTATE`, kèm quyết định từng minh chứng và môn; không ai duyệt hồ sơ của chính mình | ADMIN, STAFF |
@@ -345,7 +357,7 @@ Hồ sơ gia sư và việc xác minh ([docs/07](07-gia-su-spec.md) §2). Cổng
 
 **File:** port `FileStorage`; bản `RtdbFileStorage` chia phần 512 KB, mã hóa AES-256-GCM (`FILE_DATA_KEY`) trước khi ghi `/blobs/<2 ký tự đầu id>/<id>/<n>`. Mỗi file ghi `location`; đọc luôn ở đúng nơi đã ghi, nên thêm nơi lưu mới không phải chuyển file cũ. Tổng dung lượng giới hạn bởi `FILE_QUOTA_BYTES` (mặc định 700 MB). Job mỗi giờ dọn file tải dở.
 
-**Phát event:** `TutorStatusChanged`. **Biến môi trường:** `FIREBASE_DATABASE_URL`, `FIREBASE_DATABASE_EMULATOR_HOST` (emulator), `FILE_DATA_KEY`; thiếu thì không tải file lên được (503).
+**Phát event:** `TutorStatusChanged`. **Nhận event:** `SessionChanged` (`tutor_sessions`, cho lịch trống thực tế và thống kê; event cũ đến muộn không ghi đè). **Biến môi trường:** `FIREBASE_DATABASE_URL`, `FIREBASE_DATABASE_EMULATOR_HOST` (emulator), `FILE_DATA_KEY`; thiếu thì không tải file lên được (503).
 
 ---
 

@@ -104,12 +104,28 @@ model Class {
   /// Billing period (YYYY-MM) from which the current fee applies (BR-CL-04).
   feeEffectiveFrom String       @map("fee_effective_from") @db.Char(7)
   status           ClassStatus  @default(OPEN)
+  /// Catalog (docs/08 §4.1): the school grades the Class is for (1–12); null = any / not set.
+  gradeFrom        Int?         @map("grade_from") @db.SmallInt
+  gradeTo          Int?         @map("grade_to") @db.SmallInt
+  /// Online or at a place; null on Classes made before P3 until someone sets it.
+  mode             ClassMode?
+  /// OFFLINE: where it meets (provinces.open-api.vn v2 codes, like tutor-service's areas).
+  provinceCode     Int?         @map("province_code")
+  wardCode         Int?         @map("ward_code")
+  /// What families read in the catalog. Never contact details.
+  description      String?      @db.VarChar(1000)
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
   enrollments      Enrollment[]
 
   @@index([tutorId, status])
+  @@index([status, subject])
   @@map("classes")
+}
+
+enum ClassMode {
+  OFFLINE
+  ONLINE
 }
 
 /// A Student's membership in a Class (#12 builds the enrollment flow on this table).
@@ -149,4 +165,97 @@ model TutorStanding {
   changedAt DateTime @map("changed_at") @db.Timestamptz(6)
 
   @@map("tutor_standings")
+}
+
+/// A copy of each Session's time and status, from SessionChanged (docs/08 §4.1): the catalog
+/// filters Classes by the weekday and time of their upcoming Sessions without calling
+/// schedule-service.
+model ClassSession {
+  sessionId String   @id @map("session_id") @db.Uuid
+  classId   String   @map("class_id") @db.Uuid
+  startsAt  DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt    DateTime @map("ends_at") @db.Timestamptz(6)
+  status    String   @db.VarChar(20)
+  /// When the event happened: an older event arriving late never overwrites a newer one.
+  changedAt DateTime @map("changed_at") @db.Timestamptz(6)
+
+  @@index([classId, startsAt])
+  @@map("class_sessions")
+}
+
+enum FavouriteKind {
+  CLASS
+  TUTOR
+}
+
+/// A Class or a Tutor a Student or Parent keeps an eye on (docs/08 §4.1). Per account.
+model Favourite {
+  userId    String        @map("user_id") @db.Uuid
+  kind      FavouriteKind
+  targetId  String        @map("target_id") @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([userId, kind, targetId])
+  @@map("favourites")
+}
+
+enum ProposalStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+/// "Gửi đề xuất cho phụ huynh" (docs/08 §4.1): a Student under 18 sends a Class or a Tutor they
+/// like to their Parents. The primary Parent approves it (a LearningRequest is made) or declines
+/// it with a reason.
+model ParentProposal {
+  id              String           @id @default(uuid()) @db.Uuid
+  studentId       String           @map("student_id") @db.Uuid
+  /// The Student's own account.
+  proposedBy      String           @map("proposed_by") @db.Uuid
+  /// Exactly one of classId / tutorId.
+  classId         String?          @map("class_id") @db.Uuid
+  tutorId         String?          @map("tutor_id") @db.Uuid
+  message         String?          @db.VarChar(500)
+  status          ProposalStatus   @default(PENDING)
+  decidedBy       String?          @map("decided_by") @db.Uuid
+  decidedAt       DateTime?        @map("decided_at") @db.Timestamptz(6)
+  declineReason   String?          @map("decline_reason") @db.VarChar(500)
+  learningRequest LearningRequest?
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([studentId, createdAt])
+  @@map("parent_proposals")
+}
+
+/// docs/08 §4.2. P3 creates it from an approved proposal; P4 adds matching, trials, enrolling.
+enum LearningRequestStatus {
+  SUBMITTED
+  MATCHING
+  PROPOSED
+  TRIAL_SCHEDULED
+  TRIAL_DONE
+  ENROLLED
+  CANCELLED
+}
+
+/// A family asks the centre for lessons: a chosen Class or Tutor, or (P4) a request form.
+model LearningRequest {
+  id         String                @id @default(uuid()) @db.Uuid
+  studentId  String                @map("student_id") @db.Uuid
+  classId    String?               @map("class_id") @db.Uuid
+  tutorId    String?               @map("tutor_id") @db.Uuid
+  note       String?               @db.VarChar(500)
+  status     LearningRequestStatus @default(SUBMITTED)
+  /// Who made it: the Parent who approved the proposal, or (P4) whoever filled in the form.
+  createdBy  String                @map("created_by") @db.Uuid
+  proposalId String?               @unique @map("proposal_id") @db.Uuid
+  proposal   ParentProposal?       @relation(fields: [proposalId], references: [id])
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([studentId, createdAt])
+  @@index([status, createdAt])
+  @@map("learning_requests")
 }

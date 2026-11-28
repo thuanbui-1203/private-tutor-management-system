@@ -88,6 +88,13 @@ export interface ClassView {
   /** YYYY-MM: the period the current fee applies from (BR-CL-04). */
   feeEffectiveFrom: string;
   status: 'OPEN' | 'CLOSED';
+  /** The catalog listing (docs/08 §4.1). */
+  gradeFrom: number | null;
+  gradeTo: number | null;
+  mode: 'OFFLINE' | 'ONLINE' | null;
+  provinceCode: number | null;
+  wardCode: number | null;
+  description: string | null;
 }
 
 export interface EnrollmentView {

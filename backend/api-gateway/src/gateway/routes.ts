@@ -57,12 +57,15 @@ const BY_PREFIX: Record<string, ServiceKey | 'not-implemented'> = {
   students: 'student',
   parents: 'student',
   family: 'student', // family link codes (docs/08 §3.1)
-  classes: 'class',
+  classes: 'class', // includes the catalog, /classes/catalog (docs/08 §4.1)
+  favourites: 'class', // a family's favourite Classes and Tutors (docs/08 §4.1)
+  proposals: 'class', // "Gửi đề xuất cho phụ huynh" (docs/08 §4.1)
+  'learning-requests': 'class', // docs/08 §4.2
   schedules: 'schedule',
   sessions: 'schedule',
   billing: 'billing',
   audit: 'audit', // Admin-only audit trail (ADR-0005)
-  tutors: 'tutor', // Tutor profiles and their verification (docs/07 §2)
+  tutors: 'tutor', // Tutor profiles, their verification, the public directory (docs/07 §2, docs/08 §4.1)
   // Out of MVP scope (BR-SYS-03).
   academic: 'not-implemented',
   notifications: 'not-implemented',

@@ -16,8 +16,14 @@ export interface TestDb {
   close(): Promise<void>;
 }
 
-/** Creates the database, applies every migration and points DATABASE_URL at it. */
-export async function createTestDb(prefix: string): Promise<TestDb> {
+/**
+ * Creates the database, applies every migration and points DATABASE_URL at it. `beforeMigration`
+ * runs against the database just before the named migration, to seed rows that existed then.
+ */
+export async function createTestDb(
+  prefix: string,
+  beforeMigration: Record<string, (db: Pool) => Promise<void>> = {},
+): Promise<TestDb> {
   const name = `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
   const admin = new Pool({ connectionString: `${PG}/schedule_db` });
   await admin.query(`CREATE DATABASE ${name}`);
@@ -26,6 +32,7 @@ export async function createTestDb(prefix: string): Promise<TestDb> {
   for (const dir of readdirSync(migrations)
     .filter((d) => /^\d+_/.test(d))
     .sort()) {
+    await beforeMigration[dir]?.(db);
     await db.query(readFileSync(join(migrations, dir, 'migration.sql'), 'utf8'));
   }
   process.env.DATABASE_URL = `${PG}/${name}`;

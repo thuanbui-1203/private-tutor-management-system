@@ -141,10 +141,18 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
     { href: `${base}/profile`, label: 'Hồ sơ học tập' },
     { href: `${base}/survey`, label: 'Khảo sát đầu vào' },
   ];
+  // Finding Classes and Tutors, and proposals to Parents (docs/08 §4.1).
+  const discoveryNav: NavItem[] = [
+    { href: `${base}/catalog`, label: 'Tìm lớp' },
+    { href: `${base}/tutors`, label: 'Gia sư' },
+    { href: `${base}/favourites`, label: 'Yêu thích' },
+    { href: `${base}/proposals`, label: isParent ? 'Đề xuất của con' : 'Đề xuất' },
+  ];
   const nav: NavItem[] = family?.actingAsChild
     ? learnerNav
     : [
         ...learnerNav,
+        ...discoveryNav,
         ...(family?.isPayer
           ? [
               { href: `${base}/billing`, label: 'Học phí' },

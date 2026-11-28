@@ -186,8 +186,11 @@ export async function newStaff(admin: Client): Promise<{ client: Client; userId:
   return { client, userId };
 }
 
-/** Takes a Tutor through verification by an Admin, or by `reviewer` (docs/07 §2). */
-export async function verify(tutor: Client, reviewer?: Client) {
+/**
+ * Takes a Tutor through verification by an Admin, or by `reviewer` (docs/07 §2). `profile`
+ * replaces fields of the default profile.
+ */
+export async function verify(tutor: Client, reviewer?: Client, profile: object = {}) {
   ok(
     await tutor.put('/tutors/me', {
       kind: 'GRADUATE',
@@ -196,6 +199,7 @@ export async function verify(tutor: Client, reviewer?: Client) {
       schoolCountry: 'VN',
       subjects: [{ subject: 'Toán', gradeFrom: 6, gradeTo: 12 }],
       areas: [{ kind: 'ONLINE' }],
+      ...profile,
     }),
     'profile',
   );

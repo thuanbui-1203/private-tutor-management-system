@@ -143,6 +143,18 @@ describe('Schedule: Session lifecycle, cancellations and Makeup sessions (#14)',
     expect(res.body.startsAt).toBe(toInstant(inDays(10), '18:00').toISOString());
     const [scheduled] = await events('SessionScheduled', 'sessionId', res.body.id);
     expect(scheduled.studentIds).toEqual([studentId]);
+    // The whole state for the catalog and the Tutor directory copies (docs/08 §4.1).
+    expect(await events('SessionChanged', 'sessionId', res.body.id)).toEqual([
+      {
+        sessionId: res.body.id,
+        classId,
+        tutorId: tutor['x-user-id'],
+        startAt: res.body.startsAt,
+        endAt: res.body.endsAt,
+        status: 'SCHEDULED',
+        presentStudentIds: [],
+      },
+    ]);
 
     // BR-SC-01, also across the Tutor's other Classes; back-to-back is fine.
     const other = await knownClass();
@@ -205,6 +217,9 @@ describe('Schedule: Session lifecycle, cancellations and Makeup sessions (#14)',
     ]);
     await http().post(`/sessions/${a}/cancel`).set(tutor).send({ reason: 'x' }).expect(409);
     expect(await events('SessionCancelled', 'sessionId', a)).toHaveLength(1);
+    expect(
+      (await events('SessionChanged', 'sessionId', a)).map((e: { status: string }) => e.status),
+    ).toEqual(['CANCELLED']);
 
     const b = await sessionAt(classId, new Date(Date.now() - 5 * 60_000)); // under way
     await http().post(`/sessions/${b}/start`).set(tutor).expect(200);
@@ -237,6 +252,13 @@ describe('Schedule: Session lifecycle, cancellations and Makeup sessions (#14)',
     ]);
     expect(await events('SessionCancelled', 'sessionId', old)).toEqual([]);
     expect(await events('SessionScheduled', 'sessionId', moved.id)).toEqual([]);
+    // The copies drop the old time and take the new one.
+    expect(await events('SessionChanged', 'sessionId', old)).toMatchObject([
+      { status: 'RESCHEDULED' },
+    ]);
+    expect(await events('SessionChanged', 'sessionId', moved.id)).toMatchObject([
+      { status: 'SCHEDULED', startAt: toInstant(inDays(8), '19:15').toISOString() },
+    ]);
 
     // Only a SCHEDULED Session moves; once moved it cannot move again.
     await http()

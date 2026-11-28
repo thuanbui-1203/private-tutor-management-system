@@ -126,7 +126,7 @@ describe('Student: family accounts and learner profile (docs/08 P2)', () => {
       });
       const view = (await http().get('/students/me').set(me).expect(200)).body;
       expect(view).toMatchObject({ hasAccount: true, guardianRequired: true, parents: [] });
-      expect(await internal(view.id)).toMatchObject({ guardianRequired: true });
+      expect(await internal(view.id)).toMatchObject({ guardianRequired: true, minor: true });
       const created = await env.db.query(
         `SELECT 1 FROM outbox_events WHERE event_type = 'StudentCreated' AND payload->'data'->>'studentId' = $1`,
         [view.id],

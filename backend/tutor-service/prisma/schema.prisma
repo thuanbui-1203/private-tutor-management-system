@@ -127,6 +127,8 @@ model Credential {
   country    String         @db.Char(2)
   /// Personal: shown only to the owner and Admins.
   number     String?        @db.VarChar(100)
+  /// A certificate's score or band ("7.5", "N2"): public in the directory once VERIFIED.
+  score      String?        @db.VarChar(20)
   issuedOn   DateTime?      @map("issued_on") @db.Date
   expiresOn  DateTime?      @map("expires_on") @db.Date
   fileId     String?        @unique @map("file_id") @db.Uuid
@@ -235,4 +237,24 @@ model StoredFile {
   @@index([status, createdAt])
   @@index([ownerId])
   @@map("stored_files")
+}
+
+/// A copy of each Session's time and status, from SessionChanged (docs/08 §4.1): the directory
+/// shows real free slots (availability minus the SCHEDULED Sessions of the next 4 weeks) and
+/// teaching stats without calling schedule-service.
+model TutorSession {
+  sessionId         String   @id @map("session_id") @db.Uuid
+  tutorId           String   @map("tutor_id") @db.Uuid
+  classId           String   @map("class_id") @db.Uuid
+  startsAt          DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt            DateTime @map("ends_at") @db.Timestamptz(6)
+  status            String   @db.VarChar(20)
+  /// COMPLETED: the Students marked PRESENT or LATE.
+  presentStudentIds String[] @map("present_student_ids") @db.Uuid
+  /// When the event happened: an older event arriving late never overwrites a newer one.
+  changedAt         DateTime @map("changed_at") @db.Timestamptz(6)
+
+  @@index([tutorId, startsAt])
+  @@index([tutorId, status])
+  @@map("tutor_sessions")
 }

@@ -24,6 +24,13 @@ describe('gateway route table (docs/02 §2)', () => {
     ['POST', '/billing/sandbox/payments/tok', 'billing', 'public'],
     ['GET', '/tutors/me', 'tutor', 'role'],
     ['POST', '/tutors/1/review', 'tutor', 'role'],
+    // Discovery (docs/08 §4.1)
+    ['GET', '/classes/catalog', 'class', 'role'],
+    ['GET', '/tutors/directory', 'tutor', 'role'],
+    ['GET', '/tutors/directory/1', 'tutor', 'role'],
+    ['PUT', '/favourites/classes/1', 'class', 'role'],
+    ['POST', '/proposals/1/approve', 'class', 'role'],
+    ['GET', '/learning-requests', 'class', 'role'],
   ])('%s %s → %s (%s)', (method, path, service, access) => {
     expect(resolveRoute(method, path)).toEqual({ kind: 'service', service, access });
   });
