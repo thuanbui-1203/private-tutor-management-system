@@ -1,0 +1,133 @@
+# 08. Spec mô hình trung tâm: Admin / Giáo vụ, Học sinh, Phụ huynh
+
+> Trạng thái: đã duyệt 2026-11-29, đang cài đặt theo phase ở mục 6. Nguồn: đề xuất "Chuyển đổi sang mô hình Trung tâm Gia sư & Đào tạo" của chủ dự án. Trọng tâm là **trung tâm (Admin, Giáo vụ)** và **học sinh / phụ huynh**. Phần gia sư chỉ được ghi lại và so sánh với những gì đã có ([docs/07](07-gia-su-spec.md)), không làm lại.
+> Thuật ngữ chuẩn nằm trong [GLOSSARY.md](../GLOSSARY.md). "Gia sư" trong tài liệu này là `Tutor`.
+
+## 1. Quyết định đã chốt
+
+| # | Quyết định | Nguồn |
+|---|---|---|
+| C1 | Đăng nhập **Google hoặc email + mật khẩu đã xác minh** (ADR-0004 bản 2026-11-27). **Không** làm theo câu "chỉ Google" của bản đề xuất | Chủ dự án, 2026-11-29 |
+| C2 | Thêm vai trò **`STAFF` (Giáo vụ)**: duyệt hồ sơ gia sư, tiếp nhận yêu cầu học, ghép gia sư, xếp học thử, quản lý lớp, học sinh, hóa đơn, khiếu nại. **Không** xem số tài khoản ngân hàng đầy đủ, không chi lương, không xem nhật ký audit, không phân quyền. Chỉ ADMIN cấp hoặc thu hồi vai trò STAFF. Không ai tự chọn STAFF hay ADMIN khi đăng ký | Chủ dự án |
+| C3 | **Học thử** (1–2 buổi mỗi yêu cầu): miễn phí cho gia đình; trung tâm trả gia sư **đủ** đơn giá buổi của phân công đó | Chủ dự án |
+| C4 | **Vắng không phép, hoặc báo nghỉ dưới 24 giờ trước giờ học**: thu phí gia đình (theo `chargeAbsent` của lớp, BR-BI-08); gia sư **không** được công cho học sinh đó. Quy tắc cũ "cả lớp không ai đến thì không có công" (BR-PY-01) giữ nguyên | Chủ dự án |
+| C5 | Báo nghỉ **từ 24 giờ trở lên** trước giờ bắt đầu thì là nghỉ có phép (`EXCUSED`): không thu phí, không tính công | Mặc định, theo khung 24h ở C4 |
+| C6 | Sau buổi học, học sinh hoặc phụ huynh **xác nhận hoàn thành** hoặc **gửi phản ánh trong 48 giờ**. Quá 48 giờ thì tự xác nhận. Buổi đang bị phản ánh thì công **chưa** đủ điều kiện chi trả cho đến khi Giáo vụ xử lý xong | Đề xuất + trùng khung 48 giờ sửa điểm danh đang có |
+| C7 | Chu kỳ chốt lương: **theo tháng**, giữ luồng sandbox một QR tự chia ([docs/07 §6](07-gia-su-spec.md)) | Đã có |
+| C8 | Lưu file: **giữ RTDB qua port `FileStorage`** (docs/07 §5), không thêm MinIO. Nếu cần S3 thì thêm `S3FileStorage` mà không phải sửa nghiệp vụ | Quyết định trước của chủ dự án; đĩa VPS đã dùng 81% |
+| C9 | Một trung tâm (ADR-0001). Học sinh và phụ huynh là **khách hàng của trung tâm**. Một học sinh học nhiều lớp với nhiều gia sư; bỏ `Student.tutorId` | Đề xuất |
+| C10 | Hóa đơn học phí thu về **tài khoản trung tâm**. Gia đình chỉ thấy học phí niêm yết; gia sư chỉ thấy đơn giá công của mình (`PayRate`), không thấy học phí hay biên lợi nhuận | Đề xuất + docs/07 C1 |
+
+## 2. So sánh phần gia sư với những gì đã có (chỉ ghi lại)
+
+| Đề xuất | Hiện có | Ghi chú |
+|---|---|---|
+| Trạng thái `DRAFT → PENDING_REVIEW → APPROVED / NEED_UPDATE / REJECTED / SUSPENDED` | `DRAFT → SUBMITTED → VERIFIED / NEEDS_CHANGES / REJECTED`, `SUSPENDED` | Giống về nghĩa, khác tên. Giữ tên trong code; giao diện ghi "Đã xác minh bởi Trung tâm" |
+| Ảnh chân dung, **CCCD / hộ chiếu** | Không thu (BR-TU-02) | Cố ý không làm: giảm dữ liệu nhạy cảm (Nghị định 13/2023). Xác minh bằng thẻ SV, bằng cấp |
+| Sinh viên / Giáo viên – cử nhân | `STUDENT`, `TEACHER`, `GRADUATE` | Có |
+| Trường, ngành, năm, thẻ SV, bằng, chứng chỉ sư phạm | `credentials` + file mã hóa trên RTDB | Có. Chưa có trường "ngành" và "năm tốt nghiệp" riêng |
+| GPA, bảng điểm từng môn | GPA trên hồ sơ, file bảng điểm | **Chưa** có bảng điểm từng môn (`transcript_entries`) |
+| Chứng chỉ có ngày hết hạn, cảnh báo khi hết hạn | Trường `expiresAt` | **Chưa** tự bỏ dấu xác minh (BR-TU-06) |
+| Môn × khối × **chương trình** (Bộ GD, Chuyên, Quốc tế) | Môn × khoảng khối | **Chưa** có chương trình |
+| Hình thức OFFLINE / ONLINE / HYBRID | Suy ra từ khu vực (`LOCAL`, `ONLINE`, `ABROAD`) | Đủ dùng |
+| Khu vực VN theo tỉnh → phường/xã; nước ngoài + múi giờ IANA | Có (34 tỉnh, 3.321 phường/xã) | Có |
+| Khung giờ dạy theo thứ | `availabilities` | Có. **Lịch trống thực tế** (trừ buổi đã xếp) làm ở P3 vì trung tâm dùng nó để ghép |
+| Hồ sơ công khai không lộ CCCD, SĐT, email | Chưa có trang công khai | Làm ở P3 (phía phụ huynh / học sinh xem) |
+| Minh chứng học viên, đánh giá, thống kê tự động | Chưa có (BR-TU-05) | Đánh giá sau buổi do trung tâm duyệt làm ở P6; thống kê tự động ở P3 |
+| `TutorSessionRate` theo phân công | `PayRate` theo lớp | Có |
+| Số tài khoản **hoặc số thẻ NAPAS 9704…** | Chỉ số tài khoản, **không lưu số thẻ** | Cố ý không lưu số thẻ (quyết định đã chốt) |
+| Mỗi gia sư một VietQR, phiếu lương (payslip) | Một QR sandbox cho cả kỳ, tự chia; gia sư xem công từng buổi ở `/tutor/pay` | Đã chọn cách tự chia; chưa có payslip tải về |
+| `PayoutAdjustment` cho kỳ sau | Dòng `ADJUSTMENT` của công | Có |
+
+## 3. Học sinh, phụ huynh và gia đình
+
+### 3.1 Tài khoản và liên kết gia đình
+
+- Học sinh **tự tạo tài khoản** (Google hoặc email đã xác minh), chọn vai trò STUDENT, khai họ tên và ngày sinh. Hệ thống tạo hồ sơ `Student` của trung tâm, không thuộc gia sư nào.
+- **Dưới 18 tuổi** (tính theo ngày sinh, giờ Việt Nam): phải có **phụ huynh chính** đã liên kết (hai bên xác nhận) thì mới được ghi danh vào lớp có thu phí. Học thử miễn phí (C3) không cần.
+- **Từ 18 tuổi**: được tự là Payer (`SELF`), không bắt buộc có phụ huynh.
+- Liên kết hai chiều, cùng một cơ chế **mã liên kết gia đình** (`FamilyLink`):
+  - Phụ huynh tạo hồ sơ con, rồi mời bằng email của con, hoặc sinh **mã 6 chữ số, hiệu lực 72 giờ, dùng một lần**. Con đăng nhập rồi nhập mã, hoặc mở link, thì được gắn vào đúng hồ sơ đó.
+  - Học sinh đã có tài khoản thì nhập email phụ huynh, hoặc sinh mã hoặc link mời giám hộ. Phụ huynh đăng nhập và **xác nhận** thì thành phụ huynh của em; phụ huynh đầu tiên được liên kết thành phụ huynh chính.
+  - Mã được băm khi lưu. Nhập sai 5 lần thì khóa mã đó. Sinh mã mới thì mã cũ mất hiệu lực. Mỗi lần liên kết hoặc gỡ liên kết đều ghi Change record.
+- **Con nhỏ chưa có email**: phụ huynh quản lý hồ sơ con và có chế độ **"Xem như con"** (xem tài liệu, nộp bài hộ). Mọi thao tác ghi `actedBy = <phụ huynh>`. Về sau gắn email của con thì tách thành tài khoản STUDENT riêng, giữ nguyên lịch sử (vì lịch sử gắn với `Student.id`, không gắn với tài khoản).
+- Quy tắc riêng tư cũ vẫn giữ: chỉ phụ huynh chính xem học phí; tự đăng ký không tự liên kết theo email (ADR-0004), chỉ mã hoặc lời mời đã được xác nhận mới liên kết.
+
+### 3.2 Hồ sơ người học (`LearningProfile`, student-service)
+
+Trường, khối, chương trình (`MOET`, `SPECIALIZED`, `INTERNATIONAL`, `BILINGUAL`), học lực hiện tại theo môn, mục tiêu, khu vực (phường/xã hoặc quốc gia + múi giờ), hình thức mong muốn, **khung giờ rảnh** theo thứ. Học sinh hoặc phụ huynh (chính hoặc phụ) đều sửa được. Gia sư của các lớp em đang học xem được; Giáo vụ xem được hết.
+
+**Khảo sát đầu vào** (`PlacementSurvey`): một bảng hỏi ngắn theo môn (tự đánh giá mức độ, điểm gần nhất, phần còn yếu, mục tiêu), gắn với yêu cầu học. Đây không phải bài kiểm tra có chấm tự động.
+
+## 4. Tìm kiếm, yêu cầu học, ghép gia sư, học thử
+
+### 4.1 Tìm kiếm (P3)
+
+- **Lớp đang tuyển sinh** (`GET /classes/catalog`): lớp `OPEN`, gia sư `VERIFIED`, còn chỗ. Lọc theo môn, khối, khu vực, online/offline, thứ và giờ, học phí niêm yết.
+- **Danh bạ gia sư đã xác minh** (`GET /tutors/directory`, cần đăng nhập): tên hiển thị, loại gia sư, trường, môn × khối đã duyệt, chứng chỉ đã duyệt (tên, điểm, nhãn "Đã xác minh bởi Trung tâm"), khu vực, **lịch trống thực tế**, thống kê (số buổi đã dạy, số học sinh, điểm đánh giá trung bình). **Không** có email, số điện thoại, file, số hiệu văn bằng.
+- Lịch trống thực tế = khung giờ dạy của gia sư trừ các buổi `SCHEDULED` trong 4 tuần tới. Tutor-service giữ bản sao buổi theo event, không gọi đồng bộ sang schedule-service.
+- Học sinh có **danh sách yêu thích** (lớp, gia sư) và nút **"Gửi đề xuất cho phụ huynh"**. Phụ huynh duyệt thì hệ thống tạo yêu cầu học (4.2); từ chối thì ghi lý do.
+
+### 4.2 Yêu cầu học (`LearningRequest`) và điều phối (P4)
+
+Hai kịch bản đều tạo `LearningRequest`:
+
+1. **Chọn lớp có sẵn hoặc chỉ định gia sư**: Giáo vụ kiểm tra lịch rồi xác nhận phân công.
+2. **Phiếu yêu cầu**: môn, khối, mục tiêu, khu vực / online, lịch mong muốn, yêu cầu về gia sư, ngân sách, khảo sát đầu vào. Giáo vụ lọc kho gia sư và gửi **1–3 đề xuất**; phụ huynh hoặc học sinh ≥ 18 tuổi chọn một.
+
+Trạng thái: `SUBMITTED → MATCHING → PROPOSED → TRIAL_SCHEDULED → TRIAL_DONE → ENROLLED`. Nhánh phụ: `→ CANCELLED`, và `TRIAL_DONE → MATCHING` khi **đổi gia sư** (giữ nguyên phiếu, không phải nhập lại). Mỗi bước ghi người làm và thời điểm.
+
+**Học thử**: tối đa 2 buổi mỗi lần ghép. Buổi học thử là `Session.kind = TRIAL` của một lớp tạm (`Class.kind = TRIAL`, không thu phí, C3). Sau học thử:
+
+- Gia sư nộp **đánh giá đầu vào và lộ trình đề xuất**.
+- Học sinh và phụ huynh gửi **mức độ phù hợp** (1–5 kèm nhận xét).
+- Phù hợp thì Giáo vụ chuyển sang **ghi danh chính thức** vào lớp thật, theo luồng ghi danh hiện có (hóa đơn, `AWAITING_PAYMENT`). Không phù hợp thì đổi gia sư.
+
+**Gia sư đang bị yêu cầu** chỉ thấy yêu cầu sau khi Giáo vụ đề xuất họ: tên học sinh, khối, mục tiêu, lịch, khu vực ở mức phường/xã. Không thấy liên lạc của gia đình.
+
+## 5. Lớp học trực tuyến và tiến trình (P5, P6)
+
+### 5.1 academic-service (mới, `academic_db`, cổng 3005)
+
+Đã thiết kế trong docs/07 §4. Ở đây xác nhận phạm vi:
+
+- **Nội dung buổi**: chủ đề, tóm tắt sau buổi, dặn dò, link phòng học (BR-AC-02).
+- **Tài liệu**: file (≤ 5 MB, qua `FileStorage` trên RTDB) hoặc link; gắn với lớp hoặc với buổi.
+- **Bài tập**: tiêu đề, hướng dẫn, file đề, `dueAt`, `allowLate`, thang điểm (mặc định 10). Học sinh nộp ảnh, PDF, file, audio (≤ 5 MB mỗi file, tối đa 5 file) hoặc văn bản. Trạng thái bài nộp của học sinh: `NOT_SUBMITTED`, `SUBMITTED`, `LATE`, `RETURNED` (cần làm lại), `GRADED`. Gia sư chấm điểm, nhận xét, đính kèm file chữa.
+- **Tiến trình**: tỷ lệ chuyên cần (từ event điểm danh), tỷ lệ nộp đúng hạn, điểm theo thời gian, nhận xét sau buổi. **Báo cáo tháng** cho học sinh và phụ huynh (trang xem, chưa gửi email).
+- Quyền (BR-AC-03): gia sư của lớp, STAFF, ADMIN thấy cả lớp. Học sinh, phụ huynh (và chế độ "xem như con") chỉ thấy phần của em. Người ngoài roster nhận 404.
+- `FileStorage` chuyển vào package dùng chung để tutor-service và academic-service cùng dùng. Dữ liệu và metadata file vẫn thuộc service sở hữu.
+
+### 5.2 Xin nghỉ và xác nhận buổi (P6)
+
+- **Xin nghỉ** (`LeaveRequest`, schedule-service): học sinh hoặc phụ huynh gửi trước giờ học. Từ 24 giờ trở lên thì điểm danh tự ghi `EXCUSED` (C5); dưới 24 giờ thì vẫn nhận đơn nhưng ghi là vắng không phép (`ABSENT`, C4). Học sinh dưới 18 tự gửi thì **phụ huynh chính phải xác nhận**; tới giờ học mà chưa xác nhận thì tính theo C4. Đổi buổi là việc của Giáo vụ (dời buổi, đã có).
+- **Xác nhận buổi** (`SessionConfirmation`): sau khi gia sư điểm danh **và** ghi nội dung buổi, học sinh (từ 18 tuổi) hoặc phụ huynh chính bấm xác nhận, hoặc gửi phản ánh kèm lý do. Hết 48 giờ không có gì thì tự xác nhận (C6). Phản ánh mở thì Giáo vụ xử lý: đúng (sửa điểm danh theo luồng có sẵn, tạo dòng điều chỉnh) hoặc bác bỏ.
+- **Đủ điều kiện tính công** (BR-PY-01, mở rộng): buổi đã điểm danh, **đã có nội dung buổi**, đã qua 48 giờ, **không còn phản ánh mở**; buổi `TRIAL` theo C3; học sinh vắng theo C4. Một công mỗi buổi.
+- **Đánh giá gia sư** (1–5 và nhận xét) gửi kèm lúc xác nhận buổi, tối đa một lần mỗi tháng cho mỗi cặp học sinh – gia sư. Giáo vụ duyệt trước khi công khai, ẩn tên học sinh (BR-TU-05).
+
+## 6. Kiến trúc và các phase
+
+**Ranh giới dữ liệu** (ADR-0003, mỗi service một database):
+
+| Service | Thêm gì |
+|---|---|
+| identity | vai trò `STAFF`; ADMIN cấp hoặc thu hồi |
+| student | bỏ `tutorId`; `FamilyLink`; `LearningProfile`; `PlacementSurvey`; quan hệ quyền gia sư ↔ học sinh **suy ra từ ghi danh** (bản sao roster nhận qua event) |
+| class | `Class.kind` (`REGULAR`, `TRIAL`); catalog; `LearningRequest`, đề xuất, kết quả học thử, yêu thích, đề xuất cho phụ huynh |
+| schedule | `Session.kind` (`REGULAR`, `TRIAL`, `MAKEUP`); `LeaveRequest`; `SessionConfirmation` (48 giờ) |
+| academic (mới) | nội dung buổi, tài liệu, bài tập, bài nộp, điểm, tiến trình |
+| tutor | danh bạ công khai, lịch trống thực tế, thống kê, đánh giá đã duyệt |
+| billing | buổi học thử không thu phí và trả đủ công; vắng sát giờ thu phí, không công; công chờ khi buổi đang bị phản ánh |
+
+| Phase | Nội dung | Xong khi |
+|---|---|---|
+| **P0** | Vai trò STAFF (identity, gateway, frontend), GLOSSARY, ADR-0004 (STAFF), ADR mới 0010 mô hình trung tâm, spec này | STAFF làm được việc của Giáo vụ, bị 403 ở chi lương, số tài khoản, audit, phân quyền; e2e và test trình duyệt xanh |
+| **P1** | Bỏ `Student.tutorId` theo bước: thêm bảng quyền suy ra từ ghi danh → ghi song song → chuyển đọc → xóa cột. Học sinh thuộc trung tâm; STAFF/ADMIN quản lý tất cả; gia sư chỉ thấy học sinh trong lớp mình | Test phân quyền cho cả 5 vai trò ở student, class, schedule, billing; migration dữ liệu cũ đúng; e2e xanh |
+| **P2** | Tài khoản học sinh tự tạo, liên kết gia đình (mã 6 số, email, link), quy tắc dưới / từ 18 tuổi khi ghi danh có phí, "xem như con", hồ sơ người học, khảo sát đầu vào | Kịch bản e2e: học sinh tự đăng ký → liên kết phụ huynh bằng mã → ghi danh lớp có phí; học sinh 17 tuổi chưa có phụ huynh bị chặn (422) |
+| **P3** | Catalog lớp, danh bạ gia sư công khai (không có liên lạc), lịch trống thực tế, thống kê, yêu thích, đề xuất cho phụ huynh | Danh bạ không bao giờ trả email, SĐT, file (test); lọc đúng; đề xuất → phụ huynh duyệt → tạo yêu cầu học |
+| **P4** | `LearningRequest`, Giáo vụ ghép (1–3 đề xuất), học thử miễn phí 1–2 buổi, phản hồi, đổi gia sư, chuyển sang ghi danh | e2e trọn luồng kịch bản 2, có một lần đổi gia sư; buổi học thử không sinh hóa đơn, có công đủ |
+| **P5** | academic-service: nội dung buổi, tài liệu, bài tập, nộp bài, chấm, tiến trình, báo cáo tháng | Học sinh lớp khác nhận 404; nộp muộn đúng trạng thái; file ≤ 5 MB |
+| **P6** | Xin nghỉ (24 giờ), phụ huynh xác nhận đơn của con, xác nhận buổi và phản ánh 48 giờ, công chờ khi có phản ánh, đánh giá gia sư được duyệt | Test các ca biên C3–C6 trong billing; e2e xin nghỉ sát giờ → thu phí, không công |
+| **P7** | Bảng điều khiển Giáo vụ (yêu cầu chờ ghép, học thử, phản ánh, hóa đơn quá hạn), dữ liệu mẫu, deploy VPS (backup database trước) | Tất cả test xanh, deploy và kiểm tra trên app.timgiasu.date |
+
+**Không làm gãy luồng cũ:** mỗi phase một PR, chỉ merge khi `pnpm build`, `pnpm lint`, `pnpm format:check`, unit + integration của service bị đổi, `pnpm test:e2e:host` và test trình duyệt đều xanh. Event mới phải có trong bảng docs/01 §5 cùng fixture hợp lệ và không hợp lệ (contract test).
