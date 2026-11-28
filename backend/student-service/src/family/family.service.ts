@@ -4,7 +4,6 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
-  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -96,10 +95,10 @@ export class FamilyService {
     private readonly students: StudentsService,
     private readonly identity: IdentityClient,
   ) {
+    // The development key is in this public repo: with it, a database dump would give away
+    // live codes (10^6 HMACs). Refuse to start rather than run with it in production.
     if (process.env.NODE_ENV === 'production' && !process.env.FAMILY_CODE_SECRET) {
-      new Logger(FamilyService.name).warn(
-        'FAMILY_CODE_SECRET is not set: family link codes are hashed with the development key',
-      );
+      throw new Error('FAMILY_CODE_SECRET must be set in production');
     }
   }
 
