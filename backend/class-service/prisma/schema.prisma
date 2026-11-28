@@ -120,6 +120,9 @@ model Enrollment {
   studentId         String           @map("student_id") @db.Uuid
   /// Snapshot from student-service at enrollment time.
   studentName       String           @map("student_name") @db.VarChar(100)
+  /// The Tutor who asked for this enrollment (null when Admin / Staff did). A Tutor may enroll
+  /// only a Student they teach or added (docs/08 P1); a PENDING one is checked again later.
+  requestedByTutor  String?          @map("requested_by_tutor") @db.Uuid
   status            EnrollmentStatus
   /// AWAITING_PAYMENT only: 7 days after enrolling (BR-CL-07).
   paymentDeadline   DateTime?        @map("payment_deadline") @db.Timestamptz(6)

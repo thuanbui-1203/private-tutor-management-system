@@ -359,4 +359,94 @@ describe('Schedule: Attendance (#15)', () => {
       .set(as('TUTOR'))
       .expect(404);
   });
+
+  it("a centre Student's Attendance and Sessions for each of the five roles (docs/08 P1)", async () => {
+    // One Student in two Tutors' classes; a third Tutor taught them earlier (still 'tutor').
+    const math = as('TUTOR');
+    const english = as('TUTOR');
+    const former = as('TUTOR');
+    const studentId = randomUUID();
+    const start = new Date(Date.now() - 3 * HOUR);
+    const classOf = async (owner: ReturnType<typeof as>, offsetHours: number) => {
+      tutor = owner; // knownClass / sessionAt / put act as this Tutor
+      const classId = await knownClass();
+      const session = await sessionAt(classId, new Date(start.getTime() - offsetHours * HOUR));
+      await deliver(
+        'StudentEnrolled',
+        {
+          enrollmentId: randomUUID(),
+          classId,
+          tutorId: owner['x-user-id'],
+          studentId,
+          studentName: 'An',
+          feeType: 'PER_SESSION',
+          status: 'ACTIVE',
+          joinedAt: addDays(session.date, -7),
+        },
+        (e, tx) => app.get(RosterService).onEnrolled(e, tx),
+      );
+      await put(session.id, [{ studentId, status: 'PRESENT' }]).expect(200);
+      return session;
+    };
+    const mathSession = await classOf(math, 0);
+    const englishSession = await classOf(english, 2);
+    const month = mathSession.date.slice(0, 7);
+    const parent = as('PARENT');
+    const self = as('STUDENT');
+    for (const [who, relation] of [
+      [math, 'tutor'],
+      [english, 'tutor'],
+      [former, 'tutor'],
+      [parent, 'primary-parent'],
+      [self, 'self'],
+    ] as const) {
+      relations.set(`${studentId}:${who['x-user-id']}`, relation);
+    }
+    const historyFor = async (who: Record<string, string>) =>
+      (
+        await http().get(`/students/${studentId}/attendance`).query({ month }).set(who).expect(200)
+      ).body.records
+        .map((r: { sessionId: string }) => r.sessionId)
+        .sort();
+    const both = [mathSession.id, englishSession.id].sort();
+
+    expect(await historyFor(as('ADMIN'))).toEqual(both);
+    expect(await historyFor(as('STAFF'))).toEqual(both);
+    expect(await historyFor(parent)).toEqual(both);
+    expect(await historyFor(self)).toEqual(both);
+    // A Tutor sees only their own Sessions of this Student, never another Tutor's.
+    expect(await historyFor(math)).toEqual([mathSession.id]);
+    expect(await historyFor(english)).toEqual([englishSession.id]);
+    // Taught them before (derived from an old enrollment): allowed, nothing of theirs this month.
+    expect(await historyFor(former)).toEqual([]);
+    for (const who of [as('TUTOR'), as('PARENT'), as('STUDENT')]) {
+      await http().get(`/students/${studentId}/attendance`).query({ month }).set(who).expect(404);
+    }
+
+    // Sessions: Parent / Student by the Student's Roster; a Tutor only their own; others 404.
+    const sessionsFor = async (who: Record<string, string>, query: object = {}) =>
+      (
+        await http()
+          .get('/sessions')
+          .query({
+            from: addDays(mathSession.date, -1),
+            to: addDays(mathSession.date, 1),
+            ...query,
+          })
+          .set(who)
+          .expect(200)
+      ).body
+        .map((s: { id: string }) => s.id)
+        .filter((id: string) => both.includes(id))
+        .sort();
+    expect(await sessionsFor(parent, { studentId })).toEqual(both);
+    expect(await sessionsFor(self, { studentId })).toEqual(both);
+    expect(await sessionsFor(as('STAFF'))).toEqual(both);
+    expect(await sessionsFor(math)).toEqual([mathSession.id]);
+    expect(await sessionsFor(former)).toEqual([]);
+    await http().get('/sessions').query({ studentId }).set(as('PARENT')).expect(404);
+    // Attendance sheets stay with the Session's own Tutor (and the centre).
+    await http().get(`/sessions/${englishSession.id}/attendance`).set(math).expect(404);
+    await http().get(`/sessions/${englishSession.id}/attendance`).set(as('STAFF')).expect(200);
+  });
 });

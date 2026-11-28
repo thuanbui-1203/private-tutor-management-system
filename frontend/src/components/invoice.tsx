@@ -62,6 +62,12 @@ export function InvoiceDetail({
       {invoice.replacesInvoiceId && (
         <Notice tone="info">Hóa đơn này thay thế một hóa đơn đã bị hủy.</Notice>
       )}
+      {invoice.shared && (
+        <Notice tone="info">
+          Hóa đơn này gồm cả học phí lớp của giáo viên khác. Bạn chỉ thấy các dòng của lớp mình;
+          thanh toán do Giáo vụ quản lý.
+        </Notice>
+      )}
       <section className="card">
         <div className="grid">
           <div>
@@ -168,8 +174,8 @@ export function InvoiceDetail({
         </table>
       </div>
 
-      <h2>Lịch sử thanh toán</h2>
-      {(invoice.payments ?? []).length === 0 ? (
+      {!invoice.shared && <h2>Lịch sử thanh toán</h2>}
+      {invoice.shared ? null : (invoice.payments ?? []).length === 0 ? (
         <p className="muted">Chưa có khoản thanh toán nào.</p>
       ) : (
         <div className="table-wrap">
@@ -230,7 +236,9 @@ export function InvoiceDetail({
           onDone={onChanged}
         />
       )}
-      {payable && !isStaff && (invoice.outstanding ?? 1) > 0 && <VietQr invoiceId={invoice.id} />}
+      {payable && !isStaff && !invoice.shared && (invoice.outstanding ?? 1) > 0 && (
+        <VietQr invoiceId={invoice.id} />
+      )}
 
       {canManage && payable && (invoice.paid ?? 0) === 0 && (
         <>

@@ -13,7 +13,11 @@ import {
   type AuthUser,
   type SqlExecutor,
 } from '@tms/common';
-import { isCentreRole, type InternalOpenClassesResponse } from '@tms/contracts';
+import {
+  isCentreRole,
+  type InternalOpenClassesResponse,
+  type InternalStudentTutorsResponse,
+} from '@tms/contracts';
 import { z } from 'zod';
 import type { Class, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -210,6 +214,19 @@ export class ClassesService {
       select: { id: true },
     });
     return { tutorId, classIds: open.map((c) => c.id) };
+  }
+
+  /**
+   * student-service asks who teaches a Student right now before letting a Tutor change them
+   * (docs/08 P1): the Tutors of every Class with a live Enrollment of this Student.
+   */
+  async currentTutorsOf(studentId: string): Promise<InternalStudentTutorsResponse> {
+    const rows = await this.prisma.class.findMany({
+      where: { enrollments: { some: { studentId, status: { in: [...LIVE] } } } },
+      select: { tutorId: true },
+      distinct: ['tutorId'],
+    });
+    return { studentId, tutorIds: rows.map((r) => r.tutorId) };
   }
 
   private publishFee(tx: Tx, type: 'ClassCreated' | 'ClassUpdated', c: Class) {

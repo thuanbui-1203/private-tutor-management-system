@@ -7,6 +7,7 @@ import {
   InternalOpenClassesResponse,
   InternalOpenInvoicesResponse,
   InternalStudentResponse,
+  InternalStudentTutorsResponse,
   queueName,
 } from '../src';
 import { ids } from './fixtures';
@@ -32,19 +33,37 @@ describe('internal API DTOs', () => {
     roundTrip(InternalStudentResponse, {
       id: ids.student,
       fullName: 'Trần Minh An',
-      tutorId: ids.tutor,
       status: 'ACTIVE',
       payerContact: { name: 'Nguyễn Thị Lan', email: 'lan@example.com' },
     });
     expect(
-      InternalStudentResponse.safeParse({ id: ids.student, fullName: 'An', tutorId: ids.tutor })
+      InternalStudentResponse.safeParse({ id: ids.student, fullName: 'An', status: 'ACTIVE' })
         .success,
     ).toBe(false);
+    // A Student belongs to the centre (docs/08 C9): the lookup no longer names a Tutor.
+    expect(
+      InternalStudentResponse.parse({
+        id: ids.student,
+        fullName: 'An',
+        tutorId: ids.tutor,
+        status: 'ACTIVE',
+        payerContact: { name: 'Lan', phone: '0901234567' },
+      }),
+    ).not.toHaveProperty('tutorId');
   });
 
   it('open classes of a Tutor', () => {
     roundTrip(InternalOpenClassesResponse, { tutorId: ids.tutor, classIds: [ids.class] });
     expect(InternalOpenClassesResponse.safeParse({ tutorId: ids.tutor }).success).toBe(false);
+  });
+
+  it('Tutors who teach a Student now', () => {
+    roundTrip(InternalStudentTutorsResponse, { studentId: ids.student, tutorIds: [ids.tutor] });
+    roundTrip(InternalStudentTutorsResponse, { studentId: ids.student, tutorIds: [] });
+    expect(InternalStudentTutorsResponse.safeParse({ studentId: ids.student }).success).toBe(false);
+    expect(
+      InternalStudentTutorsResponse.safeParse({ studentId: ids.student, tutorIds: ['x'] }).success,
+    ).toBe(false);
   });
 
   it('open invoices of a Student', () => {
@@ -85,11 +104,13 @@ describe('student access DTO', () => {
       userId: ids.user,
       relation: 'secondary-parent' as const,
       isPayer: false,
+      addedRecord: false,
     };
     expect(InternalStudentAccessResponse.parse(JSON.parse(JSON.stringify(value)))).toEqual(value);
-    // An older student-service without the flag never grants Payer rights.
+    // An older student-service without the flags never grants Payer or Tutor rights.
     const withoutFlag = { studentId: value.studentId, userId: value.userId, relation: 'self' };
     expect(InternalStudentAccessResponse.parse(withoutFlag).isPayer).toBe(false);
+    expect(InternalStudentAccessResponse.parse(withoutFlag).addedRecord).toBe(false);
     expect(InternalStudentAccessResponse.safeParse({ ...value, isPayer: 'yes' }).success).toBe(
       false,
     );

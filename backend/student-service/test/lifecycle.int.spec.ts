@@ -8,7 +8,8 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { OPEN_INVOICES_CHECKER } from '../src/lifecycle/lifecycle';
 import { LifecycleService } from '../src/lifecycle/lifecycle.service';
-import { as, createTestDb, type TestDb } from './support';
+import { CurrentTutors } from '../src/students/class.client';
+import { as, createTestDb, FakeCurrentTutors, type TestDb } from './support';
 
 const year = new Date().getFullYear();
 const DAY = 86_400_000;
@@ -30,6 +31,8 @@ describe('Student: lifecycle and Anonymisation (#10)', () => {
       .useValue({
         openInvoiceIds: async (id: string) => (withOpenInvoices.has(id) ? [randomUUID()] : []),
       })
+      .overrideProvider(CurrentTutors)
+      .useValue(new FakeCurrentTutors())
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -100,29 +103,34 @@ describe('Student: lifecycle and Anonymisation (#10)', () => {
     expect((await statusEvents(id)).length).toBe(before);
   });
 
-  it('only the owning Tutor or an Admin changes a status', async () => {
+  it('only a Tutor who teaches the Student, Staff or an Admin changes a status', async () => {
     const id = await student();
     await setStatus(id, 'PAUSED', as('TUTOR')).expect(404);
     await setStatus(id, 'PAUSED', as('PARENT')).expect(403);
-    await setStatus(id, 'PAUSED', admin).expect(200);
+    await setStatus(id, 'PAUSED', as('STAFF')).expect(200);
+    await setStatus(id, 'ACTIVE', admin).expect(200);
   });
 
-  it('Staff create a Student only for a Tutor they name, never for themselves (docs/08 C2)', async () => {
+  it('Staff and Admins create centre Students without naming a Tutor (docs/08 C9)', async () => {
     const staff = as('STAFF');
-    const body = (tutorId?: string) => ({
-      ...(tutorId && { tutorId }),
+    const body = (extra: object = {}) => ({
       fullName: 'Tự Giao',
       dob: `${year - 25}-01-01`,
       email: `giao.${randomUUID().slice(0, 6)}@example.com`,
       invite: false,
       parents: [],
+      ...extra,
     });
-    await http().post('/students').set(staff).send(body()).expect(400);
-    await http().post('/students').set(staff).send(body(staff['x-user-id'])).expect(400);
-    const ok = await http().post('/students').set(staff).send(body(tutor['x-user-id'])).expect(201);
-    expect(ok.body.tutorId).toBe(tutor['x-user-id']);
-    // The Admin teaches, so an Admin's own id is still allowed.
-    await http().post('/students').set(admin).send(body(admin['x-user-id'])).expect(201);
+    const byStaff = await http().post('/students').set(staff).send(body()).expect(201);
+    expect(byStaff.body).not.toHaveProperty('tutorId');
+    // An old client still sending tutorId: ignored, and that Tutor gets no access from it.
+    const old = await http()
+      .post('/students')
+      .set(admin)
+      .send(body({ tutorId: tutor['x-user-id'] }))
+      .expect(201);
+    await http().get(`/students/${old.body.id}`).set(tutor).expect(404);
+    await http().get(`/students/${byStaff.body.id}`).set(as('STAFF')).expect(200);
   });
 
   it('drops a Student paused for more than 60 days, not one paused for 59 (BR-ST-02)', async () => {

@@ -92,7 +92,6 @@ describe('Billing: Enrollment invoices (#18)', () => {
     const studentId = randomUUID();
     await deliver('StudentCreated', {
       studentId,
-      tutorId,
       fullName: 'Nguyễn An',
       payerContact: { name: 'Lan', email: 'lan@example.com' },
     });
@@ -147,12 +146,12 @@ describe('Billing: Enrollment invoices (#18)', () => {
       status: 'ISSUED',
       period: '2026-12',
       total: 1_000_000,
-      tutorId,
       studentName: 'Nguyễn An',
     });
     expect(invoice.dueDate!.toISOString().slice(0, 10)).toBe('2026-12-08');
+    // The Tutor is on the line (the Class's Tutor), not on the Invoice (docs/08 P1).
     expect(invoice.items).toMatchObject([
-      { type: 'FEE', enrollmentId, servicePeriod: '2026-12', amount: 1_000_000 },
+      { type: 'FEE', enrollmentId, tutorId, servicePeriod: '2026-12', amount: 1_000_000 },
     ]);
     expect(await issued(enrollmentId)).toEqual([
       {

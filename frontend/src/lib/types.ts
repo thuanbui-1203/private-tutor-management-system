@@ -40,9 +40,9 @@ export interface ParentView {
   email?: string | null;
 }
 
+/** A Student of the centre (docs/08 C9): no single Tutor; Tutors see the ones they teach. */
 export interface StudentView {
   id: string;
-  tutorId: string;
   fullName: string;
   email: string | null;
   dob: string;
@@ -207,6 +207,11 @@ export interface InvoiceView {
   payments?: PaymentView[];
   paid?: number;
   outstanding?: number;
+  /**
+   * Tutor only: the Invoice also bills another Tutor's Classes (docs/08 P1). The Tutor sees only
+   * their own lines and their total, no Payments; Staff manage it.
+   */
+  shared?: boolean;
 }
 
 export interface BalanceView {

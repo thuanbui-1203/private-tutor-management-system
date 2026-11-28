@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ClassServiceCurrentTutors, CurrentTutors } from './class.client';
+import { EnrollmentLinker } from './enrollment-linker';
 import { IdentityClient } from './identity.client';
 import { ParentsService } from './parents.service';
 import {
@@ -17,7 +19,14 @@ import { UserLinker } from './user-linker';
     InternalStudentsController,
     InternalTutorPayersController,
   ],
-  providers: [StudentsService, ParentsService, IdentityClient, UserLinker],
+  providers: [
+    StudentsService,
+    ParentsService,
+    IdentityClient,
+    UserLinker,
+    EnrollmentLinker,
+    { provide: CurrentTutors, useClass: ClassServiceCurrentTutors },
+  ],
   exports: [StudentsService],
 })
 export class StudentsModule {}

@@ -10,7 +10,6 @@ const CLASS_ID = '22222222-2222-4222-8222-222222222222';
 
 const student = (over: object = {}) => ({
   id: STUDENT_ID,
-  tutorId: 't',
   fullName: 'Nguyễn An',
   email: null,
   dob: '2012-05-04',
@@ -185,6 +184,22 @@ test('student detail: payer, private note, Parents; status change asks first; in
     fullName: 'Trần Lan',
     role: 'PARENT',
   });
+});
+
+test('a Student shared with another Tutor: the refused status change says who can make it', async ({
+  page,
+}) => {
+  await asTutor(page, {
+    'GET /students/:id': { body: student() },
+    'GET /students/:id/classes': { body: [] },
+    'POST /students/:id/status': { status: 403, body: { message: 'only Staff or an Admin' } },
+  });
+  await page.goto(`/tutor/students/${STUDENT_ID}`);
+  await page.getByRole('button', { name: 'Chuyển sang “Tạm nghỉ”' }).click();
+  await page.getByRole('button', { name: 'Xác nhận' }).click();
+  await expect(
+    main(page).getByText('chỉ Giáo vụ hoặc quản trị viên mới thay đổi được', { exact: false }),
+  ).toBeVisible();
 });
 
 test('creating a group Class sends its seats and fee, then opens it', async ({ page }) => {

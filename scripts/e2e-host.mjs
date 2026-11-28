@@ -40,6 +40,7 @@ const APPS = {
       DATABASE_URL: db('STUDENT_DB_URL'),
       IDENTITY_SERVICE_URL: onHost(23001),
       BILLING_SERVICE_URL: onHost(23006),
+      CLASS_SERVICE_URL: onHost(23003),
     },
   },
   class: {

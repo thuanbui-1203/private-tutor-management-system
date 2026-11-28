@@ -14,9 +14,8 @@ export const ParentLink = z.union([
 ]);
 export type ParentLink = z.infer<typeof ParentLink>;
 
+/** A Student belongs to the centre (docs/08 C9): no tutorId; an old client's one is ignored. */
 export const CreateStudent = z.object({
-  /** Required when an Admin creates the Student; a Tutor always creates their own. */
-  tutorId: Id.optional(),
   fullName: name,
   dob: z.iso.date(),
   email: email.optional(),

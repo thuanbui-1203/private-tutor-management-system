@@ -35,12 +35,16 @@ export class StudentClient {
 
   /** How `userId` relates to the Student (null = may not see it); throws when unavailable. */
   async relation(studentId: string, userId: string): Promise<StudentRelation | null> {
+    return (await this.access(studentId, userId))?.relation ?? null;
+  }
+
+  /** The whole /access answer (null = unknown Student); throws when unavailable. */
+  async access(studentId: string, userId: string): Promise<InternalStudentAccessResponse | null> {
     try {
-      const res = await this.client.get(
+      return await this.client.get(
         `/internal/students/${studentId}/access?userId=${userId}`,
         InternalStudentAccessResponse,
       );
-      return res.relation;
     } catch (err) {
       if (err instanceof HttpError && err.status === 404) return null;
       throw err;

@@ -74,7 +74,6 @@ export class LedgerService {
       data: {
         kind: 'MONTHLY',
         studentId,
-        tutorId: student.tutorId,
         studentName: student.fullName,
         payerContact: student.payerContact as Prisma.InputJsonValue,
         period,

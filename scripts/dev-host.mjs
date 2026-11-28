@@ -50,7 +50,11 @@ const APPS = {
   },
   student: {
     port: 3002,
-    env: { DATABASE_URL: db('STUDENT_DB_URL'), BILLING_SERVICE_URL: at(3006) },
+    env: {
+      DATABASE_URL: db('STUDENT_DB_URL'),
+      BILLING_SERVICE_URL: at(3006),
+      CLASS_SERVICE_URL: at(3003),
+    },
   },
   class: {
     port: 3003,

@@ -5,7 +5,6 @@
  */
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { TutorPicker } from '@/components/tutor-picker';
 import { ActionButton, ErrorBox, Field, Notice } from '@/components/ui';
 import { api, describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -22,8 +21,7 @@ type Created = StudentView & {
 export default function NewStudentPage() {
   const router = useRouter();
   const { session } = useAuth();
-  const isStaff = session?.role === 'STAFF';
-  const [tutorId, setTutorId] = useState('');
+  const isTutor = session?.role === 'TUTOR';
   const [fullName, setFullName] = useState('');
   const [dob, setDob] = useState('');
   const [email, setEmail] = useState('');
@@ -45,15 +43,12 @@ export default function NewStudentPage() {
 
   async function submit() {
     setError('');
-    if (isStaff && !tutorId) return setError('Cần chọn giáo viên phụ trách học sinh.');
     if (!fullName.trim() || !dob) return setError('Cần nhập họ tên và ngày sinh.');
     const problems = studentFormProblems(dob, email, parents);
     if (problems.length) return setError(problems.join(' '));
+    // A Student belongs to the centre (docs/08 C9): no Tutor is named. Tutors see the Students
+    // they teach, from the enrollments in their Classes.
     const body = {
-      // An Admin creates Students on their own account (they can teach, BR-AU-01).
-      ...(session?.role === 'ADMIN' && session.userId && { tutorId: session.userId }),
-      // Staff do not teach: the Student belongs to the Tutor they picked (docs/08 C2).
-      ...(isStaff && { tutorId }),
       fullName: fullName.trim(),
       dob,
       ...(email.trim() && { email: email.trim() }),
@@ -124,9 +119,13 @@ export default function NewStudentPage() {
   return (
     <>
       <h1>Thêm học sinh</h1>
+      <p className="hint">
+        {isTutor
+          ? 'Học sinh là học viên của trung tâm. Sau khi thêm, hãy ghi danh em vào lớp của bạn; giáo viên khác chỉ thấy em khi em học lớp của họ.'
+          : 'Học sinh là học viên của trung tâm, không thuộc riêng giáo viên nào. Giáo viên thấy em khi em được ghi danh vào lớp của họ.'}
+      </p>
       <form className="card stack" onSubmit={(e) => e.preventDefault()}>
         <div className="grid">
-          {isStaff && <TutorPicker value={tutorId} onChange={setTutorId} />}
           <Field label="Họ tên học sinh">
             <input value={fullName} onChange={(e) => setFullName(e.target.value)} />
           </Field>

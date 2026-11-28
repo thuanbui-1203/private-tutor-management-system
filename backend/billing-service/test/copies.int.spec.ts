@@ -204,13 +204,12 @@ describe('Billing: local copies (#16)', () => {
       ['ClassUpdated', classEvent(classId, { feeAmount: 900_000, effectiveFrom: '2027-01' })],
       [
         'StudentCreated',
-        { studentId, tutorId, fullName: 'Bình', payerContact: { name: 'Hà', phone: '0901234567' } },
+        { studentId, fullName: 'Bình', payerContact: { name: 'Hà', phone: '0901234567' } },
       ],
       [
         'StudentUpdated',
         {
           studentId,
-          tutorId,
           fullName: 'Trần Bình',
           payerContact: { name: 'Hà', phone: '0901234567' },
         },

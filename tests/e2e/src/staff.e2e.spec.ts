@@ -35,9 +35,8 @@ describe('End-to-end: Staff (Giáo vụ) role, docs/08 P0', () => {
     expect(users.status).toBe(200);
     expect(users.body.map((u: { id: string }) => u.id)).toContain(tutorId);
 
-    // A Student and a Class belong to a Tutor that Staff name; Staff never teach.
+    // A Student belongs to the centre (docs/08 C9); a Class to the Tutor Staff name (Staff never teach).
     const student = await staff.post('/students', {
-      tutorId,
       fullName: 'Phạm Minh',
       dob: '2011-02-03',
       invite: false,
@@ -51,7 +50,9 @@ describe('End-to-end: Staff (Giáo vụ) role, docs/08 P0', () => {
       ],
     });
     expect(student.status).toBe(201);
-    expect(student.body.tutorId).toBe(tutorId);
+    expect(student.body).not.toHaveProperty('tutorId');
+    // Not enrolled anywhere yet: no Tutor sees the centre's Student (docs/08 P1).
+    expect((await tutor.get(`/students/${student.body.id}`)).status).toBe(404);
     const classBody = {
       name: `Giáo vụ ${randomUUID().slice(0, 4)}`,
       subject: 'Toán',
@@ -95,6 +96,10 @@ describe('End-to-end: Staff (Giáo vụ) role, docs/08 P0', () => {
       return r.body as { id: string; status: string };
     });
     expect(enrolled.status).toBe('AWAITING_PAYMENT');
+    // StudentEnrolled → student-service: now the class's Tutor teaches them and sees them.
+    await eventually(async () =>
+      expect((await tutor.get(`/students/${student.body.id}`)).status).toBe(200),
+    );
     await eventually(async () => {
       const sheet = await staff.get(`/sessions/${session.id}/attendance`);
       expect(sheet.status).toBe(200);

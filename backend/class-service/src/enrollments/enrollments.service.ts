@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   enqueueEvent,
+  HttpError,
   recordChange,
   todayInVietnam,
   type AuthUser,
@@ -62,16 +63,29 @@ export class EnrollmentsService {
       throw new ConflictException('this Student is already enrolled in the class (BR-CL-03)');
     }
 
+    const requestedByTutor = actor.role === 'TUTOR' ? actor.id : null;
     const lookup = await this.students.lookup(studentId);
     if (lookup.kind === 'not-found') throw new UnprocessableEntityException('unknown Student');
-    if (lookup.kind === 'found') this.checkStudent(cls, lookup.student);
+    let confirmed = lookup.kind === 'found';
+    if (lookup.kind === 'found') {
+      // The Tutor check comes first: a Tutor never learns anything (not even the status) about
+      // a Student they do not teach, so they get the same answer as for an unknown id.
+      if (requestedByTutor) {
+        const may = await this.tutorMayEnroll(requestedByTutor, studentId);
+        if (may === 'no') throw new UnprocessableEntityException('unknown Student');
+        confirmed = may === 'yes';
+      }
+      this.checkStudent(lookup.student);
+    }
 
     const enrollment = await this.prisma.$transaction(async (tx) => {
       await this.lockSeat(tx, cls);
-      const data =
-        lookup.kind === 'found'
+      const data = {
+        requestedByTutor,
+        ...(confirmed && lookup.kind === 'found'
           ? this.admitted(cls, lookup.student.fullName)
-          : { status: 'PENDING' as const, studentName: PLACEHOLDER_NAME, paymentDeadline: null };
+          : { status: 'PENDING' as const, studentName: PLACEHOLDER_NAME, paymentDeadline: null }),
+      };
       const saved = existing
         ? await tx.enrollment.update({
             where: { id: existing.id },
@@ -244,42 +258,57 @@ export class EnrollmentsService {
     });
     let resolved = 0;
     for (const e of pending) {
-      const lookup = await this.students.lookup(e.studentId);
-      if (lookup.kind === 'unavailable') {
-        if (now.getTime() - e.createdAt.getTime() > PENDING_TIMEOUT_MS) {
-          await this.prisma.enrollment.update({
-            where: { id: e.id },
-            data: { status: 'REJECTED', leftAt: now },
-          });
-          resolved++;
-        }
-        continue;
+      // One enrollment that cannot be resolved never holds up the others.
+      try {
+        if (await this.reconcileOne(e, now)) resolved++;
+      } catch (err) {
+        this.logger.warn(
+          `PENDING enrollment ${e.id} not reconciled: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
-      const valid =
-        lookup.kind === 'found' &&
-        lookup.student.tutorId === e.class.tutorId &&
-        lookup.student.status === 'ACTIVE';
-      await this.prisma.$transaction(async (tx) => {
-        if (!valid || e.class.status !== 'OPEN') {
-          await tx.enrollment.update({
-            where: { id: e.id },
-            data: { status: 'REJECTED', leftAt: now },
-          });
-          return;
-        }
-        const saved = await tx.enrollment.update({
-          where: { id: e.id },
-          data: this.admitted(
-            e.class,
-            lookup.kind === 'found' ? lookup.student.fullName : e.studentName,
-            now,
-          ),
-        });
-        await this.publishEnrolled(tx, e.class, saved);
-      });
-      resolved++;
     }
     return resolved;
+  }
+
+  /** Resolves one PENDING enrollment; false when it stays PENDING until the next run. */
+  private async reconcileOne(e: Enrollment & { class: Class }, now: Date): Promise<boolean> {
+    const lookup = await this.students.lookup(e.studentId);
+    const may =
+      lookup.kind === 'found' && e.requestedByTutor
+        ? // A 4xx from /access (e.g. the Student was anonymised meanwhile) is a real "no".
+          await this.tutorMayEnroll(e.requestedByTutor, e.studentId).catch((err: unknown) => {
+            if (err instanceof HttpError) return 'no' as const;
+            throw err;
+          })
+        : 'yes';
+    if (lookup.kind === 'unavailable' || may === 'unavailable') {
+      if (now.getTime() - e.createdAt.getTime() <= PENDING_TIMEOUT_MS) return false;
+      await this.prisma.enrollment.update({
+        where: { id: e.id },
+        data: { status: 'REJECTED', leftAt: now },
+      });
+      return true;
+    }
+    const valid = lookup.kind === 'found' && may === 'yes' && lookup.student.status === 'ACTIVE';
+    await this.prisma.$transaction(async (tx) => {
+      if (!valid || e.class.status !== 'OPEN') {
+        await tx.enrollment.update({
+          where: { id: e.id },
+          data: { status: 'REJECTED', leftAt: now },
+        });
+        return;
+      }
+      const saved = await tx.enrollment.update({
+        where: { id: e.id },
+        data: this.admitted(
+          e.class,
+          lookup.kind === 'found' ? lookup.student.fullName : e.studentName,
+          now,
+        ),
+      });
+      await this.publishEnrolled(tx, e.class, saved);
+    });
+    return true;
   }
 
   // ---------------------------------------------------------------- helpers
@@ -318,10 +347,36 @@ export class EnrollmentsService {
     );
   }
 
-  private checkStudent(cls: Class, student: InternalStudentResponse) {
-    if (student.tutorId !== cls.tutorId) {
-      throw new UnprocessableEntityException('the Student belongs to another Tutor');
+  /**
+   * A Student belongs to the centre (docs/08 C9). Admin / Staff enroll anyone. A Tutor follows
+   * the same rule as for changing the Student (student-service StudentsService.tutorMayChange):
+   * no *other* Tutor teaches the Student now, and the Tutor either teaches them now or added the
+   * record (CREATED, or LEGACY: their own Student before P1). A former Tutor (history only) is
+   * refused. Who teaches now comes from this service's own live Enrollments; a PENDING one of
+   * the Tutor's own is not checked yet, so it does not count as teaching.
+   */
+  private async tutorMayEnroll(
+    tutorId: string,
+    studentId: string,
+  ): Promise<'yes' | 'no' | 'unavailable'> {
+    let access;
+    try {
+      access = await this.students.access(studentId, tutorId);
+    } catch (err) {
+      if (err instanceof HttpError) throw err; // a real answer (4xx), not an outage
+      return 'unavailable';
     }
+    if (access?.relation !== 'tutor') return 'no';
+    const live = await this.prisma.enrollment.findMany({
+      where: { studentId, status: { in: [...LIVE] } },
+      select: { status: true, class: { select: { tutorId: true } } },
+    });
+    if (live.some((e) => e.class.tutorId !== tutorId)) return 'no';
+    const teachesNow = live.some((e) => e.status !== 'PENDING');
+    return teachesNow || access.addedRecord ? 'yes' : 'no';
+  }
+
+  private checkStudent(student: InternalStudentResponse) {
     if (student.status !== 'ACTIVE') {
       throw new UnprocessableEntityException(`a ${student.status} Student cannot be enrolled`);
     }
@@ -350,6 +405,7 @@ export class EnrollmentsService {
     return enqueueEvent(exec(tx), 'StudentEnrolled', {
       enrollmentId: e.id,
       classId: cls.id,
+      tutorId: cls.tutorId,
       studentId: e.studentId,
       studentName: e.studentName,
       feeType: cls.feeType,

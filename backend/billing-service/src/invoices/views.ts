@@ -50,3 +50,32 @@ export function invoiceView(invoice: Invoice & { items?: InvoiceItem[]; payments
     }),
   };
 }
+
+type WithLines = Invoice & { items: InvoiceItem[]; payments?: Payment[] };
+
+/** Does this Invoice carry lines of another Tutor's Classes than `tutorId` (docs/08 C9)? */
+export const sharedWithOthers = (items: Pick<InvoiceItem, 'tutorId'>[], tutorId: string) =>
+  items.some((i) => i.tutorId !== null && i.tutorId !== tutorId);
+
+/**
+ * An Invoice as `actor` may see it. A Student may learn from several Tutors (docs/08 C9), so one
+ * Invoice can carry the lines of several Tutors' Classes. A Tutor never sees another Tutor's
+ * fees (C10): on such a shared Invoice they get only their own lines, a `total` of those lines,
+ * no Payments (they pay the whole Invoice), and `shared: true`. Staff manage shared Invoices.
+ * `withLines: false` is the list shape (no lines, no Payments).
+ */
+export function invoiceViewFor(
+  actor: { id: string; role: string },
+  invoice: WithLines,
+  withLines = true,
+) {
+  if (actor.role !== 'TUTOR' || !sharedWithOthers(invoice.items, actor.id)) {
+    return invoiceView(withLines ? invoice : { ...invoice, items: undefined, payments: undefined });
+  }
+  const own = invoice.items.filter((i) => i.tutorId === actor.id);
+  return {
+    ...invoiceView({ ...invoice, items: withLines ? own : undefined, payments: undefined }),
+    total: own.reduce((sum, i) => sum + i.amount, 0),
+    shared: true as const,
+  };
+}

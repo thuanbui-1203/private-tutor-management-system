@@ -89,11 +89,8 @@ export class LifecycleService {
     if (total < 0) {
       // More credit than charges: carry the balance to next month (no cash refunds, BR-BI-05).
       const next = await this.ledger.openDraft(tx, invoice.studentId, nextPeriod(invoice.period));
-      const carry = {
-        studentId: invoice.studentId,
-        tutorId: invoice.tutorId,
-        type: 'ADJUSTMENT' as const,
-      };
+      // A carried balance belongs to no single Class or Tutor (tutorId and classId null).
+      const carry = { studentId: invoice.studentId, type: 'ADJUSTMENT' as const };
       await tx.invoiceItem.createMany({
         data: [
           {
@@ -195,7 +192,7 @@ export class LifecycleService {
    */
   async voidAndReplace(actor: AuthUser, id: string, input: VoidInput, now = new Date()) {
     const found = await this.prisma.invoice.findUnique({ where: { id } });
-    await this.access.check(actor, found);
+    await this.access.checkManage(actor, found);
     return this.prisma.$transaction(async (tx) => {
       await this.ledger.lockStudent(tx, found!.studentId);
       const old = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { items: true } });
@@ -221,7 +218,6 @@ export class LifecycleService {
         data: {
           kind: old.kind,
           studentId: old.studentId,
-          tutorId: student?.tutorId ?? old.tutorId,
           enrollmentId: old.enrollmentId,
           studentName: student?.fullName ?? old.studentName,
           payerContact: (student?.payerContact ?? old.payerContact) as Prisma.InputJsonValue,

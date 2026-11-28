@@ -79,6 +79,38 @@ test('Staff create a Class for the Tutor they pick (Staff do not teach)', async 
   });
 });
 
+test('Staff add a centre Student without picking a Tutor (docs/08 C9)', async ({ page }) => {
+  const api = await as('STAFF', page, {
+    'GET /tutors': { body: [] },
+    'GET /billing/invoices': { body: [] },
+    'POST /students': (req) => ({
+      status: 201,
+      body: {
+        id: '11111111-1111-4111-8111-111111111111',
+        ...(req.body as object),
+        email: null,
+        school: null,
+        grade: null,
+        status: 'ACTIVE',
+        parents: [],
+        invitation: { status: 'skipped' },
+      },
+    }),
+  });
+  await page.goto('/tutor/students/new');
+  await expect(main(page).getByText('không thuộc riêng giáo viên nào')).toBeVisible();
+  await expect(main(page).getByLabel('Giáo viên phụ trách')).toHaveCount(0);
+  await page.getByLabel('Họ tên học sinh').fill('Lê Chi');
+  await page.getByLabel('Ngày sinh').fill('2014-03-02');
+  await page.getByLabel('Họ tên phụ huynh 1').fill('Trần Lan');
+  await page.getByLabel('Số điện thoại phụ huynh 1').fill('0901234567');
+  await page.getByRole('button', { name: 'Lưu học sinh' }).click();
+  await expect(main(page).getByText('Đã thêm học sinh Lê Chi')).toBeVisible();
+  const body = api.find('POST', '/students')[0].body;
+  expect(body).toMatchObject({ fullName: 'Lê Chi' });
+  expect(body).not.toHaveProperty('tutorId');
+});
+
 test('Staff record a payment on an invoice but never see the VietQR account number', async ({
   page,
 }) => {

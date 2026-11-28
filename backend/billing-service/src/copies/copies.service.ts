@@ -66,8 +66,8 @@ export class CopiesService implements OnModuleInit {
   // ---------------------------------------------------------------- Students
 
   async onStudent(event: EventEnvelope<'StudentCreated' | 'StudentUpdated'>, tx: SqlExecutor) {
-    const { studentId, tutorId, fullName, payerContact } = event.data;
-    const values = { tutorId, fullName, payerContact };
+    const { studentId, fullName, payerContact } = event.data;
+    const values = { fullName, payerContact };
     await asTx(tx).studentSnapshot.upsert({
       where: { studentId },
       create: { studentId, ...values },

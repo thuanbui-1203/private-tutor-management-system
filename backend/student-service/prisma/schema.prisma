@@ -24,9 +24,10 @@ enum Payer {
   SELF
 }
 
+/// A Student belongs to the centre, not to one Tutor (docs/08 C9). Which Tutors may see them
+/// comes from `TutorStudent`.
 model Student {
   id              String          @id @default(uuid()) @db.Uuid
-  tutorId         String          @map("tutor_id") @db.Uuid
   /// Identity users.id, linked when the Student accepts their invitation (UserRegistered).
   userId          String?         @unique @map("user_id") @db.Uuid
   fullName        String          @map("full_name") @db.VarChar(100)
@@ -44,8 +45,8 @@ model Student {
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   parents         StudentParent[]
+  tutors          TutorStudent[]
 
-  @@index([tutorId])
   @@index([email])
   @@index([status, statusChangedAt])
   @@map("students")
@@ -82,6 +83,32 @@ model StudentParent {
 
   @@id([studentId, parentId])
   @@map("student_parents")
+}
+
+/// Why a Tutor may see a Student (docs/08 P1).
+enum TutorStudentSource {
+  /// Backfilled from the former `students.tutor_id` when it was dropped.
+  LEGACY
+  /// The Tutor added the Student themselves (before enrolling them in one of their Classes).
+  CREATED
+  /// StudentEnrolled into one of the Tutor's Classes.
+  ENROLLED
+}
+
+/// Which Tutors teach (or taught) which Students, derived from enrollments (StudentEnrolled
+/// carries the Class's Tutor). Rows are never removed when a Student leaves a Class: a Tutor
+/// keeps seeing the Students they taught. ADMIN and STAFF see every Student without a row.
+model TutorStudent {
+  tutorId   String             @map("tutor_id") @db.Uuid
+  studentId String             @map("student_id") @db.Uuid
+  /// The first reason this Tutor could see the Student.
+  source    TutorStudentSource
+  since     DateTime           @default(now()) @db.Timestamptz(6)
+  student   Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([tutorId, studentId])
+  @@index([studentId])
+  @@map("tutor_students")
 }
 
 /// Outbox (docs/02 §1, @tms/common): events written in the same transaction as the

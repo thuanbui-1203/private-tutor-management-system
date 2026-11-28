@@ -64,7 +64,6 @@ describe('Billing: charges from Attendance and Adjustments (#17)', () => {
     const studentId = randomUUID();
     await deliver('StudentCreated', {
       studentId,
-      tutorId,
       fullName: 'Nguyễn An',
       payerContact: { name: 'Lan', email: 'lan@example.com' },
     });
@@ -126,7 +125,7 @@ describe('Billing: charges from Attendance and Adjustments (#17)', () => {
     await attend(studentId, english, '2026-12-01', 'PRESENT'); // next month's invoice
 
     const nov = await invoice(studentId, '2026-11');
-    expect(nov).toMatchObject({ status: 'DRAFT', total: 3 * 200_000 + 150_000, tutorId });
+    expect(nov).toMatchObject({ status: 'DRAFT', total: 3 * 200_000 + 150_000 });
     expect(nov!.studentName).toBe('Nguyễn An');
     expect(
       nov!.items.map((i) => [i.classId === math ? 'math' : 'en', i.amount, i.attendanceStatus]),
