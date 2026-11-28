@@ -14,7 +14,9 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import { createEvent, InternalStudentResponse } from '@tms/contracts';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { CurrentTutors } from '../src/students/class.client';
 import { UserLinker } from '../src/students/user-linker';
+import { FakeCurrentTutors } from './support';
 
 const PG = process.env.TEST_STUDENT_PG ?? 'postgresql://student:student@localhost:5432';
 const year = new Date().getFullYear();
@@ -66,7 +68,10 @@ describe('Student: Student and Parent records (#9)', () => {
     process.env.IDENTITY_SERVICE_URL = `http://127.0.0.1:${(identity.address() as AddressInfo).port}`;
     delete process.env.RABBITMQ_URL;
     const { AppModule } = await import('../src/app.module');
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(CurrentTutors)
+      .useValue(new FakeCurrentTutors())
+      .compile();
     app = moduleRef.createNestApplication();
     await app.init();
   });

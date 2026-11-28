@@ -102,6 +102,32 @@ test('invoice detail: Adjustment lines say what they correct; totals in VND', as
   await expect(main(page).getByRole('row', { name: /Còn phải trả/ })).toContainText('1.300.000 ₫');
 });
 
+test('an Invoice shared with another Tutor: own lines only, no payments, no VietQR (docs/08 P1)', async ({
+  page,
+}) => {
+  const api = await asTutor(page, {
+    'GET /billing/invoices/:id': {
+      body: invoice({
+        total: 1_500_000,
+        shared: true,
+        paid: undefined,
+        outstanding: undefined,
+        payments: undefined,
+        items: [invoice().items[0]],
+      }),
+    },
+  });
+  await page.goto(`/tutor/invoices/${INVOICE_ID}`);
+  await expect(
+    main(page).getByText('Hóa đơn này gồm cả học phí lớp của giáo viên khác.', { exact: false }),
+  ).toBeVisible();
+  await expect(main(page).getByRole('row', { name: /Tổng cộng/ })).toContainText('1.500.000 ₫');
+  await expect(main(page).getByRole('heading', { name: 'Lịch sử thanh toán' })).toHaveCount(0);
+  await expect(main(page).getByRole('heading', { name: 'Hủy và phát hành lại' })).toHaveCount(0);
+  await expect(main(page).getByRole('button', { name: /Ghi nhận/ })).toHaveCount(0);
+  expect(api.find('GET', `/billing/invoices/${INVOICE_ID}/qr`)).toEqual([]);
+});
+
 test('recording a payment: more than what is owed is blocked; a partial then a full payment', async ({
   page,
 }) => {

@@ -34,7 +34,7 @@ export class LifecycleService implements OnApplicationBootstrap, OnApplicationSh
 
   /** POST /students/{id}/status. Publishes StudentStatusChanged (Class reacts, BR-ST-03). */
   async changeStatus(actor: AuthUser, id: string, to: StudentStatus) {
-    const current = await this.students.staffRecord(actor, id);
+    const current = await this.students.managedRecord(actor, id);
     checkTransition(current.status, to);
     const updated = await this.prisma.$transaction(async (tx) => {
       await this.transition(tx, id, current.status, to, new Date());
@@ -70,7 +70,7 @@ export class LifecycleService implements OnApplicationBootstrap, OnApplicationSh
    * is erased; the id stays, so Billing's money records keep pointing at it.
    */
   async anonymise(actor: AuthUser, id: string): Promise<{ id: string; anonymisedAt: Date }> {
-    const student = await this.students.staffRecord(actor, id);
+    const student = await this.students.managedRecord(actor, id);
     if (student.status !== 'DROPPED' && student.status !== 'GRADUATED') {
       throw new ConflictException(
         'only a DROPPED or GRADUATED Student can be anonymised (BR-ST-08)',

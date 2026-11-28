@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Pool } from 'pg';
+import { CurrentTutors } from '../src/students/class.client';
 
 const PG = process.env.TEST_STUDENT_PG ?? 'postgresql://student:student@localhost:5432';
 
@@ -10,6 +11,17 @@ export const as = (role: string, id: string = randomUUID()) => ({
   'x-user-id': id,
   'x-user-role': role,
 });
+
+/**
+ * Stands in for class-service's "who teaches this Student now" (docs/08 P1). Nobody, unless a
+ * test says otherwise, so a Tutor changes the Students they added, as before P1.
+ */
+export class FakeCurrentTutors extends CurrentTutors {
+  readonly now = new Map<string, string[]>();
+  async of(studentId: string): Promise<string[]> {
+    return this.now.get(studentId) ?? [];
+  }
+}
 
 export interface TestDb {
   db: Pool;

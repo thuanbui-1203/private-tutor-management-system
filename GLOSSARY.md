@@ -33,7 +33,7 @@ Người học của **trung tâm**, ghi danh vào một hoặc nhiều lớp, c
 _Tránh dùng_: Pupil, child, "con" (trừ khi nói từ góc nhìn phụ huynh), "học sinh của giáo viên X"
 
 **Tutor of a Student** – Giáo viên dạy học sinh (`TutorStudent`):
-Quan hệ suy ra từ ghi danh: giáo viên có lớp mà học sinh đã được ghi danh (`StudentEnrolled`), kể cả lớp em đã rời, hoặc giáo viên đã tự thêm học sinh đó để ghi danh vào lớp mình. Chỉ quan hệ này cho giáo viên xem hồ sơ học sinh; Admin và Giáo vụ xem mọi học sinh.
+Quan hệ suy ra từ ghi danh: giáo viên có lớp mà học sinh đã được ghi danh (`StudentEnrolled`), kể cả lớp em đã rời, hoặc giáo viên đã tự thêm học sinh đó để ghi danh vào lớp mình. Chỉ quan hệ này cho giáo viên xem hồ sơ học sinh; Admin và Giáo vụ xem mọi học sinh. Xem không có nghĩa là sửa: giáo viên chỉ sửa học sinh khi không có giáo viên nào khác **đang dạy** em (ghi danh còn hiệu lực, hỏi class-service lúc sửa) và mình đang dạy em hoặc đã thêm em (BR-ST-09).
 _Tránh dùng_: chủ sở hữu học sinh, owner
 
 **Payer** – Người thanh toán:

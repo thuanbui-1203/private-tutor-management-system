@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { AuthUser } from '@tms/common';
 import { isCentreRole } from '@tms/contracts';
 import type { Invoice, Prisma } from '../generated/prisma/client';
@@ -26,6 +31,31 @@ export class InvoiceAccess {
   async check(actor: AuthUser, invoice: Invoice | null): Promise<Invoice> {
     if (invoice && (await this.mayRead(actor, invoice))) return invoice;
     throw new NotFoundException('invoice not found');
+  }
+
+  /**
+   * For a change to the Invoice's money (record or reverse a Payment, void, VietQR): as `check`,
+   * and a Tutor only on an Invoice whose lines are all their own Classes'. An Invoice shared with
+   * another Tutor (docs/08 C9) is the centre's to manage (Staff, Admin): 403, since the Tutor
+   * can see it.
+   */
+  async checkManage(actor: AuthUser, invoice: Invoice | null): Promise<Invoice> {
+    const found = await this.check(actor, invoice);
+    if (actor.role === 'TUTOR') {
+      const others = await this.prisma.invoiceItem.count({
+        // A carried balance has no Tutor (null) and does not make the Invoice shared.
+        where: {
+          invoiceId: found.id,
+          AND: [{ tutorId: { not: null } }, { tutorId: { not: actor.id } }],
+        },
+      });
+      if (others > 0) {
+        throw new ForbiddenException(
+          'this Invoice also bills another Tutor’s Classes: Staff or an Admin manage it',
+        );
+      }
+    }
+    return found;
   }
 
   private async mayRead(actor: AuthUser, invoice: Invoice): Promise<boolean> {

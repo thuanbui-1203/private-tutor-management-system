@@ -26,6 +26,8 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
   const relations = new Map<string, string>();
   /** Fails only the /access call, as if student-service went down between two calls. */
   let accessUp = true;
+  /** studentId → an HTTP status /access answers with instead of a relation (a real 4xx). */
+  const accessFails = new Map<string, number>();
   const tutor = as('TUTOR');
 
   beforeAll(async () => {
@@ -42,6 +44,7 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
       if (!s) return json(404);
       if (sub === 'access') {
         if (!accessUp) return void res.writeHead(503).end();
+        if (accessFails.has(id)) return json(accessFails.get(id)!);
         const userId = url.searchParams.get('userId')!;
         return json(200, {
           studentId: id,
@@ -149,6 +152,35 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
     const other = await enroll(classId, studentOf(as('TUTOR'))).expect(422);
     expect(other.body.message).toBe('unknown Student');
     await enroll(classId, studentOf(tutor, 'PAUSED')).expect(422);
+    // Nor does a Tutor learn the status of a Student they do not teach (no status oracle).
+    for (const status of ['PAUSED', 'DROPPED', 'GRADUATED']) {
+      const res = await enroll(classId, studentOf(as('TUTOR'), status)).expect(422);
+      expect(res.body.message).toBe('unknown Student');
+    }
+    // Staff still get the real reason.
+    const paused = await enroll(classId, studentOf(null, 'PAUSED'), as('STAFF')).expect(422);
+    expect(paused.body.message).toBe('a PAUSED Student cannot be enrolled');
+  });
+
+  it('GET /internal/students/{id}/tutors: the Tutors of the live enrollments only', async () => {
+    const otherTutor = as('TUTOR');
+    const mine = await newClass();
+    const theirs = await newClass({}, otherTutor);
+    const studentId = studentOf(null);
+    const tutorsNow = async () =>
+      (await http().get(`/internal/students/${studentId}/tutors`).expect(200)).body;
+    expect(await tutorsNow()).toEqual({ studentId, tutorIds: [] });
+    await enroll(mine, studentId, as('STAFF')).expect(201);
+    const e = await enroll(theirs, studentId, as('STAFF')).expect(201);
+    expect((await tutorsNow()).tutorIds.sort()).toEqual(
+      [tutor['x-user-id'], otherTutor['x-user-id']].sort(),
+    );
+    await http()
+      .patch(`/classes/${theirs}/enrollments/${e.body.id}`)
+      .set(otherTutor)
+      .send({ status: 'WITHDRAWN' })
+      .expect(200);
+    expect(await tutorsNow()).toEqual({ studentId, tutorIds: [tutor['x-user-id']] });
   });
 
   it('who may enroll a centre Student (docs/08 P1): ADMIN, STAFF anyone; a Tutor only theirs', async () => {
@@ -247,6 +279,24 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
       expect((await pending).status).toBe(409);
     } finally {
       other.release();
+    }
+  });
+
+  it('a 4xx from /access while reconciling rejects that enrollment and never stops the others', async () => {
+    const classId = await newClass();
+    const gone = studentOf();
+    const fine = studentOf();
+    accessUp = false;
+    const a = await enroll(classId, gone).expect(202);
+    const b = await enroll(classId, fine).expect(202);
+    accessUp = true;
+    accessFails.set(gone, 410); // e.g. anonymised between the lookup and the access call
+    try {
+      await service().reconcilePending();
+      expect((await row(a.body.id)).status).toBe('REJECTED');
+      expect((await row(b.body.id)).status).toBe('ACTIVE');
+    } finally {
+      accessFails.delete(gone);
     }
   });
 

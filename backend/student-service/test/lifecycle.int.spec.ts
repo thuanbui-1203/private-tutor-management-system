@@ -8,7 +8,8 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { OPEN_INVOICES_CHECKER } from '../src/lifecycle/lifecycle';
 import { LifecycleService } from '../src/lifecycle/lifecycle.service';
-import { as, createTestDb, type TestDb } from './support';
+import { CurrentTutors } from '../src/students/class.client';
+import { as, createTestDb, FakeCurrentTutors, type TestDb } from './support';
 
 const year = new Date().getFullYear();
 const DAY = 86_400_000;
@@ -30,6 +31,8 @@ describe('Student: lifecycle and Anonymisation (#10)', () => {
       .useValue({
         openInvoiceIds: async (id: string) => (withOpenInvoices.has(id) ? [randomUUID()] : []),
       })
+      .overrideProvider(CurrentTutors)
+      .useValue(new FakeCurrentTutors())
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();

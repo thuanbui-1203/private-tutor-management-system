@@ -26,6 +26,19 @@ export const InternalOpenClassesResponse = z.object({
 export type InternalOpenClassesResponse = z.infer<typeof InternalOpenClassesResponse>;
 
 /**
+ * class-service `GET /internal/students/{id}/tutors`, called by student-service before a Tutor
+ * changes a Student (docs/08 P1): the Tutors of the Classes where the Student has a live
+ * Enrollment (PENDING, AWAITING_PAYMENT, ACTIVE or PAUSED) right now. A Tutor may change a
+ * centre Student only while no other Tutor teaches them, so one Tutor never pauses or withdraws
+ * a Student from another Tutor's Classes or rewrites the Payer contact the other Tutors bill.
+ */
+export const InternalStudentTutorsResponse = z.object({
+  studentId: Id,
+  tutorIds: z.array(Id),
+});
+export type InternalStudentTutorsResponse = z.infer<typeof InternalStudentTutorsResponse>;
+
+/**
  * billing-service `GET /internal/students/{id}/open-invoices`, called by
  * student-service before Anonymisation (BR-ST-08). "Open" means any status
  * other than PAID or VOID, DRAFT included.

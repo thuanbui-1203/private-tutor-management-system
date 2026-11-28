@@ -4,7 +4,7 @@ import { InvoiceKind, InvoiceStatus, Period } from '@tms/contracts';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import { InvoiceAccess, invoicesOfTutor } from './invoice-access';
-import { invoiceView } from './views';
+import { invoiceViewFor } from './views';
 
 export const InvoiceQuery = z.object({
   period: Period.optional(),
@@ -34,8 +34,9 @@ export class InvoicesService {
       },
       orderBy: [{ period: 'desc' }, { createdAt: 'desc' }],
       take: 500,
+      include: { items: true },
     });
-    return rows.map((r) => invoiceView(r));
+    return rows.map((r) => invoiceViewFor(actor, r, false));
   }
 
   /** GET /billing/invoices/{id}: with its lines; 404 for anyone but Tutor, Admin and the Payer. */
@@ -48,7 +49,7 @@ export class InvoicesService {
       },
     });
     await this.access.check(actor, invoice);
-    return invoiceView(invoice!);
+    return invoiceViewFor(actor, invoice!);
   }
 
   /**
@@ -68,8 +69,9 @@ export class InvoicesService {
         ...(actor.role === 'TUTOR' && invoicesOfTutor(actor.id)),
       },
       orderBy: [{ period: 'desc' }, { createdAt: 'desc' }],
+      include: { items: true },
     });
-    return rows.map((r) => invoiceView(r));
+    return rows.map((r) => invoiceViewFor(actor, r, false));
   }
 
   async enrollmentInvoice(actor: AuthUser, enrollmentId: string) {
@@ -81,6 +83,6 @@ export class InvoicesService {
       },
     });
     await this.access.check(actor, invoice);
-    return invoiceView(invoice!);
+    return invoiceViewFor(actor, invoice!);
   }
 }

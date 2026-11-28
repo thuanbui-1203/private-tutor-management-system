@@ -68,13 +68,14 @@ export class EnrollmentsService {
     if (lookup.kind === 'not-found') throw new UnprocessableEntityException('unknown Student');
     let confirmed = lookup.kind === 'found';
     if (lookup.kind === 'found') {
-      this.checkStudent(lookup.student);
+      // The Tutor check comes first: a Tutor never learns anything (not even the status) about
+      // a Student they do not teach, so they get the same answer as for an unknown id.
       if (requestedByTutor) {
         const may = await this.tutorMayEnroll(requestedByTutor, studentId);
-        // Same answer as an unknown id: a Tutor never learns about Students they do not teach.
         if (may === 'no') throw new UnprocessableEntityException('unknown Student');
         confirmed = may === 'yes';
       }
+      this.checkStudent(lookup.student);
     }
 
     const enrollment = await this.prisma.$transaction(async (tx) => {
@@ -257,43 +258,57 @@ export class EnrollmentsService {
     });
     let resolved = 0;
     for (const e of pending) {
-      const lookup = await this.students.lookup(e.studentId);
-      const may =
-        lookup.kind === 'found' && e.requestedByTutor
-          ? await this.tutorMayEnroll(e.requestedByTutor, e.studentId)
-          : 'yes';
-      if (lookup.kind === 'unavailable' || may === 'unavailable') {
-        if (now.getTime() - e.createdAt.getTime() > PENDING_TIMEOUT_MS) {
-          await this.prisma.enrollment.update({
-            where: { id: e.id },
-            data: { status: 'REJECTED', leftAt: now },
-          });
-          resolved++;
-        }
-        continue;
+      // One enrollment that cannot be resolved never holds up the others.
+      try {
+        if (await this.reconcileOne(e, now)) resolved++;
+      } catch (err) {
+        this.logger.warn(
+          `PENDING enrollment ${e.id} not reconciled: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
-      const valid = lookup.kind === 'found' && may === 'yes' && lookup.student.status === 'ACTIVE';
-      await this.prisma.$transaction(async (tx) => {
-        if (!valid || e.class.status !== 'OPEN') {
-          await tx.enrollment.update({
-            where: { id: e.id },
-            data: { status: 'REJECTED', leftAt: now },
-          });
-          return;
-        }
-        const saved = await tx.enrollment.update({
-          where: { id: e.id },
-          data: this.admitted(
-            e.class,
-            lookup.kind === 'found' ? lookup.student.fullName : e.studentName,
-            now,
-          ),
-        });
-        await this.publishEnrolled(tx, e.class, saved);
-      });
-      resolved++;
     }
     return resolved;
+  }
+
+  /** Resolves one PENDING enrollment; false when it stays PENDING until the next run. */
+  private async reconcileOne(e: Enrollment & { class: Class }, now: Date): Promise<boolean> {
+    const lookup = await this.students.lookup(e.studentId);
+    const may =
+      lookup.kind === 'found' && e.requestedByTutor
+        ? // A 4xx from /access (e.g. the Student was anonymised meanwhile) is a real "no".
+          await this.tutorMayEnroll(e.requestedByTutor, e.studentId).catch((err: unknown) => {
+            if (err instanceof HttpError) return 'no' as const;
+            throw err;
+          })
+        : 'yes';
+    if (lookup.kind === 'unavailable' || may === 'unavailable') {
+      if (now.getTime() - e.createdAt.getTime() <= PENDING_TIMEOUT_MS) return false;
+      await this.prisma.enrollment.update({
+        where: { id: e.id },
+        data: { status: 'REJECTED', leftAt: now },
+      });
+      return true;
+    }
+    const valid = lookup.kind === 'found' && may === 'yes' && lookup.student.status === 'ACTIVE';
+    await this.prisma.$transaction(async (tx) => {
+      if (!valid || e.class.status !== 'OPEN') {
+        await tx.enrollment.update({
+          where: { id: e.id },
+          data: { status: 'REJECTED', leftAt: now },
+        });
+        return;
+      }
+      const saved = await tx.enrollment.update({
+        where: { id: e.id },
+        data: this.admitted(
+          e.class,
+          lookup.kind === 'found' ? lookup.student.fullName : e.studentName,
+          now,
+        ),
+      });
+      await this.publishEnrolled(tx, e.class, saved);
+    });
+    return true;
   }
 
   // ---------------------------------------------------------------- helpers

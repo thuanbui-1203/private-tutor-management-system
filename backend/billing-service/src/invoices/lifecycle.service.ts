@@ -192,7 +192,7 @@ export class LifecycleService {
    */
   async voidAndReplace(actor: AuthUser, id: string, input: VoidInput, now = new Date()) {
     const found = await this.prisma.invoice.findUnique({ where: { id } });
-    await this.access.check(actor, found);
+    await this.access.checkManage(actor, found);
     return this.prisma.$transaction(async (tx) => {
       await this.ledger.lockStudent(tx, found!.studentId);
       const old = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { items: true } });

@@ -1,10 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { recordChange, type AuthUser } from '@tms/common';
 import { isCentreRole } from '@tms/contracts';
 import type { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import type { NewParent, UpdateParent } from './schemas';
-import { parentsKnownTo, StudentsService, viewFor } from './students.service';
+import { NOT_YOURS_TO_CHANGE, parentsKnownTo, StudentsService, viewFor } from './students.service';
 
 @Injectable()
 export class ParentsService {
@@ -32,6 +32,7 @@ export class ParentsService {
       where: { id, ...(!isCentreRole(actor.role) && parentsKnownTo(actor.id)) },
     });
     if (!parent) throw new NotFoundException('parent not found');
+    if (!isCentreRole(actor.role)) await this.checkTutorMayChange(actor, parent.id);
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.parent.update({ where: { id }, data: body });
       await recordChange(tx, {
@@ -44,6 +45,23 @@ export class ParentsService {
       await this.students.publishForParent(tx, id);
       return updated;
     });
+  }
+
+  /**
+   * A Parent's contact is the Payer contact of their children (StudentUpdated → Billing), so a
+   * Tutor may change it only if they may change every Student this Parent belongs to
+   * (StudentsService.tutorMayChange). Knowing the Parent (a Student they once taught) is not enough.
+   */
+  private async checkTutorMayChange(actor: AuthUser, parentId: string): Promise<void> {
+    const links = await this.prisma.studentParent.findMany({
+      where: { parentId },
+      select: { studentId: true },
+    });
+    for (const { studentId } of links) {
+      if (!(await this.students.tutorMayChange(actor.id, studentId))) {
+        throw new ForbiddenException(NOT_YOURS_TO_CHANGE);
+      }
+    }
   }
 
   /** GET /parents/me/children: only this Parent's own children (BR-SC-10 spirit, BR-ST-06). */

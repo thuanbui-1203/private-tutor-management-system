@@ -4,6 +4,8 @@
  * roles. Run: docker compose up -d postgres && pnpm --filter @tms/student-service test:int
  */
 import { randomUUID } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -30,6 +32,10 @@ const legacy = {
 describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
   let env: TestDb;
   let app: INestApplication;
+  let fakeClasses: Server;
+  /** studentId → the Tutors class-service says teach them now (live Enrollments). */
+  const teachingNow = new Map<string, string[]>();
+  let classServiceUp = true;
   const admin = as('ADMIN');
   const staff = as('STAFF');
 
@@ -75,6 +81,15 @@ describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
         );
       },
     });
+    // A fake class-service: GET /internal/students/{id}/tutors.
+    fakeClasses = createServer((req, res) => {
+      const id = new URL(req.url!, 'http://x').pathname.split('/')[3];
+      if (!classServiceUp) return void res.writeHead(503).end();
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ studentId: id, tutorIds: teachingNow.get(id) ?? [] }));
+    });
+    await new Promise<void>((r) => fakeClasses.listen(0, '127.0.0.1', r));
+    process.env.CLASS_SERVICE_URL = `http://127.0.0.1:${(fakeClasses.address() as AddressInfo).port}`;
     const { AppModule } = await import('../src/app.module');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -83,6 +98,7 @@ describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
 
   afterAll(async () => {
     await app?.close();
+    await new Promise((r) => fakeClasses?.close(r));
     await env?.close();
   });
 
@@ -193,7 +209,8 @@ describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
     expect(await relation(s.id, teacher['x-user-id'])).toBe('tutor');
     const payer = await activate('PARENT', s.lan);
     expect(await payersOf(teacher['x-user-id'])).toEqual([payer['x-user-id']]);
-    // The Tutor who teaches may keep the record up to date, as before.
+    // The Tutor who teaches them now, alone, may keep the record up to date, as before.
+    teachingNow.set(s.id, [teacher['x-user-id']]);
     await http().patch(`/students/${s.id}`).set(teacher).send({ grade: 7 }).expect(200);
 
     // A Tutor who does not teach them never sees them, by any door.
@@ -252,6 +269,93 @@ describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
     await get(s.id, staff).expect(200);
   });
 
+  it('a Tutor changes a Student only while no other Tutor teaches them now; a former Tutor only reads', async () => {
+    const s = await centreStudent();
+    const math = as('TUTOR');
+    const english = as('TUTOR');
+    await enrolled({ studentId: s.id, tutorId: math['x-user-id'] });
+    await enrolled({ studentId: s.id, tutorId: english['x-user-id'] });
+    const primary = (await get(s.id, staff).expect(200)).body.parents[0].id as string;
+    const extra = (
+      await http()
+        .post(`/students/${s.id}/parents`)
+        .set(staff)
+        .send({ fullName: 'Trần Văn Ba', phone: '0907654321', isPrimary: false })
+        .expect(201)
+    ).body.parents.find((p: { isPrimary: boolean }) => !p.isPrimary).id as string;
+    const patch = (who: Record<string, string>) =>
+      http().patch(`/students/${s.id}`).set(who).send({ grade: 8 });
+    const status = (who: Record<string, string>, to: string) =>
+      http().post(`/students/${s.id}/status`).set(who).send({ status: to });
+    const addParent = (who: Record<string, string>) =>
+      http()
+        .post(`/students/${s.id}/parents`)
+        .set(who)
+        .send({ fullName: 'Lê Thị Bốn', phone: '0901112223', isPrimary: false });
+    const removeParent = (who: Record<string, string>) =>
+      http().delete(`/students/${s.id}/parents/${extra}`).set(who);
+    const payerContact = (who: Record<string, string>) =>
+      http().patch(`/parents/${primary}`).set(who).send({ email: 'payer@example.com' });
+
+    // Only math teaches them now: math changes them; english (a former Tutor) only reads.
+    teachingNow.set(s.id, [math['x-user-id']]);
+    await patch(math).expect(200);
+    await get(s.id, english).expect(200);
+    for (const res of [
+      await patch(english),
+      await status(english, 'PAUSED'),
+      await addParent(english),
+      await removeParent(english),
+      await payerContact(english),
+    ]) {
+      expect(res.status).toBe(403);
+    }
+
+    // Both teach them now: neither may pause them (that would pause the other's Classes,
+    // BR-ST-03) or rewrite the Payer contact the other bills; Staff and Admin still may.
+    teachingNow.set(s.id, [math['x-user-id'], english['x-user-id']]);
+    for (const who of [math, english]) {
+      expect((await status(who, 'PAUSED')).status).toBe(403);
+      expect((await patch(who)).status).toBe(403);
+      expect((await addParent(who)).status).toBe(403);
+      expect((await removeParent(who)).status).toBe(403);
+      expect((await payerContact(who)).status).toBe(403);
+    }
+    expect((await get(s.id, staff)).body.status).toBe('ACTIVE');
+    await payerContact(staff).expect(200);
+    await patch(admin).expect(200);
+    await removeParent(staff).expect(200);
+    await status(staff, 'PAUSED').expect(200);
+
+    // Nobody teaches them now: a Tutor who only taught them never changes them again.
+    teachingNow.set(s.id, []);
+    expect((await status(math, 'ACTIVE')).status).toBe(403);
+    await status(staff, 'ACTIVE').expect(200);
+  });
+
+  it('a Tutor who added a Student changes them until another Tutor teaches them', async () => {
+    const creator = as('TUTOR');
+    const s = await centreStudent(creator);
+    await http().patch(`/students/${s.id}`).set(creator).send({ grade: 6 }).expect(200);
+    teachingNow.set(s.id, [creator['x-user-id']]);
+    await http().patch(`/students/${s.id}`).set(creator).send({ grade: 7 }).expect(200);
+    const other = as('TUTOR');
+    await enrolled({ studentId: s.id, tutorId: other['x-user-id'] });
+    teachingNow.set(s.id, [creator['x-user-id'], other['x-user-id']]);
+    await http().patch(`/students/${s.id}`).set(creator).send({ grade: 8 }).expect(403);
+    await http()
+      .post(`/students/${s.id}/status`)
+      .set(creator)
+      .send({ status: 'PAUSED' })
+      .expect(403);
+    // Before P1 each Student had one Tutor; with nobody teaching them now, that Tutor still may.
+    await http()
+      .patch(`/students/${legacy.binh}`)
+      .set(as('TUTOR', legacy.tutorA))
+      .send({ grade: 12 })
+      .expect(200);
+  });
+
   it('ignores an enrollment published before P1 (no tutorId) and one for an unknown Student', async () => {
     const s = await centreStudent();
     await enrolled({ studentId: s.id });
@@ -260,5 +364,19 @@ describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
       s.id,
     ]);
     expect(rows).toHaveLength(0);
+  });
+
+  // Last: the failed calls may open the client's circuit breaker for a while.
+  it("class-service down: a Tutor's change is refused (503); Staff never ask", async () => {
+    const creator = as('TUTOR');
+    const s = await centreStudent(creator);
+    classServiceUp = false;
+    try {
+      await http().patch(`/students/${s.id}`).set(creator).send({ grade: 9 }).expect(503);
+      await http().patch(`/students/${s.id}`).set(staff).send({ grade: 9 }).expect(200);
+      await get(s.id, creator).expect(200); // reading never asks class-service
+    } finally {
+      classServiceUp = true;
+    }
   });
 });

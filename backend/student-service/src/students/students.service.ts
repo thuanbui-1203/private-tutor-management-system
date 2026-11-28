@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { enqueueEvent, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
 import {
   isCentreRole,
@@ -10,6 +15,7 @@ import {
 } from '@tms/contracts';
 import type { Parent, Prisma, Student, StudentParent } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CurrentTutors } from './class.client';
 import { IdentityClient, type InvitationOutcome } from './identity.client';
 import { checkPayer, checkSinglePrimary, isMinor, type PayerKind } from './rules';
 import type { CreateStudent, ParentLink, UpdateStudent } from './schemas';
@@ -77,6 +83,10 @@ export const parentsKnownTo = (userId: string): Prisma.ParentWhereInput => ({
   ],
 });
 
+/** 403 for a Tutor who sees a Student but may not change them (StudentsService.tutorMayChange). */
+export const NOT_YOURS_TO_CHANGE =
+  'only Staff or an Admin can change this Student: another Tutor teaches them too, or you no longer teach them';
+
 /** Which Parents are linked and who is primary: ids only, no personal data. */
 const links = (s: StudentRecord) =>
   s.parents.map(({ parentId, isPrimary }) => ({ parentId, isPrimary }));
@@ -86,6 +96,7 @@ export class StudentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly identity: IdentityClient,
+    private readonly currentTutors: CurrentTutors,
   ) {}
 
   /**
@@ -191,7 +202,7 @@ export class StudentsService {
   }
 
   async update(actor: AuthUser, id: string, body: UpdateStudent) {
-    const current = await this.staffRecord(actor, id);
+    const current = await this.managedRecord(actor, id);
     const next = {
       dob: body.dob ?? dateOnly(current.dob),
       payer: (body.payer ?? current.payer) as PayerKind,
@@ -223,7 +234,7 @@ export class StudentsService {
   }
 
   async addParent(actor: AuthUser, id: string, link: ParentLink) {
-    const current = await this.staffRecord(actor, id);
+    const current = await this.managedRecord(actor, id);
     const updated = await this.prisma.$transaction(async (tx) => {
       if (link.isPrimary) {
         await tx.studentParent.updateMany({ where: { studentId: id }, data: { isPrimary: false } });
@@ -244,7 +255,7 @@ export class StudentsService {
   }
 
   async removeParent(actor: AuthUser, id: string, parentId: string) {
-    const current = await this.staffRecord(actor, id);
+    const current = await this.managedRecord(actor, id);
     const link = current.parents.find((p) => p.parentId === parentId);
     if (!link) throw new NotFoundException('this Parent is not linked to the Student');
     if (link.isPrimary) {
@@ -383,11 +394,36 @@ export class StudentsService {
     throw new NotFoundException('student not found');
   }
 
-  /** The Student, if the caller teaches them, is an Admin or Staff; 404 otherwise. */
-  async staffRecord(actor: AuthUser, id: string): Promise<StudentRecord> {
+  /**
+   * The Student, for a change by the caller (docs/08 P1). Admin and Staff change any Student.
+   * A Tutor who can see the Student but may not change them (see tutorMayChange) gets 403;
+   * anyone else 404, as for reading.
+   */
+  async managedRecord(actor: AuthUser, id: string): Promise<StudentRecord> {
     const { student, relation } = await this.visible(actor, id);
     if (relation !== 'staff') throw new NotFoundException('student not found');
+    if (actor.role === 'TUTOR' && !(await this.tutorMayChange(actor.id, id))) {
+      throw new ForbiddenException(NOT_YOURS_TO_CHANGE);
+    }
     return student;
+  }
+
+  /**
+   * A Student belongs to the centre, and their status, details and Parents (the Payer contact
+   * Billing uses) matter to every Tutor who teaches them: a status change pauses or withdraws
+   * every Enrollment (BR-ST-03). So a Tutor may change a Student only while no *other* Tutor
+   * teaches them now, and only if they teach them now themselves or added the record (CREATED,
+   * or LEGACY: their own Student before P1). A former Tutor only reads. Who teaches the Student
+   * now is asked of class-service, never taken from the `tutor_students` history.
+   */
+  async tutorMayChange(tutorId: string, studentId: string): Promise<boolean> {
+    const now = await this.currentTutors.of(studentId);
+    if (now.some((t) => t !== tutorId)) return false;
+    if (now.includes(tutorId)) return true;
+    const row = await this.prisma.tutorStudent.findUnique({
+      where: { tutorId_studentId: { tutorId, studentId } },
+    });
+    return row?.source === 'CREATED' || row?.source === 'LEGACY';
   }
 
   private async link(tx: Tx, actor: AuthUser, studentId: string, link: ParentLink): Promise<void> {

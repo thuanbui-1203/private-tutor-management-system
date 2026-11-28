@@ -93,10 +93,52 @@ describe('End-to-end: centre Students taught by several Tutors (docs/08 P1)', ()
       if (!inv || inv.total !== 350_000) throw new Error('both lines not billed yet');
       return inv;
     });
-    for (const t of [math, english]) {
-      expect((await t.get(`/billing/invoices/${invoice.id}`)).status).toBe(200);
+    // Each Tutor sees only their own line of the shared Invoice, never the other's fee (C10),
+    // and only Staff manage its money.
+    for (const [t, own] of [
+      [math, 200_000],
+      [english, 150_000],
+    ] as const) {
+      const seen = await t.get(`/billing/invoices/${invoice.id}`);
+      expect(seen.status).toBe(200);
+      expect(seen.body).toMatchObject({ total: own, shared: true });
+      expect(seen.body.items.map((i: { amount: number }) => i.amount)).toEqual([own]);
+      expect(seen.body.payments).toBeUndefined();
+      const paid = await t.post(`/billing/invoices/${invoice.id}/payments`, {
+        amount: 1_000,
+        method: 'CASH',
+      });
+      expect(paid.status).toBe(403);
     }
+    expect((await staff.get(`/billing/invoices/${invoice.id}`)).body.total).toBe(350_000);
     expect((await stranger.get(`/billing/invoices/${invoice.id}`)).status).toBe(404);
+
+    // Both Tutors teach the Student now: neither may change them (a pause would pause the other
+    // Tutor's Class too, BR-ST-03); they still read them. Staff may.
+    for (const t of [math, english]) {
+      expect((await t.post(`/students/${studentId}/status`, { status: 'PAUSED' })).status).toBe(
+        403,
+      );
+      expect((await t.patch(`/students/${studentId}`, { grade: 8 })).status).toBe(403);
+      expect((await t.get(`/students/${studentId}`)).status).toBe(200);
+    }
+    expect((await staff.patch(`/students/${studentId}`, { grade: 8 })).status).toBe(200);
+    // Once English withdraws them, the math Tutor alone teaches them and may change them again;
+    // the English Tutor, a former Tutor, only reads.
+    const englishEnrollment = (
+      (await english.get(`/classes/${englishClass.id}/students`)).body as {
+        id: string;
+        studentId: string;
+      }[]
+    ).find((s) => s.studentId === studentId)!.id;
+    const withdrawn = await english.patch(
+      `/classes/${englishClass.id}/enrollments/${englishEnrollment}`,
+      { status: 'WITHDRAWN' },
+    );
+    expect(withdrawn.status).toBe(200);
+    expect((await math.patch(`/students/${studentId}`, { grade: 9 })).status).toBe(200);
+    expect((await english.patch(`/students/${studentId}`, { grade: 9 })).status).toBe(403);
+    expect((await english.get(`/students/${studentId}`)).status).toBe(200);
     expect((await stranger.get(`/billing/invoices?studentId=${studentId}`)).body).toEqual([]);
     expect((await stranger.get(`/students/${studentId}/attendance`)).status).toBe(404);
   });

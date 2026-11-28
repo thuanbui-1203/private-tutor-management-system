@@ -73,4 +73,10 @@ export class InternalClassesController {
   openClasses(@Param('id', ParseUUIDPipe) tutorId: string) {
     return this.classes.openClasses(tutorId);
   }
+
+  /** InternalStudentTutorsResponse: who teaches this Student right now (docs/08 P1). */
+  @Get('students/:id/tutors')
+  currentTutors(@Param('id', ParseUUIDPipe) studentId: string) {
+    return this.classes.currentTutorsOf(studentId);
+  }
 }

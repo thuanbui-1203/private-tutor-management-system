@@ -184,6 +184,8 @@ services:
       DATABASE_URL: ${STUDENT_DB_URL}
       # BR-ST-08: Anonymisation asks billing for open Invoices.
       BILLING_SERVICE_URL: http://billing-service:3006
+      # docs/08 P1: before a Tutor changes a Student, who teaches them now.
+      CLASS_SERVICE_URL: http://class-service:3003
     ports: ['3002:3002']
 
   class-service:

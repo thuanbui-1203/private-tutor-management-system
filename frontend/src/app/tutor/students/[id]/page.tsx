@@ -33,6 +33,10 @@ const STATUS_EFFECT: Partial<Record<StudentStatus, string>> = {
   DROPPED: 'Học sinh sẽ được rút khỏi mọi lớp. Các buổi đã học vẫn được tính phí (BR-BI-09).',
   GRADUATED: 'Học sinh sẽ được rút khỏi mọi lớp và không thể học lại.',
 };
+/** 403 from student-service: the Student is shared with another Tutor, or no longer taught (docs/08 P1). */
+const NOT_YOURS_TO_CHANGE = {
+  403: 'Học sinh này đang học cả lớp của giáo viên khác, hoặc bạn không còn dạy em: chỉ Giáo vụ hoặc quản trị viên mới thay đổi được.',
+};
 
 export default function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -174,7 +178,7 @@ export default function StudentDetailPage() {
                   classes.reload();
                 } catch (err) {
                   setNextStatus(null);
-                  setError(describeError(err));
+                  setError(describeError(err, NOT_YOURS_TO_CHANGE));
                 }
               }}
             >
@@ -321,7 +325,7 @@ function EditStudent({
               });
               onDone(res.data);
             } catch (err) {
-              setError(describeError(err));
+              setError(describeError(err, NOT_YOURS_TO_CHANGE));
             }
           }}
         >

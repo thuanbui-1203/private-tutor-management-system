@@ -7,6 +7,7 @@ import {
   InternalOpenClassesResponse,
   InternalOpenInvoicesResponse,
   InternalStudentResponse,
+  InternalStudentTutorsResponse,
   queueName,
 } from '../src';
 import { ids } from './fixtures';
@@ -54,6 +55,15 @@ describe('internal API DTOs', () => {
   it('open classes of a Tutor', () => {
     roundTrip(InternalOpenClassesResponse, { tutorId: ids.tutor, classIds: [ids.class] });
     expect(InternalOpenClassesResponse.safeParse({ tutorId: ids.tutor }).success).toBe(false);
+  });
+
+  it('Tutors who teach a Student now', () => {
+    roundTrip(InternalStudentTutorsResponse, { studentId: ids.student, tutorIds: [ids.tutor] });
+    roundTrip(InternalStudentTutorsResponse, { studentId: ids.student, tutorIds: [] });
+    expect(InternalStudentTutorsResponse.safeParse({ studentId: ids.student }).success).toBe(false);
+    expect(
+      InternalStudentTutorsResponse.safeParse({ studentId: ids.student, tutorIds: ['x'] }).success,
+    ).toBe(false);
   });
 
   it('open invoices of a Student', () => {

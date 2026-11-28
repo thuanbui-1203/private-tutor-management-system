@@ -646,11 +646,72 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
         policyVersion: '2026-11-22',
       })
       .expect(200);
-    const qr = await http().get(`/billing/invoices/${invoice.id}/qr`).set(english).expect(200);
+    const qr = await http().get(`/billing/invoices/${invoice.id}/qr`).set(parent).expect(200);
     expect(qr.body).toMatchObject({ bankBin: '970436', accountNumber: '0011001234567' });
 
-    // A Tutor records a payment on an Invoice with their line; a stranger cannot.
-    await pay(invoice.id, 100_000, english).expect(201);
+    // Each Tutor sees only their own lines of the shared Invoice: never the other Tutor's fee,
+    // the whole total or the Payments (docs/08 C10).
+    const detail = async (who: Record<string, string>) =>
+      (await http().get(`/billing/invoices/${invoice.id}`).set(who).expect(200)).body;
+    for (const [who, own] of [
+      [tutor, 200_000],
+      [english, 150_000],
+    ] as const) {
+      const seen = await detail(who);
+      expect(seen).toMatchObject({ total: own, shared: true });
+      expect(seen.items.map((i: { amount: number }) => i.amount)).toEqual([own]);
+      expect(seen).not.toHaveProperty('payments');
+      expect(seen).not.toHaveProperty('outstanding');
+      const [row] = (await http().get(`/billing/invoices?studentId=${studentId}`).set(who)).body;
+      expect(row).toMatchObject({ id: invoice.id, total: own, shared: true });
+      const [fromStudent] = (
+        await http().get(`/billing/students/${studentId}/invoices`).set(who).expect(200)
+      ).body;
+      expect(fromStudent.total).toBe(own);
+      // The shared Invoice is the centre's to collect: not in the Tutor's balance.
+      const balance = await http().get(`/billing/students/${studentId}/balance`).set(who);
+      expect(balance.body).toMatchObject({ outstanding: 0, invoices: [] });
+    }
+    for (const who of [as('STAFF'), parent]) {
+      const seen = await detail(who);
+      expect(seen).toMatchObject({ total: 350_000, outstanding: 350_000 });
+      expect(seen).not.toHaveProperty('shared');
+      expect(seen.items).toHaveLength(2);
+    }
+
+    // Only Staff or an Admin manage the money of a shared Invoice: a Tutor with a line gets 403
+    // (they can see it), a stranger 404.
+    await http().get(`/billing/invoices/${invoice.id}/qr`).set(english).expect(403);
+    await http()
+      .post(`/billing/invoices/${invoice.id}/void`)
+      .set(tutor)
+      .send({ reason: 'sai tên' })
+      .expect(403);
+    await pay(invoice.id, 100_000, english).expect(403);
     await pay(invoice.id, 100_000, stranger).expect(404);
+    const staffActor = { id: randomUUID(), role: 'STAFF' } as AuthUser;
+    const paid = await payments().record(
+      staffActor,
+      invoice.id,
+      { amount: 350_000, method: 'CASH' },
+      vn('2030-10-05T10:00:00'),
+    );
+    await http()
+      .post(`/billing/payments/${paid.payment.id}/reversal`)
+      .set(english)
+      .send({ reason: 'nhầm' })
+      .expect(403);
+
+    // Revenue: each Tutor collects only their lines' share of the Payment on the shared Invoice.
+    const collected = async (who: Record<string, string>) =>
+      (
+        await http()
+          .get('/billing/reports/revenue')
+          .query({ from: '2030-10', to: '2030-10' })
+          .set(who)
+          .expect(200)
+      ).body.collected;
+    expect(await collected(english)).toBe(150_000);
+    expect(await collected(as('ADMIN'))).toBeGreaterThanOrEqual(350_000);
   });
 });
