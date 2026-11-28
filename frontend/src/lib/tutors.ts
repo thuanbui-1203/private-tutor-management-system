@@ -21,6 +21,8 @@ export interface CredentialView {
   issuer: string;
   country: string;
   number: string | null;
+  /** A certificate's score or band; public in the directory once verified. */
+  score: string | null;
   issuedOn: string | null;
   expiresOn: string | null;
   status: ItemStatus;

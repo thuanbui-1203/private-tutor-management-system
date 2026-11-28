@@ -225,6 +225,8 @@ export class SessionsService {
         newStartAt: next.startsAt.toISOString(),
         studentIds: await this.schedules.roster(tx, s.classId),
       });
+      await this.schedules.publishChanged(tx, { ...s, status: 'RESCHEDULED' });
+      await this.schedules.publishChanged(tx, next);
       await recordChange(exec(tx), {
         action: 'session.reschedule',
         entityType: 'Session',
@@ -322,6 +324,7 @@ export class SessionsService {
       if (count === 0) throw new ConflictException('the session changed; reload and retry');
       await publish(tx);
       const after = await tx.session.findUniqueOrThrow({ where: { id } });
+      await this.schedules.publishChanged(tx, after);
       await recordChange(exec(tx), {
         action,
         entityType: 'Session',

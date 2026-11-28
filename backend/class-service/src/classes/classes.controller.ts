@@ -13,6 +13,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { CurrentUser, Public, Roles, ZodBody, type AuthUser } from '@tms/common';
+import { CatalogQuery, CatalogService } from './catalog.service';
 import { ClassesService, CreateClass, UpdateClass } from './classes.service';
 
 const ListQuery = z.object({ status: z.enum(['OPEN', 'CLOSED']).optional() });
@@ -21,7 +22,20 @@ const ListQuery = z.object({ status: z.enum(['OPEN', 'CLOSED']).optional() });
 @Roles('TUTOR', 'ADMIN', 'STAFF')
 @Controller('classes')
 export class ClassesController {
-  constructor(private readonly classes: ClassesService) {}
+  constructor(
+    private readonly classes: ClassesService,
+    private readonly catalogue: CatalogService,
+  ) {}
+
+  /**
+   * The catalog of open Classes (docs/08 §4.1), for anyone signed in. Declared before ':id' so
+   * "catalog" is not read as an id.
+   */
+  @Roles('ADMIN', 'STAFF', 'TUTOR', 'PARENT', 'STUDENT')
+  @Get('catalog')
+  catalog(@Query(new ZodBody(CatalogQuery)) query: CatalogQuery) {
+    return this.catalogue.catalog(query);
+  }
 
   @Get()
   list(

@@ -98,6 +98,15 @@ export const validData: { [K in EventType]: EventData<K> } = {
     newStartAt: '2026-11-20T12:00:00Z',
     studentIds: [ids.student],
   },
+  SessionChanged: {
+    sessionId: ids.session,
+    classId: ids.class,
+    tutorId: ids.tutor,
+    startAt: '2026-11-19T11:00:00Z',
+    endAt: '2026-11-19T12:30:00Z',
+    status: 'COMPLETED',
+    presentStudentIds: [ids.student],
+  },
   AttendanceRecorded: {
     sessionId: ids.session,
     studentId: ids.student,
@@ -192,6 +201,10 @@ export const invalidData: { [K in EventType]: { reason: string; data: unknown } 
   SessionRescheduled: {
     reason: 'old and new session are the same',
     data: { ...validData.SessionRescheduled, newSessionId: ids.session },
+  },
+  SessionChanged: {
+    reason: 'ends before it starts',
+    data: { ...validData.SessionChanged, endAt: '2026-11-19T10:00:00Z' },
   },
   AttendanceRecorded: {
     reason: 'unknown attendance status',

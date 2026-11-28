@@ -494,6 +494,7 @@ function Credentials({
   const [issuer, setIssuer] = useState('');
   const [country, setCountry] = useState('VN');
   const [number, setNumber] = useState('');
+  const [score, setScore] = useState('');
   const [issuedOn, setIssuedOn] = useState('');
   const [expiresOn, setExpiresOn] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -514,6 +515,7 @@ function Credentials({
         issuer: issuer.trim(),
         country: country.trim().toUpperCase(),
         number: number.trim() || null,
+        score: score.trim() || null,
         issuedOn: issuedOn || null,
         expiresOn: expiresOn || null,
         file: { name: file.name, contentBase64: await fileToBase64(file) },
@@ -521,6 +523,7 @@ function Credentials({
       onChange(data);
       setTitle('');
       setNumber('');
+      setScore('');
       setFile(null);
     } catch (err) {
       setError(
@@ -559,7 +562,10 @@ function Credentials({
               {p.credentials.map((c) => (
                 <tr key={c.id}>
                   <td>{CREDENTIAL_LABEL[c.kind]}</td>
-                  <td>{c.title}</td>
+                  <td>
+                    {c.title}
+                    {c.score && <div className="hint">Điểm: {c.score}</div>}
+                  </td>
                   <td>
                     {c.issuer} ({c.country})
                   </td>
@@ -623,6 +629,14 @@ function Credentials({
             <Field label="Số hiệu" hint="Không bắt buộc; chỉ quản trị viên thấy">
               <input value={number} onChange={(e) => setNumber(e.target.value)} />
             </Field>
+            {(kind === 'CERTIFICATE' || kind === 'DEGREE') && (
+              <Field
+                label="Điểm / xếp loại"
+                hint="Không bắt buộc, ví dụ IELTS 7.5. Hiện công khai sau khi được xác minh"
+              >
+                <input maxLength={20} value={score} onChange={(e) => setScore(e.target.value)} />
+              </Field>
+            )}
             <Field label="Ngày cấp">
               <input type="date" value={issuedOn} onChange={(e) => setIssuedOn(e.target.value)} />
             </Field>

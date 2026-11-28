@@ -91,6 +91,8 @@ export const CredentialInput = z
     issuer: z.string().trim().min(1).max(200),
     country,
     number: z.string().trim().max(100).nullable().default(null),
+    /** A certificate's score or band, e.g. "IELTS 7.5": public once verified (docs/08 §4.1). */
+    score: z.string().trim().min(1).max(20).nullable().default(null),
     issuedOn: date.nullable().default(null),
     expiresOn: date.nullable().default(null),
     /** PDF, PNG or JPEG, at most 5 MB, base64. Never a photo of an ID card (BR-TU-02). */

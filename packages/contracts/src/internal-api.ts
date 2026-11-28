@@ -20,6 +20,11 @@ export const InternalStudentResponse = z.object({
    * not be enrolled in a paid Class. Defaults to false so an older student-service never blocks.
    */
   guardianRequired: z.boolean().default(false),
+  /**
+   * Under 18 today (Vietnam date). A minor sends a class or tutor they like to their Parent as a
+   * proposal (docs/08 §4.1). Defaults to false so an older student-service never claims it.
+   */
+  minor: z.boolean().default(false),
 });
 export type InternalStudentResponse = z.infer<typeof InternalStudentResponse>;
 

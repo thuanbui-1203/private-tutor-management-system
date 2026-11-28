@@ -148,7 +148,7 @@ _Tránh dùng_: Hashing, ẩn danh (Anonymisation là việc khác)
 
 ### Mô hình trung tâm ([docs/08](docs/08-trung-tam-spec.md), [ADR-0010](docs/adr/0010-centre-model.md))
 
-Các thuật ngữ dưới đây được cài đặt dần theo phase P2–P6 của docs/08; tên trong code đã chốt từ bây giờ. P1 (học sinh thuộc trung tâm, "Giáo viên dạy học sinh") đã cài đặt, xem mục Student ở trên. P2 (liên kết gia đình, hồ sơ người học, khảo sát đầu vào, "Xem như con", học sinh tự đăng ký) đã cài đặt.
+Các thuật ngữ dưới đây được cài đặt dần theo phase P2–P6 của docs/08; tên trong code đã chốt từ bây giờ. P1 (học sinh thuộc trung tâm, "Giáo viên dạy học sinh") đã cài đặt, xem mục Student ở trên. P2 (liên kết gia đình, hồ sơ người học, khảo sát đầu vào, "Xem như con", học sinh tự đăng ký) đã cài đặt. P3 (catalog lớp, danh bạ gia sư, lịch trống thực tế, yêu thích, đề xuất cho phụ huynh, yêu cầu học tạo từ đề xuất) đã cài đặt.
 
 **Self-registered student** – Học sinh tự đăng ký (`Student.selfRegistered`):
 Học sinh tự tạo tài khoản, chọn vai trò học sinh và khai họ tên, ngày sinh: hệ thống tạo hồ sơ `Student` của trung tâm gắn với đúng tài khoản đó, không gắn với hồ sơ người khác đã nhập cùng email. Dưới 18 tuổi thì chưa ghi danh được lớp có thu phí cho đến khi có phụ huynh chính (BR-ST-11).
@@ -170,8 +170,28 @@ _Tránh dùng_: Student profile (là hồ sơ `Student`), học bạ
 Bảng hỏi ngắn theo môn (tự đánh giá 1–5, điểm gần nhất, phần còn yếu, mục tiêu), lưu nguyên như đã trả lời; sẽ gắn với một yêu cầu học ở P4. Không chấm điểm tự động.
 _Tránh dùng_: Placement test, bài kiểm tra đầu vào
 
+**Class catalog** – Lớp đang tuyển sinh (catalog, `GET /classes/catalog`):
+Các lớp `OPEN` của gia sư `VERIFIED` còn chỗ, kèm khối, hình thức (`OFFLINE` / `ONLINE`), nơi học, học phí niêm yết và lịch học trong tuần (lấy từ các buổi sắp tới). Gia đình chỉ thấy học phí niêm yết, không thấy đơn giá công của gia sư (docs/08 C10).
+_Tránh dùng_: Marketplace, chợ lớp, danh sách lớp (là `/classes` của giáo viên)
+
+**Tutor directory** – Danh bạ gia sư (`GET /tutors/directory`):
+Hồ sơ công khai của các gia sư `VERIFIED`: tên hiển thị, loại, trường, môn × khối đã duyệt, chứng chỉ đã duyệt kèm nhãn "Đã xác minh bởi Trung tâm", khu vực, lịch trống thực tế, thống kê. Không bao giờ có email, số điện thoại, file, số hiệu văn bằng (BR-TU-07).
+_Tránh dùng_: Hồ sơ gia sư (là bản đầy đủ gia sư và Admin thấy), tìm gia sư tự do
+
+**Real free slots** – Lịch trống thực tế (`freeSlots`):
+Khung giờ dạy theo thứ của gia sư trong 4 tuần tới, trừ các buổi `SCHEDULED` đã xếp. Tutor-service tính từ bản sao buổi học nhận qua `SessionChanged`, không gọi schedule-service.
+_Tránh dùng_: Giờ rảnh (là khung giờ gia sư tự khai, `availability`), lịch trống (không kèm "thực tế")
+
+**Favourite** – Yêu thích (`Favourite`):
+Lớp hoặc gia sư một tài khoản học sinh / phụ huynh lưu lại để xem sau. Chỉ lưu được thứ đang tìm thấy (lớp trong catalog, gia sư đã xác minh); lớp đóng sau đó vẫn nằm trong danh sách, ghi là ngừng nhận học sinh.
+_Tránh dùng_: Bookmark, theo dõi, quan tâm
+
+**Proposal to parents** – Đề xuất cho phụ huynh (`ParentProposal`):
+Học sinh dưới 18 tuổi gửi một lớp hoặc một gia sư mình thích cho phụ huynh. Phụ huynh chính đồng ý thì hệ thống tạo yêu cầu học `SUBMITTED`; không đồng ý thì phải ghi lý do (BR-CL-09). Từ 18 tuổi học sinh tự gửi yêu cầu học.
+_Tránh dùng_: Proposal (một mình: dễ nhầm với đề xuất gia sư của Giáo vụ ở P4), xin phép, yêu cầu học (là bước sau)
+
 **Learning request** – Yêu cầu học (`LearningRequest`):
-Đề nghị học của một gia đình gửi trung tâm: chọn lớp có sẵn, chỉ định gia sư, hoặc điền phiếu (môn, khối, mục tiêu, lịch, ngân sách). Giáo vụ ghép 1–3 gia sư; trạng thái `SUBMITTED → MATCHING → PROPOSED → TRIAL_SCHEDULED → TRIAL_DONE → ENROLLED`, hoặc `CANCELLED`; đổi gia sư thì quay lại `MATCHING`.
+Đề nghị học của một gia đình gửi trung tâm: chọn lớp có sẵn, chỉ định gia sư, hoặc điền phiếu (môn, khối, mục tiêu, lịch, ngân sách). P3 tạo yêu cầu học khi phụ huynh chính đồng ý một đề xuất của con; phiếu và việc ghép làm ở P4. Giáo vụ ghép 1–3 gia sư; trạng thái `SUBMITTED → MATCHING → PROPOSED → TRIAL_SCHEDULED → TRIAL_DONE → ENROLLED`, hoặc `CANCELLED`; đổi gia sư thì quay lại `MATCHING`.
 _Tránh dùng_: Order, booking, đơn hàng, đăng ký lớp (là Enrollment)
 
 **Trial** – Học thử:

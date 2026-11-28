@@ -77,6 +77,7 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
   - BR-CL-03: một học sinh không được ghi danh 2 lần vào cùng một lớp (`UNIQUE(class_id, student_id)`).
   - BR-CL-04: đổi học phí chỉ áp dụng từ kỳ hóa đơn **tiếp theo**, không sửa hóa đơn đã phát hành.
   - BR-CL-05: đóng lớp thì toàn bộ ghi danh chuyển `WITHDRAWN` và các buổi tương lai bị hủy.
+- **Tìm kiếm** ([docs/08 §4.1](08-trung-tam-spec.md)): học sinh, phụ huynh (và mọi người đã đăng nhập) xem **catalog lớp đang tuyển sinh** (lớp mở, gia sư đã xác minh, còn chỗ; lọc theo môn, khối, khu vực, online / trực tiếp, thứ và giờ, học phí niêm yết) và **danh bạ gia sư** đã xác minh (hồ sơ công khai, lịch trống thực tế, thống kê; BR-TU-07). Học sinh, phụ huynh lưu **yêu thích** (lớp, gia sư). Học sinh dưới 18 tuổi **gửi đề xuất cho phụ huynh**; phụ huynh chính đồng ý thì tạo **yêu cầu học** (`LearningRequest`, `SUBMITTED`) cho trung tâm, không đồng ý thì ghi lý do (BR-CL-09).
 
 ### 3.4. Lịch học và điểm danh (Schedule & Attendance)
 
@@ -182,6 +183,7 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 | `SessionScheduled` | `session.scheduled` | Schedule | sessionId, classId, startAt, studentIds | Billing (bản sao `session_calendar` để tính tỉ lệ phí), Notification |
 | `SessionCancelled` | `session.cancelled` | Schedule | sessionId, reason, cancelledBy | Billing, Notification |
 | `SessionRescheduled` | `session.rescheduled` | Schedule | oldSessionId, newSessionId, classId, newStartAt, studentIds | Billing (cập nhật `session_calendar`), Notification (1 thông báo "dời buổi") |
+| `SessionChanged` | `session.changed` | Schedule | sessionId, classId, tutorId, startAt, endAt, status, presentStudentIds | Class (bản sao buổi sắp tới để lọc catalog theo thứ và giờ, docs/08 §4.1), Tutor (lịch trống thực tế và thống kê của danh bạ gia sư) |
 | `AttendanceRecorded` | `attendance.recorded` | Schedule | sessionId, studentId, classId, status, date | Billing, Academic, Notification |
 | `AttendanceCorrected` | `attendance.corrected` | Schedule | sessionId, studentId, classId, date, oldStatus, newStatus | Billing |
 | `GradeRecorded` | `grade.recorded` | Academic | studentId, classId, type, score | Notification |
@@ -244,6 +246,8 @@ Thuật ngữ chuẩn nằm ở [GLOSSARY.md](../GLOSSARY.md); quyết định k
 | BR-CL-06 | Ghi danh `PENDING` (chờ Student Service), `AWAITING_PAYMENT` và `ACTIVE` đều giữ chỗ. |
 | BR-CL-07 | Lớp `MONTHLY`: ghi danh ở trạng thái `AWAITING_PAYMENT` cho đến khi thanh toán hóa đơn ghi danh; sau 7 ngày chưa thanh toán thì chuyển `WITHDRAWN` (lý do `UNPAID`), nhả chỗ và phát `StudentWithdrawn`. Trong 7 ngày vẫn được học; khoản đã phát sinh không bị xóa. |
 | BR-CL-08 | Giáo viên chỉ bị vô hiệu hóa (không xóa) và chỉ khi không còn lớp đang mở; Admin chuyển lớp sang giáo viên khác trước. |
+| BR-CL-09 | Đề xuất cho phụ huynh (docs/08 §4.1): chỉ học sinh **dưới 18 tuổi** đã có phụ huynh chính gửi (từ 18 tuổi → 422 `NOT_A_MINOR`, tự gửi yêu cầu học; chưa có phụ huynh chính → 422 `GUARDIAN_REQUIRED`), cho đúng một lớp đang trong catalog hoặc một gia sư đã xác minh; mỗi đề xuất giống hệt chỉ một bản đang chờ. Cả phụ huynh chính và phụ thấy đề xuất, chỉ **phụ huynh chính** đồng ý (tạo `LearningRequest` `SUBMITTED` trong cùng giao dịch) hoặc từ chối kèm lý do bắt buộc. Mỗi bước ghi Change record. |
+| BR-TU-07 | Danh bạ gia sư chỉ có gia sư `VERIFIED` và chỉ các trường công khai: tên hiển thị, loại, trường, môn × khối đã duyệt, bằng cấp / chứng chỉ đã duyệt còn hạn (tên, nơi cấp, điểm, nhãn "Đã xác minh bởi Trung tâm"), khu vực, lịch trống thực tế (khung giờ dạy 4 tuần tới trừ các buổi đã xếp), thống kê (số buổi đã dạy, số học sinh, điểm đánh giá trung bình đã duyệt). **Không bao giờ** có email, số điện thoại, file, số hiệu văn bằng, GPA, giới thiệu hay học phí đề xuất (docs/08 §4.1). |
 | BR-SC-07 | Lịch lặp (Schedule) bất biến: muốn đổi thì kết thúc lịch cũ và tạo lịch mới; người nhận chỉ thấy 1 thông báo "đổi lịch". |
 | BR-SC-08 | `EXCUSED` do giáo viên chọn; hệ thống không kiểm tra quy tắc báo trước 24h. |
 | BR-SC-09 | Buổi `MISSED` vẫn điểm danh được đến 48h sau khi kết thúc; quá hạn thì khóa và không tính phí. |

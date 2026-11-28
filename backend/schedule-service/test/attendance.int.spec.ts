@@ -199,6 +199,10 @@ describe('Schedule: Attendance (#15)', () => {
     ]).expect(200);
     expect(ok.body.session.status).toBe('COMPLETED');
     expect(await status(g.session.id)).toBe('COMPLETED');
+    // Tutor stats count who was there (docs/08 §4.1): PRESENT / LATE, not EXCUSED.
+    expect(await events('SessionChanged', g.session.id)).toMatchObject([
+      { status: 'COMPLETED', presentStudentIds: [g.an], tutorId: tutor['x-user-id'] },
+    ]);
     const recorded = await events('AttendanceRecorded', g.session.id);
     expect(recorded).toHaveLength(2);
     expect(recorded).toEqual(

@@ -138,6 +138,17 @@ describe('outbox + consumer against PostgreSQL and RabbitMQ', () => {
     expect(main.messageCount).toBe(0); // the duplicate was acked, not left behind
   });
 
+  it('holds back an outbox row dated in the future until then (a migration backfill)', async () => {
+    const event = await db.transaction((tx) => enqueueEvent(tx, 'ClassClosed', { classId }));
+    await pool.query(
+      `UPDATE outbox_events SET created_at = now() + interval '1 hour' WHERE id = $1`,
+      [event.eventId],
+    );
+    expect(await relay().publishBatch()).toBe(0);
+    await pool.query(`UPDATE outbox_events SET created_at = now() WHERE id = $1`, [event.eventId]);
+    expect(await relay().publishBatch()).toBe(1);
+  });
+
   it('retries a failing handler 3 times (4 attempts), then dead-letters the message', async () => {
     let attempts = 0;
     await consumer().subscribe('ClassUpdated', async () => {

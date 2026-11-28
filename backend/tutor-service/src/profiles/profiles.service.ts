@@ -67,6 +67,7 @@ export function view(p: Full, admin: boolean) {
       issuer: c.issuer,
       country: c.country,
       number: c.number,
+      score: c.score,
       issuedOn: dateOnly(c.issuedOn),
       expiresOn: dateOnly(c.expiresOn),
       status: credentialStatus(c, today),
@@ -219,8 +220,8 @@ export class ProfilesService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.editable(tx, actor.id);
-        const { issuedOn, expiresOn, kind, title, issuer, country, number } = input;
-        const rest = { kind, title, issuer, country, number };
+        const { issuedOn, expiresOn, kind, title, issuer, country, number, score } = input;
+        const rest = { kind, title, issuer, country, number, score };
         const created = await tx.credential.create({
           data: {
             ...rest,

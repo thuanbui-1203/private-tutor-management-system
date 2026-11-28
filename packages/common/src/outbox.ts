@@ -90,12 +90,17 @@ export class OutboxRelay {
     await this.running;
   }
 
-  /** Publishes up to one batch. Returns how many events were published. */
+  /**
+   * Publishes up to one batch. Returns how many events were published. A row dated in the future
+   * waits until then: a migration that backfills events for a new consumer dates them a few
+   * minutes ahead, so the consumer (deployed at the same time) has declared its queue first.
+   */
   async publishBatch(): Promise<number> {
     return this.db.transaction(async (tx) => {
       const rows = await tx.$queryRawUnsafe<OutboxRow[]>(
         `SELECT id::text AS id, routing_key, payload FROM outbox_events
-          WHERE published_at IS NULL ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED`,
+          WHERE published_at IS NULL AND created_at <= now()
+          ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED`,
         this.options.batchSize ?? 100,
       );
       if (rows.length === 0) return 0;

@@ -37,16 +37,18 @@ describe('internal API DTOs', () => {
       status: 'ACTIVE',
       payerContact: { name: 'Nguyễn Thị Lan', email: 'lan@example.com' },
       guardianRequired: true,
+      minor: true,
     });
-    // An older student-service does not say: never block an enrollment by accident.
-    expect(
-      InternalStudentResponse.parse({
-        id: ids.student,
-        fullName: 'An',
-        status: 'ACTIVE',
-        payerContact: { name: 'Lan', phone: '0901234567' },
-      }).guardianRequired,
-    ).toBe(false);
+    // An older student-service does not say: never block an enrollment by accident, and never
+    // treat the Student as a minor who sends proposals (docs/08 §4.1).
+    const older = InternalStudentResponse.parse({
+      id: ids.student,
+      fullName: 'An',
+      status: 'ACTIVE',
+      payerContact: { name: 'Lan', phone: '0901234567' },
+    });
+    expect(older.guardianRequired).toBe(false);
+    expect(older.minor).toBe(false);
     expect(
       InternalStudentResponse.safeParse({ id: ids.student, fullName: 'An', status: 'ACTIVE' })
         .success,

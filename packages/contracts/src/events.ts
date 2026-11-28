@@ -8,6 +8,7 @@ import {
   InvoiceStatus,
   PaymentMethod,
   Role,
+  SessionStatus,
   StudentStatus,
   WithdrawReason,
 } from './enums';
@@ -217,6 +218,34 @@ export const EVENT_CATALOG = {
       })
       .refine((d) => d.oldSessionId !== d.newSessionId, {
         message: 'oldSessionId and newSessionId must differ',
+      }),
+  }),
+  /**
+   * The whole current state of one Session, published whenever it is created or its status
+   * changes (docs/08 §4.1). Other services keep a copy from it without calling schedule-service:
+   * class-service for the catalog's weekday / time filter, tutor-service for a Tutor's real free
+   * slots and teaching stats. A newer event replaces an older one (compare `occurredAt`).
+   */
+  SessionChanged: define({
+    routingKey: 'session.changed',
+    producer: 'schedule',
+    consumers: ['class', 'tutor'],
+    data: z
+      .object({
+        sessionId: Id,
+        classId: Id,
+        tutorId: Id,
+        startAt: IsoDateTime,
+        endAt: IsoDateTime,
+        status: SessionStatus,
+        /** COMPLETED: the Students marked PRESENT or LATE; otherwise empty. */
+        presentStudentIds: z
+          .array(Id)
+          .refine(distinct, { message: 'presentStudentIds must be unique' }),
+      })
+      .refine((d) => Date.parse(d.startAt) < Date.parse(d.endAt), {
+        message: 'endAt must be after startAt',
+        path: ['endAt'],
       }),
   }),
   AttendanceRecorded: define({

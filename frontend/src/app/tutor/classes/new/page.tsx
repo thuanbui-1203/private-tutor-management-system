@@ -1,6 +1,13 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import {
+  EMPTY_LISTING,
+  listingBody,
+  listingError,
+  ListingFields,
+  type Listing,
+} from '@/components/class-listing';
 import { TutorPicker } from '@/components/tutor-picker';
 import { ActionButton, ErrorBox, Field } from '@/components/ui';
 import { api, describeError } from '@/lib/api';
@@ -19,6 +26,7 @@ export default function NewClassPage() {
   const [feeType, setFeeType] = useState<FeeType>('PER_SESSION');
   const [feeAmount, setFeeAmount] = useState('');
   const [chargeAbsent, setChargeAbsent] = useState(true);
+  const [listing, setListing] = useState<Listing>(EMPTY_LISTING);
   const [error, setError] = useState('');
 
   async function submit() {
@@ -28,6 +36,8 @@ export default function NewClassPage() {
     if (!name.trim() || !subject.trim()) return setError('Cần nhập tên lớp và môn học.');
     if (!Number.isInteger(fee) || fee <= 0)
       return setError('Học phí phải là số nguyên VND lớn hơn 0.');
+    const problem = listingError(listing);
+    if (problem) return setError(problem);
     try {
       const res = await api.post<ClassView>('/classes', {
         ...(isStaff && { tutorId }),
@@ -38,6 +48,8 @@ export default function NewClassPage() {
         feeType,
         feeAmount: fee,
         chargeAbsent,
+        // Only what was filled in: a new Class has nothing to clear.
+        ...Object.fromEntries(Object.entries(listingBody(listing)).filter(([, v]) => v !== null)),
       });
       router.push(`/tutor/classes/${res.data.id}`);
     } catch (err) {
@@ -115,6 +127,7 @@ export default function NewClassPage() {
             theo tỉ lệ số buổi) và có 7 ngày để thanh toán.
           </p>
         )}
+        <ListingFields value={listing} onChange={setListing} />
         <ErrorBox error={error} />
         <ActionButton type="submit" onClick={submit} busyLabel="Đang tạo…">
           Tạo lớp

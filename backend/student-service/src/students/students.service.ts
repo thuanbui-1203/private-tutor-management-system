@@ -360,6 +360,7 @@ export class StudentsService {
       status: student.status,
       payerContact: payerContact(student),
       guardianRequired: guardianRequired(student),
+      minor: isMinor(dateOnly(student.dob)),
     };
   }
 

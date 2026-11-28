@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { EnrollmentBadge } from '@/components/badges';
+import { ListingSection } from '@/components/class-listing';
 import { SchedulesSection } from '@/components/schedules';
 import {
   ActionButton,
@@ -95,6 +96,8 @@ export default function ClassDetailPage() {
               }}
             />
           )}
+
+          <ListingSection cls={c} onSaved={(updated) => cls.setData(updated)} />
 
           <SchedulesSection classId={c.id} open={c.status === 'OPEN'} />
 

@@ -239,6 +239,7 @@ export class SchedulesService {
         startAt: s.startsAt.toISOString(),
         studentIds: roster,
       });
+      await this.publishChanged(tx, session);
       created.push(session);
     }
     return created;
@@ -277,13 +278,31 @@ export class SchedulesService {
       where: { ...where, status: 'SCHEDULED', startsAt: { gt: new Date() } },
     });
     for (const s of future) {
-      await tx.session.update({
+      const cancelled = await tx.session.update({
         where: { id: s.id },
         data: { status: 'CANCELLED', cancelReason: reason },
       });
       await enqueueEvent(exec(tx), 'SessionCancelled', { sessionId: s.id, reason, cancelledBy });
+      await this.publishChanged(tx, cancelled);
     }
     return future.length;
+  }
+
+  /**
+   * SessionChanged: the Session's whole current state, for the copies class-service (catalog)
+   * and tutor-service (free slots, stats) keep (docs/08 §4.1). Published with every creation and
+   * status change, next to the specific event (SessionScheduled, SessionCancelled...).
+   */
+  async publishChanged(tx: Tx, s: Session, presentStudentIds: string[] = []): Promise<void> {
+    await enqueueEvent(exec(tx), 'SessionChanged', {
+      sessionId: s.id,
+      classId: s.classId,
+      tutorId: s.tutorId,
+      startAt: s.startsAt.toISOString(),
+      endAt: s.endsAt.toISOString(),
+      status: s.status,
+      presentStudentIds: s.status === 'COMPLETED' ? [...new Set(presentStudentIds)] : [],
+    });
   }
 
   async roster(db: Tx | PrismaService, classId: string): Promise<string[]> {

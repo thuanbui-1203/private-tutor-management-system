@@ -18,6 +18,7 @@ import { z } from 'zod';
 import type { Prisma, Session } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { dateOnly } from '../schedules/calendar';
+import { SchedulesService } from '../schedules/schedules.service';
 import { editWindowHours, view } from '../sessions/sessions.service';
 import { StudentClient } from '../sessions/student.client';
 
@@ -51,6 +52,7 @@ export class AttendanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly students: StudentClient,
+    private readonly schedules: SchedulesService,
   ) {}
 
   /** GET /sessions/{id}/attendance: the day's Roster with each Student's current status (Tutor's sheet). */
@@ -146,6 +148,14 @@ export class AttendanceService {
         s.status === 'COMPLETED'
           ? s
           : await tx.session.update({ where: { id: sessionId }, data: { status: 'COMPLETED' } });
+      // Every save of the sheet: who was there may have changed (docs/08 §4.1, Tutor stats).
+      await this.schedules.publishChanged(
+        tx,
+        done,
+        input.records
+          .filter((r) => r.status === 'PRESENT' || r.status === 'LATE')
+          .map((r) => r.studentId),
+      );
       // One record per save of the sheet: status per Student before and after.
       const sheet = (rows: { studentId: string; status: string; note?: string | null }[]) =>
         Object.fromEntries(
