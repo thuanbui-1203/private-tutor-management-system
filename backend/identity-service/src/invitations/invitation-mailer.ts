@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createTransport, type Transporter } from 'nodemailer';
+import type { InternalFamilyInvitationRequest } from '@tms/contracts';
 
 export interface InvitationMail {
   to: string;
@@ -50,6 +51,48 @@ Nếu bạn không biết về lời mời này, hãy bỏ qua email.</p>
   return { subject, text, html };
 }
 
+/** Where the family link page lives on the frontend (docs/08 §3.1). */
+export const familyLinkUrl = (linkId: string) =>
+  `${process.env.FRONTEND_URL ?? 'http://localhost:5173'}/family/link?id=${linkId}`;
+
+/** The family link e-mail (docs/08 §3.1): who invites whom, the 6-digit code and the link. */
+export function renderFamilyLink(mail: InternalFamilyInvitationRequest) {
+  const expires = new Date(mail.expiresAt).toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  });
+  const url = familyLinkUrl(mail.linkId);
+  const toChild = mail.direction === 'PARENT_INVITES_CHILD';
+  const subject = toChild
+    ? 'Phụ huynh mời bạn vào hồ sơ học sinh trên Tìm Gia Sư'
+    : 'Học sinh mời bạn làm phụ huynh trên Tìm Gia Sư';
+  const ask = toChild
+    ? `Phụ huynh ${mail.inviterName} đã tạo hồ sơ học sinh "${mail.studentName}" cho bạn. Hãy đăng nhập (hoặc tạo tài khoản học sinh) rồi nhập mã dưới đây để dùng hồ sơ đó.`
+    : `Học sinh ${mail.studentName} mời bạn làm phụ huynh. Hãy đăng nhập (hoặc tạo tài khoản phụ huynh) rồi nhập mã dưới đây để xác nhận.`;
+  const text = [
+    'Xin chào,',
+    '',
+    ask,
+    '',
+    `Mã liên kết: ${mail.code}`,
+    `Trang nhập mã: ${url}`,
+    '',
+    `Mã chỉ dùng được một lần, hết hạn lúc ${expires}. Nhập sai 5 lần thì mã bị khóa.`,
+    'Nếu bạn không biết về lời mời này, hãy bỏ qua email.',
+  ].join('\n');
+  const safeUrl = escapeHtml(url);
+  const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#1f2937;line-height:1.5">
+<p>Xin chào,</p>
+<p>${escapeHtml(ask)}</p>
+<p style="font-size:24px;letter-spacing:6px"><strong>${escapeHtml(mail.code)}</strong></p>
+<p><a href="${safeUrl}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px">Mở trang nhập mã</a></p>
+<p style="font-size:13px;color:#6b7280">Mã chỉ dùng được một lần, hết hạn lúc ${expires}. Nhập sai 5 lần thì mã bị khóa.<br>
+Nếu bạn không biết về lời mời này, hãy bỏ qua email.</p>
+</body></html>`;
+  return { subject, text, html };
+}
+
 /**
  * Sends activation emails over SMTP: Mailpit in development, a real provider (e.g.
  * Gmail with an App Password) on the VPS. Without SMTP_HOST nothing is sent and the
@@ -86,6 +129,21 @@ export class InvitationMailer {
     } catch (err) {
       this.logger.warn(
         `activation email to ${mail.to} failed: ${err instanceof Error ? err.message : err}`,
+      );
+      return false;
+    }
+  }
+
+  /** The family link e-mail (docs/08 §3.1). Never throws; false when not sent. */
+  async sendFamilyLink(mail: InternalFamilyInvitationRequest): Promise<boolean> {
+    if (!this.transport) return false;
+    try {
+      await this.transport.sendMail({ from: this.from, to: mail.to, ...renderFamilyLink(mail) });
+      this.logger.log(`family link email sent to ${mail.to}`);
+      return true;
+    } catch (err) {
+      this.logger.warn(
+        `family link email to ${mail.to} failed: ${err instanceof Error ? err.message : err}`,
       );
       return false;
     }

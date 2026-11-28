@@ -112,7 +112,6 @@ test('a 5xx shows a friendly retry message', async ({ page }) => {
 
 for (const [role, label, home] of [
   ['TUTOR', 'Tôi là gia sư', /\/tutor$/],
-  ['STUDENT', 'Tôi là học sinh', /\/student$/],
   ['PARENT', 'Tôi là phụ huynh', /\/parent$/],
 ] as const) {
   test(`first Google sign-in: choosing ${role} registers and lands on that home`, async ({
@@ -138,6 +137,40 @@ for (const [role, label, home] of [
     expect(api.find('POST', '/auth/register').map((c) => c.body)).toEqual([{ role }]);
   });
 }
+
+test('a Student signs up with name and date of birth (docs/08 §3.1)', async ({ page }) => {
+  const email = `new.student.${Date.now()}@example.com`;
+  const me = {
+    id: 'st9',
+    fullName: 'Lê Minh Châu',
+    parents: [],
+    status: 'ACTIVE',
+    dob: '2010-06-01',
+  };
+  const api = await stubApi(page, {
+    'POST /auth/register': async (req) => {
+      await setClaims(uidOf(req.authorization)!, { role: 'STUDENT', userId: crypto.randomUUID() });
+      return { status: 201, body: { id: 'x', email, role: 'STUDENT', status: 'ACTIVE' } };
+    },
+    'GET /students/me': { body: me },
+    'GET /students/:id/classes': { body: [] },
+    'GET /sessions': { body: [] },
+  });
+  await page.goto('/login');
+  await page.getByLabel('Email Google (giả lập)').fill(email);
+  await page.getByRole('button', { name: 'Đăng nhập với Google' }).click();
+  await expect(page).toHaveURL(/\/register\?complete=1/);
+  await page.getByRole('button', { name: 'Tôi là học sinh' }).click();
+  await page.getByLabel('Họ và tên').fill('Lê Minh Châu');
+  await page.getByLabel('Ngày sinh').fill('2010-06-01');
+  await expect(page.getByText(/Dưới 18 tuổi: cần liên kết phụ huynh/)).toBeVisible();
+  await page.getByRole('button', { name: 'Đăng ký học sinh' }).click();
+  await expect(page).toHaveURL(/\/student$/);
+  await expect(page.getByRole('heading', { name: 'Lịch học của Lê Minh Châu' })).toBeVisible();
+  expect(api.find('POST', '/auth/register').map((c) => c.body)).toEqual([
+    { role: 'STUDENT', profile: { fullName: 'Lê Minh Châu', dob: '2010-06-01' } },
+  ]);
+});
 
 test('there is no way to choose Admin', async ({ page }) => {
   const orphan = await createUser(null);

@@ -111,6 +111,10 @@ export class LifecycleService implements OnApplicationBootstrap, OnApplicationSh
         }
       }
       await tx.studentParent.deleteMany({ where: { studentId: id } });
+      // The learner profile, placement surveys and family link codes are personal (docs/08 §3).
+      await tx.learningProfile.deleteMany({ where: { studentId: id } });
+      await tx.placementSurvey.deleteMany({ where: { studentId: id } });
+      await tx.familyLink.deleteMany({ where: { studentId: id } });
       await recordChange(tx as unknown as SqlExecutor, {
         action: 'student.anonymise',
         entityType: 'Student',

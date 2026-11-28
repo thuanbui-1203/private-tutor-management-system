@@ -21,7 +21,7 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
   let fakeStudents: Server;
   let studentServiceUp = true;
   /** studentId → what student-service knows (a centre Student: no Tutor, docs/08 C9). */
-  const known = new Map<string, { status: string; fullName: string }>();
+  const known = new Map<string, { status: string; fullName: string; guardianRequired?: boolean }>();
   /** `${studentId}:${userId}` → relation ('tutor' = teaches, taught or added them). */
   const relations = new Map<string, string>();
   /** `${studentId}:${userId}` of a Tutor who only taught the Student (ENROLLED), never added them. */
@@ -195,6 +195,33 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
     // Staff still get the real reason.
     const paused = await enroll(classId, studentOf(null, 'PAUSED'), as('STAFF')).expect(422);
     expect(paused.body.message).toBe('a PAUSED Student cannot be enrolled');
+  });
+
+  it('a minor without a primary Parent: 422 GUARDIAN_REQUIRED for a paid Class (docs/08 §3.1)', async () => {
+    const classId = await newClass({ feeType: 'MONTHLY', feeAmount: 1500000 });
+    const minor = studentOf(null);
+    known.set(minor, { ...known.get(minor)!, guardianRequired: true });
+    const refused = await enroll(classId, minor, as('STAFF')).expect(422);
+    expect(refused.body.code).toBe('GUARDIAN_REQUIRED');
+    expect(await env.db.query('SELECT 1 FROM enrollments WHERE student_id = $1', [minor])).toEqual(
+      expect.objectContaining({ rowCount: 0 }),
+    );
+    // Once a primary Parent is linked (student-service says so), the same enrollment goes through.
+    known.set(minor, { ...known.get(minor)!, guardianRequired: false });
+    expect((await enroll(classId, minor, as('STAFF')).expect(201)).body.status).toBe(
+      'AWAITING_PAYMENT',
+    );
+  });
+
+  it('a PENDING enrollment of a minor still without a primary Parent is rejected on reconcile', async () => {
+    const classId = await newClass();
+    const minor = studentOf(null);
+    studentServiceUp = false;
+    const pending = await enroll(classId, minor, as('STAFF')).expect(202);
+    studentServiceUp = true;
+    known.set(minor, { ...known.get(minor)!, guardianRequired: true });
+    await service().reconcilePending();
+    expect((await row(pending.body.id)).status).toBe('REJECTED');
   });
 
   it('GET /internal/students/{id}/tutors: the Tutors of the live enrollments only', async () => {

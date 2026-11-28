@@ -42,10 +42,15 @@ model Student {
   /// When the status last changed; the 60-day PAUSED → DROPPED job reads it (BR-ST-02).
   statusChangedAt DateTime        @default(now()) @map("status_changed_at") @db.Timestamptz(6)
   anonymisedAt    DateTime?       @map("anonymised_at") @db.Timestamptz(6)
+  /// Created by the Student themselves at sign-up (docs/08 §3.1), not by the centre or a Parent.
+  selfRegistered  Boolean         @default(false) @map("self_registered")
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   parents         StudentParent[]
   tutors          TutorStudent[]
+  familyLinks     FamilyLink[]
+  profile         LearningProfile?
+  surveys         PlacementSurvey[]
 
   @@index([email])
   @@index([status, statusChangedAt])
@@ -109,6 +114,124 @@ model TutorStudent {
   @@id([tutorId, studentId])
   @@index([studentId])
   @@map("tutor_students")
+}
+
+/// Who asks whom to join the family (docs/08 §3.1).
+enum FamilyLinkDirection {
+  /// A Parent made the child's profile; the child's own account claims it with the code.
+  PARENT_INVITES_CHILD
+  /// A Student invites a guardian; the Parent confirms with the code and becomes their Parent.
+  STUDENT_INVITES_GUARDIAN
+}
+
+/// A family link code (docs/08 §3.1): 6 digits, valid 72 hours, single use. Only an HMAC of the
+/// code is stored. 5 wrong tries lock it; a new code for the same Student and direction revokes
+/// the old one.
+model FamilyLink {
+  id             String              @id @default(uuid()) @db.Uuid
+  studentId      String              @map("student_id") @db.Uuid
+  direction      FamilyLinkDirection
+  codeHash       String              @map("code_hash") @db.Char(64)
+  /// The user who made the code (a Parent or the Student).
+  createdBy      String              @map("created_by") @db.Uuid
+  /// The e-mail the code was sent to, if it was sent by e-mail.
+  sentTo         String?             @map("sent_to") @db.VarChar(255)
+  expiresAt      DateTime            @map("expires_at") @db.Timestamptz(6)
+  failedAttempts Int                 @default(0) @map("failed_attempts") @db.SmallInt
+  lockedAt       DateTime?           @map("locked_at") @db.Timestamptz(6)
+  usedAt         DateTime?           @map("used_at") @db.Timestamptz(6)
+  /// The user who entered the code.
+  usedBy         String?             @map("used_by") @db.Uuid
+  revokedAt      DateTime?           @map("revoked_at") @db.Timestamptz(6)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  student        Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([codeHash])
+  @@index([studentId, direction])
+  @@map("family_links")
+}
+
+/// A wrong code entered without a link id (so no single code to lock): counted per user, and
+/// too many in an hour are refused (docs/08 §3.1).
+model FamilyCodeFailure {
+  id     String   @id @default(uuid()) @db.Uuid
+  userId String   @map("user_id") @db.Uuid
+  at     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, at])
+  @@map("family_code_failures")
+}
+
+/// The study programme a Student follows (docs/08 §3.2).
+enum Programme {
+  /// Chương trình Bộ GD&ĐT.
+  MOET
+  /// Chuyên.
+  SPECIALIZED
+  INTERNATIONAL
+  BILINGUAL
+}
+
+enum LearningMode {
+  OFFLINE
+  ONLINE
+  HYBRID
+}
+
+/// Where the Student learns: a Vietnamese ward, or abroad with an IANA time zone.
+enum LearnerAreaKind {
+  VN
+  ABROAD
+}
+
+/// The learner profile (docs/08 §3.2), one per Student. School and grade stay on Student.
+/// The Student and their Parents edit it; `actedBy` is set when a Parent did ("Xem như con").
+model LearningProfile {
+  studentId    String           @id @map("student_id") @db.Uuid
+  programme    Programme?
+  /// [{ subject, level }]: current level per subject.
+  subjectLevels Json            @default("[]") @map("subject_levels")
+  goals        String?          @db.VarChar(1000)
+  areaKind     LearnerAreaKind? @map("area_kind")
+  provinceCode Int?             @map("province_code")
+  wardCode     Int?             @map("ward_code")
+  /// ISO 3166-1 alpha-2, when abroad.
+  country      String?          @db.Char(2)
+  /// IANA time zone, when abroad.
+  timezone     String?          @db.VarChar(50)
+  mode         LearningMode?
+  /// [{ weekday 1–7 (Monday = 1), start 'HH:MM', end 'HH:MM' }]: free weekly slots.
+  freeSlots    Json             @default("[]") @map("free_slots")
+  updatedBy    String           @map("updated_by") @db.Uuid
+  /// The Parent who made the last change for the child, or null when the Student did.
+  actedBy      String?          @map("acted_by") @db.Uuid
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  student      Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("learning_profiles")
+}
+
+/// A short placement questionnaire for one subject (docs/08 §3.2). Stored as answered, never
+/// graded automatically.
+model PlacementSurvey {
+  id                String   @id @default(uuid()) @db.Uuid
+  studentId         String   @map("student_id") @db.Uuid
+  subject           String   @db.VarChar(50)
+  /// Self-assessed level, 1 (weak) – 5 (excellent).
+  selfLevel         Int      @map("self_level") @db.SmallInt
+  lastScore         String?  @map("last_score") @db.VarChar(20)
+  weakAreas         String?  @map("weak_areas") @db.VarChar(1000)
+  goal              String?  @db.VarChar(1000)
+  /// The learning request it belongs to (docs/08 §4.2, P4); null until then.
+  learningRequestId String?  @map("learning_request_id") @db.Uuid
+  submittedBy       String   @map("submitted_by") @db.Uuid
+  /// The Parent who answered for the child ("Xem như con"), or null.
+  actedBy           String?  @map("acted_by") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  student           Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+  @@map("placement_surveys")
 }
 
 /// Outbox (docs/02 §1, @tms/common): events written in the same transaction as the

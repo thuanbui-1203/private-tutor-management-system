@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -18,7 +19,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CurrentTutors } from './class.client';
 import { IdentityClient, type InvitationOutcome } from './identity.client';
 import { checkPayer, checkSinglePrimary, isMinor, type PayerKind } from './rules';
-import type { CreateStudent, ParentLink, UpdateStudent } from './schemas';
+import type { CreateStudent, ParentLink, SelfProfile, UpdateStudent } from './schemas';
 
 export type StudentRecord = Student & { parents: (StudentParent & { parent: Parent })[] };
 type Tx = Prisma.TransactionClient;
@@ -29,11 +30,14 @@ export const STUDENT_PERSONAL = ['school'];
 /** How the caller relates to a Student; decides what they may see (BR-ST-06, BR-ST-07). */
 export type Relation = 'staff' | 'primary-parent' | 'secondary-parent' | 'self';
 
-const WITH_PARENTS = {
+export const WITH_PARENTS = {
   parents: { include: { parent: true }, orderBy: { isPrimary: 'desc' } },
 } as const;
 const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
-const primaryOf = (s: StudentRecord) => s.parents.find((p) => p.isPrimary)?.parent;
+export const primaryOf = (s: StudentRecord) => s.parents.find((p) => p.isPrimary)?.parent;
+
+/** Under 18 today (Vietnam date) and no primary Parent linked (docs/08 §3.1). */
+export const guardianRequired = (s: StudentRecord) => isMinor(dateOnly(s.dob)) && !primaryOf(s);
 
 export function payerContact(student: StudentRecord): Contact {
   const primary = primaryOf(student);
@@ -61,6 +65,10 @@ export function viewFor(student: StudentRecord, relation: Relation) {
     school: student.school,
     grade: student.grade,
     status: student.status,
+    /** The Student signs in with their own account (a Parent may "Xem như con" only without). */
+    hasAccount: student.userId !== null,
+    /** Under 18 with no primary Parent yet: no paid enrollment until one links (docs/08 §3.1). */
+    guardianRequired: guardianRequired(student),
     ...(relation === 'staff' && { note: student.note }),
     ...(seesBilling && { payer: student.payer, payerContact: payerContact(student) }),
     parents: student.parents.map(({ parent, isPrimary }) => ({
@@ -88,7 +96,7 @@ export const NOT_YOURS_TO_CHANGE =
   'only Staff or an Admin can change this Student: another Tutor teaches them too, or you no longer teach them';
 
 /** Which Parents are linked and who is primary: ids only, no personal data. */
-const links = (s: StudentRecord) =>
+export const links = (s: StudentRecord) =>
   s.parents.map(({ parentId, isPrimary }) => ({ parentId, isPrimary }));
 
 @Injectable()
@@ -196,6 +204,63 @@ export class StudentsService {
     return viewFor(student, 'self');
   }
 
+  /**
+   * POST /students/me: a Student who signed up without giving their name and date of birth
+   * finishes their profile (docs/08 §3.1). 409 when this account already has a Student.
+   */
+  async completeSelf(actor: AuthUser, body: SelfProfile) {
+    const user = await this.identity.user(actor.id);
+    const student = await this.prisma
+      .$transaction((tx) =>
+        this.createSelf(tx, { userId: actor.id, email: user.email, ...body }, actor),
+      )
+      .catch((err: unknown) => {
+        if ((err as { code?: string })?.code === 'P2002') return null;
+        throw err;
+      });
+    if (!student) throw new ConflictException('this account already has a Student profile');
+    return viewFor(student, 'self');
+  }
+
+  /**
+   * The centre Student record of someone who signed up as a Student themselves (docs/08 §3.1),
+   * from UserRegistered or POST /students/me. Linked to that account only: never matched to a
+   * record someone else made by e-mail (ADR-0004). An adult pays for themselves; a minor's Payer
+   * is the primary Parent who links later, and until then no paid enrollment (GUARDIAN_REQUIRED).
+   * Returns null when the account already has a Student.
+   */
+  async createSelf(
+    tx: Tx,
+    input: SelfProfile & { userId: string; email: string },
+    actor: AuthUser,
+  ): Promise<StudentRecord | null> {
+    const existing = await tx.student.findUnique({ where: { userId: input.userId } });
+    if (existing) return null;
+    const created = await tx.student.create({
+      data: {
+        userId: input.userId,
+        email: input.email.toLowerCase(),
+        fullName: input.fullName,
+        dob: new Date(`${input.dob}T00:00:00Z`),
+        school: input.school,
+        grade: input.grade,
+        payer: isMinor(input.dob) ? 'PRIMARY_PARENT' : 'SELF',
+        selfRegistered: true,
+      },
+      include: WITH_PARENTS,
+    });
+    await this.publish(tx, 'StudentCreated', created);
+    await recordChange(tx, {
+      action: 'student.self-register',
+      entityType: 'Student',
+      entityId: created.id,
+      after: created,
+      personal: STUDENT_PERSONAL,
+      actor,
+    });
+    return created;
+  }
+
   async get(actor: AuthUser, id: string) {
     const { student, relation } = await this.visible(actor, id);
     return viewFor(student, relation);
@@ -208,7 +273,11 @@ export class StudentsService {
       payer: (body.payer ?? current.payer) as PayerKind,
       email: body.email === undefined ? current.email : body.email,
     };
-    checkPayer({ ...next, hasPrimaryParent: Boolean(primaryOf(current)) });
+    checkPayer({
+      ...next,
+      hasPrimaryParent: Boolean(primaryOf(current)),
+      guardianMayFollow: current.selfRegistered,
+    });
 
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.student.update({
@@ -290,6 +359,7 @@ export class StudentsService {
       fullName: student.fullName,
       status: student.status,
       payerContact: payerContact(student),
+      guardianRequired: guardianRequired(student),
     };
   }
 
@@ -378,7 +448,7 @@ export class StudentsService {
   // ---------------------------------------------------------------- helpers
 
   /** Loads a Student the caller may see, or 404 (never 403: do not reveal it exists). */
-  private async visible(
+  async visible(
     actor: AuthUser,
     id: string,
   ): Promise<{ student: StudentRecord; relation: Relation }> {
@@ -474,7 +544,7 @@ export class StudentsService {
     });
   }
 
-  private async publish(
+  async publish(
     tx: Tx,
     type: 'StudentCreated' | 'StudentUpdated',
     s: StudentRecord,

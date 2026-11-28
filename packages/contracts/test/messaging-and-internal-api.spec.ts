@@ -4,6 +4,7 @@ import {
   EVENTS_EXCHANGE,
   InternalCreateInvitationRequest,
   InternalCreateInvitationResponse,
+  InternalFamilyInvitationRequest,
   InternalOpenClassesResponse,
   InternalOpenInvoicesResponse,
   InternalStudentResponse,
@@ -35,7 +36,17 @@ describe('internal API DTOs', () => {
       fullName: 'Trần Minh An',
       status: 'ACTIVE',
       payerContact: { name: 'Nguyễn Thị Lan', email: 'lan@example.com' },
+      guardianRequired: true,
     });
+    // An older student-service does not say: never block an enrollment by accident.
+    expect(
+      InternalStudentResponse.parse({
+        id: ids.student,
+        fullName: 'An',
+        status: 'ACTIVE',
+        payerContact: { name: 'Lan', phone: '0901234567' },
+      }).guardianRequired,
+    ).toBe(false);
     expect(
       InternalStudentResponse.safeParse({ id: ids.student, fullName: 'An', status: 'ACTIVE' })
         .success,
@@ -93,6 +104,25 @@ describe('internal API DTOs', () => {
       userId: ids.user,
       expiresAt: '2026-11-25T03:00:00Z',
     });
+  });
+
+  it('family link e-mail carries a 6-digit code and a known direction', () => {
+    const mail = {
+      to: 'parent@example.com',
+      direction: 'STUDENT_INVITES_GUARDIAN' as const,
+      inviterName: 'Trần Minh An',
+      studentName: 'Trần Minh An',
+      linkId: ids.invitation,
+      code: '042917',
+      expiresAt: '2026-11-25T03:00:00Z',
+    };
+    roundTrip(InternalFamilyInvitationRequest, mail);
+    expect(InternalFamilyInvitationRequest.safeParse({ ...mail, code: '42917' }).success).toBe(
+      false,
+    );
+    expect(
+      InternalFamilyInvitationRequest.safeParse({ ...mail, direction: 'TUTOR_INVITES' }).success,
+    ).toBe(false);
   });
 });
 

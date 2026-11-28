@@ -56,6 +56,7 @@ const BY_PREFIX: Record<string, ServiceKey | 'not-implemented'> = {
   users: 'identity',
   students: 'student',
   parents: 'student',
+  family: 'student', // family link codes (docs/08 §3.1)
   classes: 'class',
   schedules: 'schedule',
   sessions: 'schedule',

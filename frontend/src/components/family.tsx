@@ -6,14 +6,25 @@
  * whoever may see fees), never guessed from the Student's age (BR-ST-05, BR-ST-06).
  */
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { InvoiceBadge, SessionBadge } from '@/components/badges';
+import { StudentSetup } from '@/components/family-link';
 import { AppShell, type NavItem } from '@/components/session';
 import { AttendanceHistoryView } from '@/components/attendance-history';
 import { InvoiceDetail } from '@/components/invoice';
-import { DateText, Empty, ErrorBox, Field, Loaded, Loading, Money, useLoad } from '@/components/ui';
-import { api } from '@/lib/api';
+import {
+  DateText,
+  Empty,
+  ErrorBox,
+  Field,
+  Loaded,
+  Loading,
+  Money,
+  Notice,
+  useLoad,
+} from '@/components/ui';
+import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { addDays, formatDate, formatPeriod, todayVn, weekdayOf } from '@/lib/format';
 import { INVOICE_KIND_LABEL } from '@/lib/labels';
@@ -34,10 +45,13 @@ interface Family {
   isPayer: boolean;
   /** `/parent` or `/student`. */
   base: string;
+  /** A Parent acting in their child's learner screens ("Xem như con", docs/08 §3.1). */
+  actingAsChild: boolean;
 }
 
 const FamilyContext = createContext<Family | null>(null);
 const SELECTED_KEY = 'tms.selectedChild';
+const ACT_AS_KEY = 'tms.actAsChild';
 
 export function useFamily(): Family {
   const ctx = useContext(FamilyContext);
@@ -53,9 +67,23 @@ function readSelected(): string | null {
   }
 }
 
+/** The family, or null on the Family page before any child is linked (docs/08 §3.1). */
+export function useOptionalFamily(): Family | null {
+  return useContext(FamilyContext);
+}
+
+function readActAs(): boolean {
+  try {
+    return window.localStorage.getItem(ACT_AS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /** Loads the viewer's Student(s), then renders the menu (billing only for the Payer). */
 export function FamilyShell({ children }: { children: React.ReactNode }) {
   const { session } = useAuth();
+  const pathname = usePathname();
   const isParent = session?.role === 'PARENT';
   const base = isParent ? '/parent' : '/student';
   const list = useLoad(
@@ -69,16 +97,24 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
   const [selected, setSelected] = useState<string | null>(() =>
     typeof window === 'undefined' ? null : readSelected(),
   );
+  const [actAsSetting, setActAsSetting] = useState<boolean>(() =>
+    typeof window === 'undefined' ? false : readActAs(),
+  );
 
   const family = useMemo<Family | null>(() => {
     const students = list.data ?? [];
     if (students.length === 0) return null;
     const current = students.find((s) => s.id === selected) ?? students[0];
+    // "Xem như con" (docs/08 §3.1): only for a child without an account of their own.
+    const actingAsChild = isParent && actAsSetting && current.hasAccount === false;
     return {
       students,
       current,
       base,
-      isPayer: isParent ? current.payer === 'PRIMARY_PARENT' : current.payer === 'SELF',
+      actingAsChild,
+      isPayer:
+        !actingAsChild &&
+        (isParent ? current.payer === 'PRIMARY_PARENT' : current.payer === 'SELF'),
       select(id) {
         setSelected(id);
         try {
@@ -88,38 +124,97 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
         }
       },
     };
-  }, [list.data, selected, base, isParent]);
+  }, [list.data, selected, base, isParent, actAsSetting]);
 
-  const nav: NavItem[] = [
+  function setActAs(on: boolean) {
+    setActAsSetting(on);
+    try {
+      window.localStorage.setItem(ACT_AS_KEY, on ? '1' : '0');
+    } catch {
+      // private mode
+    }
+  }
+
+  const learnerNav: NavItem[] = [
     { href: base, label: 'Lịch học' },
     { href: `${base}/attendance`, label: 'Chuyên cần' },
-    ...(family?.isPayer
-      ? [
-          { href: `${base}/billing`, label: 'Học phí' },
-          { href: `${base}/bank-account`, label: 'Tài khoản ngân hàng' },
-        ]
-      : []),
+    { href: `${base}/profile`, label: 'Hồ sơ học tập' },
+    { href: `${base}/survey`, label: 'Khảo sát đầu vào' },
   ];
+  const nav: NavItem[] = family?.actingAsChild
+    ? learnerNav
+    : [
+        ...learnerNav,
+        ...(family?.isPayer
+          ? [
+              { href: `${base}/billing`, label: 'Học phí' },
+              { href: `${base}/bank-account`, label: 'Tài khoản ngân hàng' },
+            ]
+          : []),
+        { href: `${base}/family`, label: 'Gia đình' },
+      ];
+  const onFamilyPage = pathname === `${base}/family` || pathname.startsWith(`${base}/family/`);
+  const studentWithoutProfile =
+    !isParent && list.error instanceof ApiError && list.error.kind === 'not-found';
 
   return (
-    <AppShell nav={nav}>
+    <AppShell nav={studentWithoutProfile ? [] : nav}>
       {list.loading && !list.data ? (
         <Loading />
+      ) : studentWithoutProfile ? (
+        <StudentSetup onDone={list.reload} />
       ) : list.error ? (
         <ErrorBox error={list.error} onRetry={list.reload} />
-      ) : !family ? (
+      ) : !family && !onFamilyPage ? (
         <Empty>
-          {isParent
-            ? 'Tài khoản chưa được liên kết với học sinh nào. Hãy liên hệ giáo viên.'
-            : 'Tài khoản chưa được liên kết với hồ sơ học sinh. Hãy liên hệ giáo viên.'}
+          Tài khoản chưa liên kết với học sinh nào.{' '}
+          <Link href={`${base}/family`}>Vào trang Gia đình</Link> để thêm hồ sơ con hoặc nhập mã
+          liên kết do con gửi.
         </Empty>
       ) : (
-        <FamilyContext.Provider value={family}>
-          {family.students.length > 1 && <ChildSwitcher />}
-          {children}
-        </FamilyContext.Provider>
+        // One tree with or without a family, so the Family page keeps its state when the first
+        // child appears. Only the Family page renders without one (useOptionalFamily).
+        <FamilyReload.Provider value={list.reload}>
+          <FamilyContext.Provider value={family}>
+            {family && family.students.length > 1 && <ChildSwitcher />}
+            {family && isParent && family.current.hasAccount === false && (
+              <ActAsBar on={family.actingAsChild} name={family.current.fullName} set={setActAs} />
+            )}
+            {children}
+          </FamilyContext.Provider>
+        </FamilyReload.Provider>
       )}
     </AppShell>
+  );
+}
+
+/** Reloads the family list (after a child is added or a code accepted). */
+const FamilyReload = createContext<() => void>(() => undefined);
+export const useFamilyReload = () => useContext(FamilyReload);
+
+/**
+ * "Xem như con" (docs/08 §3.1): a Parent of a child without an account sees the child's learner
+ * screens; everything they do there is recorded as done by them (`actedBy`).
+ */
+function ActAsBar({ on, name, set }: { on: boolean; name: string; set(on: boolean): void }) {
+  return on ? (
+    <Notice tone="warning">
+      <span className="row between">
+        <span>
+          Đang <b>xem như con</b>: {name}. Mọi thao tác được ghi là do bạn thực hiện.
+        </span>
+        <button type="button" className="btn secondary small" onClick={() => set(false)}>
+          Thoát chế độ xem như con
+        </button>
+      </span>
+    </Notice>
+  ) : (
+    <p className="row">
+      <button type="button" className="btn secondary small" onClick={() => set(true)}>
+        Xem như con
+      </button>
+      <span className="hint">{name} chưa có tài khoản riêng: bạn có thể làm thay cho con.</span>
+    </p>
   );
 }
 

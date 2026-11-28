@@ -49,6 +49,10 @@ export interface StudentView {
   school: string | null;
   grade: number | null;
   status: StudentStatus;
+  /** The Student signs in with their own account; without one a Parent may "Xem như con". */
+  hasAccount?: boolean;
+  /** Under 18 with no primary Parent linked yet: no paid class until one is (docs/08 §3.1). */
+  guardianRequired?: boolean;
   /** Tutor / Admin only (BR-ST-07). */
   note?: string | null;
   /** Only for those who may see billing. */

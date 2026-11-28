@@ -18,6 +18,7 @@ import {
   ListStudents,
   NewParent,
   ParentLink,
+  SelfProfile,
   UpdateParent,
   UpdateStudent,
 } from './schemas';
@@ -48,6 +49,13 @@ export class StudentsController {
   @Get('me')
   me(@CurrentUser() actor: AuthUser) {
     return this.students.me(actor);
+  }
+
+  /** A Student who signed up without name and date of birth finishes their profile (docs/08 §3.1). */
+  @Roles('STUDENT')
+  @Post('me')
+  completeSelf(@CurrentUser() actor: AuthUser, @Body(new ZodBody(SelfProfile)) body: SelfProfile) {
+    return this.students.completeSelf(actor, body);
   }
 
   /**

@@ -32,6 +32,12 @@ const PLACEHOLDER_NAME = '(đang xác minh)';
 /** The Student's name copied on the Enrollment is personal data (ADR-0005). */
 const PERSONAL = ['studentName'];
 
+/**
+ * Whether joining this Class needs a primary Parent for a minor (docs/08 §3.1): every Class with
+ * a fee. Hook for P4: a free trial Class (`Class.kind = TRIAL`, C3) will return false here.
+ */
+export const needsGuardian = (cls: Pick<Class, 'feeAmount'>): boolean => cls.feeAmount > 0;
+
 export interface EnrollResult {
   httpStatus: HttpStatus.CREATED | HttpStatus.ACCEPTED;
   enrollment: Enrollment;
@@ -76,6 +82,7 @@ export class EnrollmentsService {
         confirmed = may === 'yes';
       }
       this.checkStudent(lookup.student);
+      this.checkGuardian(cls, lookup.student);
     }
 
     const enrollment = await this.prisma.$transaction(async (tx) => {
@@ -289,7 +296,11 @@ export class EnrollmentsService {
       });
       return true;
     }
-    const valid = lookup.kind === 'found' && may === 'yes' && lookup.student.status === 'ACTIVE';
+    const valid =
+      lookup.kind === 'found' &&
+      may === 'yes' &&
+      lookup.student.status === 'ACTIVE' &&
+      !(lookup.student.guardianRequired && needsGuardian(e.class));
     await this.prisma.$transaction(async (tx) => {
       if (!valid || e.class.status !== 'OPEN') {
         await tx.enrollment.update({
@@ -379,6 +390,21 @@ export class EnrollmentsService {
   private checkStudent(student: InternalStudentResponse) {
     if (student.status !== 'ACTIVE') {
       throw new UnprocessableEntityException(`a ${student.status} Student cannot be enrolled`);
+    }
+  }
+
+  /**
+   * docs/08 §3.1: a Student under 18 (Vietnam date) joins a paid Class only once a primary Parent
+   * is linked, so someone of age pays. From 18 they may pay themselves. student-service works
+   * out `guardianRequired`; this service only decides which Classes need it.
+   */
+  private checkGuardian(cls: Class, student: InternalStudentResponse) {
+    if (student.guardianRequired && needsGuardian(cls)) {
+      throw new UnprocessableEntityException({
+        message:
+          'a Student under 18 needs a linked primary Parent before joining a paid class (docs/08 §3.1)',
+        code: 'GUARDIAN_REQUIRED',
+      });
     }
   }
 

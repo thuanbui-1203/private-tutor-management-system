@@ -81,6 +81,18 @@ if (existsSync(frontendEnv)) {
   }
 }
 
+// Keys the HMAC of family link codes (docs/08 §3.1): generated once, never overwritten.
+{
+  const text = readFileSync(rootEnv, 'utf8');
+  const line = /^FAMILY_CODE_SECRET=[ \t]*$/m;
+  const missing = !/^FAMILY_CODE_SECRET=/m.test(text);
+  if (line.test(text) || missing) {
+    const secret = `FAMILY_CODE_SECRET=${randomBytes(32).toString('hex')}`;
+    writeFileSync(rootEnv, missing ? `${text.trimEnd()}\n${secret}\n` : text.replace(line, secret));
+    console.log('Generated FAMILY_CODE_SECRET in .env.');
+  }
+}
+
 console.log(
   created.length
     ? `Created:\n${created.map((f) => `  ${f}`).join('\n')}`

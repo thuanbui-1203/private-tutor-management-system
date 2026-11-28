@@ -63,6 +63,12 @@ export const EVENT_CATALOG = {
       role: Role,
       /** Signed up on their own: not yet linked to records others created about this e-mail. */
       selfRegistered: z.boolean().optional(),
+      /**
+       * A Student who signs up on their own may give their name and date of birth (docs/08 §3.1):
+       * student-service then creates their centre Student record, linked to this account only.
+       */
+      fullName: z.string().trim().min(1).max(100).optional(),
+      dob: IsoDate.optional(),
     }),
   }),
   InvitationCreated: define({

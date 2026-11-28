@@ -70,6 +70,53 @@ describe('Identity: Tutor registration with Firebase Auth (#6)', () => {
     expect(claimsOf(fresh.idToken)).toMatchObject({ role: 'TUTOR', userId });
   });
 
+  it('a Student signs up with name and date of birth: UserRegistered carries them (docs/08 §3.1)', async () => {
+    const email = uniqueEmail('student');
+    const { idToken } = await signUp(email);
+    const profile = { fullName: 'Lê Minh Châu', dob: '2010-06-01' };
+    const res = await request(app.getHttpServer())
+      .post('/auth/register')
+      .set('authorization', `Bearer ${idToken}`)
+      .send({ role: 'STUDENT', profile })
+      .expect(201);
+    const outbox = await env.db.query(
+      `SELECT payload FROM outbox_events WHERE event_type = 'UserRegistered' AND payload->'data'->>'userId' = $1`,
+      [res.body.id],
+    );
+    expect(outbox.rows[0].payload.data).toEqual({
+      userId: res.body.id,
+      email,
+      role: 'STUDENT',
+      selfRegistered: true,
+      ...profile,
+    });
+
+    // Only a Student gives one, and a date of birth in the future is refused.
+    const parent = await signUp(uniqueEmail('parent'));
+    await request(app.getHttpServer())
+      .post('/auth/register')
+      .set('authorization', `Bearer ${parent.idToken}`)
+      .send({ role: 'PARENT', profile })
+      .expect(400);
+    const typo = await signUp(uniqueEmail('typo'));
+    await request(app.getHttpServer())
+      .post('/auth/register')
+      .set('authorization', `Bearer ${typo.idToken}`)
+      .send({ role: 'STUDENT', profile: { ...profile, dob: '2100-01-01' } })
+      .expect(400);
+  });
+
+  it('GET /internal/users/{id}: e-mail, role and status for student-service', async () => {
+    const email = uniqueEmail('internal');
+    const { idToken } = await signUp(email);
+    const res = await register(idToken, 'PARENT').expect(201);
+    const got = await request(app.getHttpServer())
+      .get(`/internal/users/${res.body.id}`)
+      .expect(200);
+    expect(got.body).toEqual({ id: res.body.id, email, role: 'PARENT', status: 'ACTIVE' });
+    await request(app.getHttpServer()).get(`/internal/users/${randomUUID()}`).expect(404);
+  });
+
   it('registering twice is a 409, with the old token or with a fresh one', async () => {
     const email = uniqueEmail('twice');
     const { idToken } = await signUp(email);

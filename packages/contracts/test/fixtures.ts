@@ -19,7 +19,14 @@ const payer = { name: 'Nguyễn Thị Lan', email: 'lan@example.com', phone: '09
 
 /** One valid payload per event. Typed so that a new event without a fixture fails to compile. */
 export const validData: { [K in EventType]: EventData<K> } = {
-  UserRegistered: { userId: ids.user, email: 'tutor@tms.local', role: 'TUTOR' },
+  UserRegistered: {
+    userId: ids.user,
+    email: 'student@example.com',
+    role: 'STUDENT',
+    selfRegistered: true,
+    fullName: 'Trần Minh An',
+    dob: '2010-04-12',
+  },
   InvitationCreated: {
     invitationId: ids.invitation,
     userId: ids.user,

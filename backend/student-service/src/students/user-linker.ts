@@ -1,24 +1,41 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { Messaging, type SqlExecutor } from '@tms/common';
 import type { EventEnvelope } from '@tms/contracts';
+import type { Prisma } from '../generated/prisma/client';
+import { StudentsService } from './students.service';
 
 /**
  * Consumes UserRegistered: when an invited Student or Parent activates their account,
  * link Identity's users.id to the matching record by email, so X-User-Id finds them.
+ * A Student who signs up on their own with a name and date of birth gets a new centre
+ * Student record of their own instead (docs/08 §3.1).
  */
 @Injectable()
 export class UserLinker implements OnModuleInit {
-  constructor(private readonly messaging: Messaging) {}
+  constructor(
+    private readonly messaging: Messaging,
+    private readonly students: StudentsService,
+  ) {}
 
   onModuleInit(): Promise<void> {
     return this.messaging.subscribe('UserRegistered', (event, tx) => this.link(event, tx));
   }
 
   async link(event: EventEnvelope<'UserRegistered'>, tx: SqlExecutor): Promise<void> {
-    const { userId, email, role, selfRegistered } = event.data;
+    const { userId, email, role, selfRegistered, fullName, dob } = event.data;
     // Only accepting an invitation agrees to the link. Otherwise any Tutor could attach someone
     // to a Student (and to what that gives access to) just by typing in their e-mail.
-    if (selfRegistered) return;
+    if (selfRegistered) {
+      if (role === 'STUDENT' && fullName && dob) {
+        // The consumer's transaction is a Prisma interactive transaction (prismaDatabase).
+        await this.students.createSelf(
+          tx as unknown as Prisma.TransactionClient,
+          { userId, email, fullName, dob },
+          { id: userId, role: 'STUDENT' },
+        );
+      }
+      return;
+    }
     const table = role === 'STUDENT' ? 'students' : role === 'PARENT' ? 'parents' : undefined;
     if (!table) return; // Tutors and Admins have no record here
     await tx.$executeRawUnsafe(

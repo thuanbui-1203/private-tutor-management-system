@@ -255,11 +255,14 @@ test('a Student sees their own schedule; billing only when they pay for themselv
   await expect(page.getByRole('link', { name: 'Học phí' })).toBeVisible(); // an adult paying for themselves
 });
 
-test('an account not linked to a Student record gets a clear message', async ({ page }) => {
+test('an account not linked to a Student record is asked to finish it (docs/08 §3.1)', async ({
+  page,
+}) => {
   await as('STUDENT', page, {
     'GET /students/me': { status: 404, body: { message: 'no Student is linked' } },
   });
-  await expect(main(page).getByRole('alert')).toContainText('Không tìm thấy dữ liệu');
+  await expect(main(page).getByRole('heading', { name: 'Hoàn tất hồ sơ học sinh' })).toBeVisible();
+  await expect(main(page).getByLabel('Mã liên kết gia đình')).toBeVisible();
 });
 
 test('Admin: Tutors list; disabling one with open Classes explains BR-CL-08; disabling works otherwise', async ({
