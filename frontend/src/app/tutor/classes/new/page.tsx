@@ -1,12 +1,17 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { TutorPicker } from '@/components/tutor-picker';
 import { ActionButton, ErrorBox, Field } from '@/components/ui';
 import { api, describeError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import type { ClassView, FeeType } from '@/lib/types';
 
 export default function NewClassPage() {
   const router = useRouter();
+  const { session } = useAuth();
+  const isStaff = session?.role === 'STAFF';
+  const [tutorId, setTutorId] = useState('');
   const [name, setName] = useState('');
   const [subject, setSubject] = useState('');
   const [type, setType] = useState<'ONE_ON_ONE' | 'GROUP'>('ONE_ON_ONE');
@@ -19,11 +24,13 @@ export default function NewClassPage() {
   async function submit() {
     setError('');
     const fee = Number(feeAmount);
+    if (isStaff && !tutorId) return setError('Cần chọn giáo viên phụ trách lớp.');
     if (!name.trim() || !subject.trim()) return setError('Cần nhập tên lớp và môn học.');
     if (!Number.isInteger(fee) || fee <= 0)
       return setError('Học phí phải là số nguyên VND lớn hơn 0.');
     try {
       const res = await api.post<ClassView>('/classes', {
+        ...(isStaff && { tutorId }),
         name: name.trim(),
         subject: subject.trim(),
         type,
@@ -43,6 +50,7 @@ export default function NewClassPage() {
       <h1>Tạo lớp</h1>
       <form className="card stack" onSubmit={(e) => e.preventDefault()}>
         <div className="grid">
+          {isStaff && <TutorPicker value={tutorId} onChange={setTutorId} />}
           <Field label="Tên lớp">
             <input
               value={name}

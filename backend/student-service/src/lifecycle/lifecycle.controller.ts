@@ -21,7 +21,7 @@ export class LifecycleController {
   constructor(private readonly lifecycle: LifecycleService) {}
 
   /** Status change along the state diagram; forbidden transitions → 409. */
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Post(':id/status')
   @HttpCode(HttpStatus.OK)
   changeStatus(

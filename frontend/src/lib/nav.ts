@@ -16,8 +16,32 @@ export const TUTOR_NAV: NavItem[] = [
 /** Admin: the Tutors list, then every Tutor screen (they see the whole centre, BR-AU-01). */
 export const ADMIN_NAV: NavItem[] = [
   { href: '/admin', label: 'Giáo viên' },
+  { href: '/admin/users', label: 'Người dùng' },
   { href: '/admin/tutors', label: 'Duyệt gia sư' },
   { href: '/admin/payroll', label: 'Trả công' },
   { href: '/admin/audit', label: 'Nhật ký' },
   ...TUTOR_NAV.slice(1),
 ];
+/**
+ * Staff (Giáo vụ, docs/08 C2): the centre's daily work. No payroll, no bank account numbers,
+ * no audit trail, no role changes, no revenue: those screens are neither listed nor opened.
+ */
+export const STAFF_NAV: NavItem[] = [
+  { href: '/staff', label: 'Tổng quan' },
+  { href: '/admin/tutors', label: 'Duyệt gia sư' },
+  { href: '/admin/users', label: 'Người dùng' },
+  { href: '/tutor/students', label: 'Học sinh' },
+  { href: '/tutor/classes', label: 'Lớp học' },
+  { href: '/tutor/schedule', label: 'Lịch dạy' },
+  { href: '/tutor/invoices', label: 'Hóa đơn' },
+];
+
+/** Every page Staff may open: the menu above, their sub-pages, and the Attendance sheets. */
+const STAFF_PATHS = [...STAFF_NAV.map((n) => n.href), '/tutor/sessions'];
+
+export const staffMayOpen = (pathname: string) =>
+  STAFF_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+/** The menu of a role that shares the Admin / Tutor screens. */
+export const navOf = (role: string | null | undefined) =>
+  role === 'ADMIN' ? ADMIN_NAV : role === 'STAFF' ? STAFF_NAV : TUTOR_NAV;

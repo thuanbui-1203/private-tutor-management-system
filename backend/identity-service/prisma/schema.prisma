@@ -12,8 +12,10 @@ datasource db {
 }
 
 /// One role per user (BR-AU-01). Mirrors the `role` custom claim on the Firebase account.
+/// STAFF (Giáo vụ, docs/08 C2) is granted and revoked only by an Admin.
 enum Role {
   ADMIN
+  STAFF
   TUTOR
   PARENT
   STUDENT

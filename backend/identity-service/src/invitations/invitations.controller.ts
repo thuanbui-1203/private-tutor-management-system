@@ -16,8 +16,8 @@ export class InvitationsController {
     private readonly firebase: FirebaseAuthService,
   ) {}
 
-  /** A Tutor or Admin invites a Parent or Student; re-sending revokes the previous link. */
-  @Roles('TUTOR', 'ADMIN')
+  /** A Tutor, Admin or Staff invites a Parent or Student; re-sending revokes the previous link. */
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Post('auth/invitations')
   @HttpCode(HttpStatus.CREATED)
   invite(

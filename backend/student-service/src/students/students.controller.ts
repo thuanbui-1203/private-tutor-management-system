@@ -28,7 +28,7 @@ import { StudentsService } from './students.service';
 export class StudentsController {
   constructor(private readonly students: StudentsService) {}
 
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Get()
   list(
     @CurrentUser() actor: AuthUser,
@@ -37,7 +37,7 @@ export class StudentsController {
     return this.students.list(actor, query);
   }
 
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Post()
   create(@CurrentUser() actor: AuthUser, @Body(new ZodBody(CreateStudent)) body: CreateStudent) {
     return this.students.create(actor, body);
@@ -56,7 +56,7 @@ export class StudentsController {
     return this.students.get(actor, id);
   }
 
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Patch(':id')
   update(
     @CurrentUser() actor: AuthUser,
@@ -66,7 +66,7 @@ export class StudentsController {
     return this.students.update(actor, id, body);
   }
 
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Post(':id/parents')
   addParent(
     @CurrentUser() actor: AuthUser,
@@ -76,7 +76,7 @@ export class StudentsController {
     return this.students.addParent(actor, id, link);
   }
 
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Delete(':id/parents/:parentId')
   removeParent(
     @CurrentUser() actor: AuthUser,
@@ -98,7 +98,7 @@ export class ParentsController {
     return this.parents.myChildren(actor);
   }
 
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Post()
   create(
     @CurrentUser() actor: AuthUser,
@@ -107,7 +107,7 @@ export class ParentsController {
     return this.parents.create(actor, body);
   }
 
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Patch(':id')
   update(
     @CurrentUser() actor: AuthUser,

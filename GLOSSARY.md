@@ -16,6 +16,10 @@ _Tránh dùng_: Teacher, instructor; "gia sư" (chỉ dùng khi nói về ngư�
 Chủ trung tâm, xem được mọi dữ liệu và quản lý giáo viên. Là vai trò riêng, khác Tutor; mỗi người chỉ giữ đúng một vai trò.
 _Tránh dùng_: Owner, manager, chủ
 
+**Staff** – Giáo vụ (`STAFF`):
+Nhân viên vận hành trung tâm thay Admin: duyệt hồ sơ gia sư, quản lý học sinh, lớp, lịch, điểm danh, hóa đơn và ghi nhận thanh toán của mọi giáo viên. Không dạy, không chi lương, không xem số tài khoản ngân hàng đầy đủ, nhật ký kiểm toán hay doanh thu, không phân quyền. Chỉ Admin cấp hoặc thu hồi vai trò này; không ai tự chọn khi đăng ký ([docs/08 C2](docs/08-trung-tam-spec.md)).
+_Tránh dùng_: Operator, coordinator, nhân viên, quản lý
+
 **Parent** – Phụ huynh:
 Người giám hộ gắn với một học sinh. Một học sinh có thể có nhiều phụ huynh, đúng một người là phụ huynh chính (Payer); chỉ phụ huynh chính xem được học phí.
 _Tránh dùng_: Guardian
@@ -137,3 +141,35 @@ _Tránh dùng_: Payment method, ví
 **Masking** – Che dữ liệu:
 Thay dữ liệu đầy đủ bằng phần đủ để nhận ra mà không dùng lại được, ví dụ số tài khoản thành `••••1234`. Khi người dùng rút Consent, số tài khoản đầy đủ bị xóa, chỉ còn bản đã che.
 _Tránh dùng_: Hashing, ẩn danh (Anonymisation là việc khác)
+
+### Mô hình trung tâm ([docs/08](docs/08-trung-tam-spec.md), [ADR-0010](docs/adr/0010-centre-model.md))
+
+Các thuật ngữ dưới đây được cài đặt dần theo phase P1–P6 của docs/08; tên trong code đã chốt từ bây giờ.
+
+**Family link** – Liên kết gia đình (`FamilyLink`):
+Việc gắn một tài khoản phụ huynh với hồ sơ một học sinh (hoặc ngược lại), chỉ thành khi cả hai bên xác nhận: bằng lời mời qua email, link, hoặc mã 6 chữ số dùng một lần, hiệu lực 72 giờ, được băm khi lưu. Phụ huynh đầu tiên được liên kết là phụ huynh chính. Tự đăng ký cùng email không bao giờ tự liên kết.
+_Tránh dùng_: Guardian binding, kết bạn, ghép tài khoản
+
+**Learning profile** – Hồ sơ người học (`LearningProfile`):
+Thông tin học tập của một học sinh mà trung tâm dùng để ghép gia sư: trường, khối, chương trình (`MOET`, `SPECIALIZED`, `INTERNATIONAL`, `BILINGUAL`), học lực theo môn, mục tiêu, khu vực, hình thức mong muốn, khung giờ rảnh. Học sinh hoặc phụ huynh sửa; gia sư của em và Giáo vụ xem.
+_Tránh dùng_: Student profile (là hồ sơ `Student`), học bạ
+
+**Placement survey** – Khảo sát đầu vào (`PlacementSurvey`):
+Bảng hỏi ngắn theo môn (tự đánh giá, điểm gần nhất, phần còn yếu, mục tiêu) gắn với một yêu cầu học. Không chấm điểm tự động.
+_Tránh dùng_: Placement test, bài kiểm tra đầu vào
+
+**Learning request** – Yêu cầu học (`LearningRequest`):
+Đề nghị học của một gia đình gửi trung tâm: chọn lớp có sẵn, chỉ định gia sư, hoặc điền phiếu (môn, khối, mục tiêu, lịch, ngân sách). Giáo vụ ghép 1–3 gia sư; trạng thái `SUBMITTED → MATCHING → PROPOSED → TRIAL_SCHEDULED → TRIAL_DONE → ENROLLED`, hoặc `CANCELLED`; đổi gia sư thì quay lại `MATCHING`.
+_Tránh dùng_: Order, booking, đơn hàng, đăng ký lớp (là Enrollment)
+
+**Trial** – Học thử:
+Tối đa 2 buổi cho mỗi lần ghép gia sư, trong một lớp tạm `Class.kind = TRIAL` với các buổi `Session.kind = TRIAL`. Miễn phí cho gia đình; trung tâm trả gia sư đủ đơn giá buổi. Sau học thử, gia sư nộp đánh giá đầu vào, gia đình chấm mức phù hợp.
+_Tránh dùng_: Demo class, buổi dùng thử
+
+**Leave request** – Đơn xin nghỉ (`LeaveRequest`):
+Học sinh hoặc phụ huynh báo nghỉ một buổi trước giờ học. Từ 24 giờ trở lên thì điểm danh tự ghi `EXCUSED` (không thu phí, không tính công); dưới 24 giờ thì tính như vắng không phép (`ABSENT`: thu phí theo `chargeAbsent`, gia sư không được công cho học sinh đó). Học sinh dưới 18 tự gửi thì phụ huynh chính phải xác nhận.
+_Tránh dùng_: Absence request, xin phép (không kèm thời hạn)
+
+**Session confirmation** – Xác nhận buổi học (`SessionConfirmation`):
+Sau khi gia sư điểm danh và ghi nội dung buổi, học sinh từ 18 tuổi hoặc phụ huynh chính xác nhận hoàn thành hoặc gửi phản ánh trong 48 giờ; quá hạn thì tự xác nhận. Buổi đang có phản ánh mở thì công dạy chưa đủ điều kiện chi trả cho đến khi Giáo vụ xử lý.
+_Tránh dùng_: Sign-off, review (đánh giá gia sư là việc khác), nghiệm thu

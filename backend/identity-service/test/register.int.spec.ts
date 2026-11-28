@@ -113,6 +113,57 @@ describe('Identity: Tutor registration with Firebase Auth (#6)', () => {
     }
   });
 
+  it('Staff (docs/08 C2): never chosen at sign-up; only an Admin grants or revokes it', async () => {
+    const http = () => request(app.getHttpServer());
+    const adminId = randomUUID();
+    const { idToken } = await signUp(uniqueEmail('wannabe-staff'));
+    await register(idToken, 'STAFF').expect(400);
+
+    const email = uniqueEmail('staff');
+    const { body: user } = await register((await signUp(email)).idToken, 'PARENT').expect(201);
+
+    // Granted by an Admin: the role, the claims and a Change record.
+    const granted = await http()
+      .patch(`/users/${user.id}`)
+      .set('x-user-id', adminId)
+      .set('x-user-role', 'ADMIN')
+      .send({ role: 'STAFF' })
+      .expect(200);
+    expect(granted.body).toMatchObject({ id: user.id, role: 'STAFF', status: 'ACTIVE' });
+    expect(claimsOf((await signIn(email)).idToken)).toMatchObject({
+      role: 'STAFF',
+      userId: user.id,
+    });
+    const change = await env.db.query(
+      `SELECT actor_id, actor_role, changes FROM audit_log
+       WHERE action = 'user.update' AND entity_id = $1`,
+      [user.id],
+    );
+    expect(change.rows).toHaveLength(1);
+    expect(change.rows[0]).toMatchObject({ actor_id: adminId, actor_role: 'ADMIN' });
+    expect(change.rows[0].changes.role).toEqual({ from: 'PARENT', to: 'STAFF' });
+
+    // Staff read the users, but never change a role or a status, their own or anyone's.
+    const asStaff = (req: request.Test) =>
+      req.set('x-user-id', user.id).set('x-user-role', 'STAFF');
+    const list = await asStaff(http().get('/users?role=STAFF')).expect(200);
+    expect(list.body.map((u: { id: string }) => u.id)).toContain(user.id);
+    await asStaff(http().get(`/users/${user.id}`)).expect(200);
+    const other = (await register((await signUp(uniqueEmail('other'))).idToken, 'TUTOR')).body;
+    await asStaff(http().patch(`/users/${other.id}`).send({ role: 'STAFF' })).expect(403);
+    await asStaff(http().patch(`/users/${other.id}`).send({ status: 'DISABLED' })).expect(403);
+    await asStaff(http().patch(`/users/${user.id}`).send({ role: 'ADMIN' })).expect(403);
+
+    // Revoked by an Admin.
+    await http()
+      .patch(`/users/${user.id}`)
+      .set('x-user-id', adminId)
+      .set('x-user-role', 'ADMIN')
+      .send({ role: 'PARENT' })
+      .expect(200);
+    expect(claimsOf((await signIn(email)).idToken).role).toBe('PARENT');
+  });
+
   it('refuses an unverified e-mail, from a password account or from Google', async () => {
     await register((await signUpWithPassword(uniqueEmail('password'))).idToken).expect(401);
     const unverified = await signIn(uniqueEmail('unverified'), false);

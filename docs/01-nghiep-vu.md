@@ -17,6 +17,7 @@
 | Vai trò | Mô tả | Phạm vi dữ liệu được xem |
 |---|---|---|
 | `ADMIN` | Chủ trung tâm | Toàn bộ dữ liệu, báo cáo doanh thu, quản lý giáo viên |
+| `STAFF` | Giáo vụ ([docs/08 C2](08-trung-tam-spec.md)) | Vận hành trung tâm trên dữ liệu của mọi giáo viên: duyệt hồ sơ gia sư, học sinh, lớp, lịch, điểm danh, hóa đơn, ghi nhận thanh toán. **Không** chi lương, không xem số tài khoản ngân hàng đầy đủ, không xem nhật ký, không xem doanh thu, không phân quyền. Chỉ Admin cấp / thu hồi (BR-AU-03) |
 | `TUTOR` | Giáo viên | Chỉ học sinh, lớp, lịch, hóa đơn do mình quản lý (`tutor_id = mình`) |
 | `PARENT` | Phụ huynh | Chỉ dữ liệu của con mình (bảng `student_parents`); chỉ phụ huynh chính xem học phí |
 | `STUDENT` | Học sinh | Chỉ dữ liệu của bản thân; chỉ xem học phí khi đã đủ 18 tuổi và là người thanh toán (Payer) của chính mình |
@@ -24,23 +25,28 @@
 
 **Ma trận quyền (rút gọn):**
 
-| Chức năng | ADMIN | TUTOR | PARENT | STUDENT |
-|---|:-:|:-:|:-:|:-:|
-| Quản lý giáo viên | ✔ | | | |
-| Thêm / sửa học sinh | ✔ | ✔ | | |
-| Tạo lớp, ghi danh | ✔ | ✔ | | |
-| Thiết lập lịch, hủy / dạy bù | ✔ | ✔ | | |
-| Điểm danh, nhập điểm, nhận xét | | ✔ | | |
-| Xem lịch, điểm, nhận xét | ✔ | ✔ | ✔ (con) | ✔ (bản thân) |
-| Xem hóa đơn, thanh toán | ✔ | ✔ | ✔ (con) | |
-| Ghi nhận thanh toán | ✔ | ✔ | | |
-| Báo cáo doanh thu | ✔ | ✔ (của mình) | | |
+| Chức năng | ADMIN | STAFF | TUTOR | PARENT | STUDENT |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Quản lý giáo viên (vô hiệu hóa), phân quyền | ✔ | | | | |
+| Duyệt hồ sơ gia sư | ✔ | ✔ | | | |
+| Thêm / sửa học sinh | ✔ | ✔ | ✔ | | |
+| Tạo lớp, ghi danh | ✔ | ✔ | ✔ | | |
+| Thiết lập lịch, hủy / dạy bù | ✔ | ✔ | ✔ | | |
+| Điểm danh, nhập điểm, nhận xét | | ✔ (xem, sửa) | ✔ | | |
+| Xem lịch, điểm, nhận xét | ✔ | ✔ | ✔ | ✔ (con) | ✔ (bản thân) |
+| Xem hóa đơn, thanh toán | ✔ | ✔ | ✔ | ✔ (con) | |
+| Ghi nhận thanh toán | ✔ | ✔ | ✔ | | |
+| Báo cáo doanh thu | ✔ | | ✔ (của mình) | | |
+| Chi trả công giáo viên, số tài khoản ngân hàng, nhật ký | ✔ | | | | |
+
+Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 
 ## 3. Các module nghiệp vụ
 
 ### 3.1. Tài khoản (Identity)
 
 - Giáo viên tự đăng ký hoặc được Admin mời qua email.
+- Giáo vụ (`STAFF`) không tự đăng ký được: người đó đăng nhập như mọi người, rồi Admin đổi vai trò sang `STAFF` ở màn "Người dùng" (BR-AU-03).
 - Tài khoản phụ huynh và học sinh do giáo viên **mời**: hệ thống gửi link kích hoạt, người nhận tự đặt mật khẩu.
 - Đăng nhập bằng email + mật khẩu qua **Firebase Authentication** (giai đoạn sau có thể thêm Google) ([ADR-0004](adr/0004-firebase-authentication.md)).
 - Firebase lưu mật khẩu, cấp ID token (hiệu lực 1 giờ, SDK tự làm mới), xử lý quên mật khẩu và chặn đăng nhập sai liên tục (thay cho quy tắc tự khóa 15 phút trước đây).
@@ -223,10 +229,11 @@ Thuật ngữ chuẩn nằm ở [GLOSSARY.md](../GLOSSARY.md); quyết định k
 |---|---|
 | BR-AU-01 | Mỗi người dùng giữ đúng 1 vai trò. Admin có thể sở hữu lớp như một giáo viên. |
 | BR-AU-02 | Lời mời kích hoạt dùng 1 lần, hiệu lực 7 ngày; gửi lại sẽ thu hồi link cũ. |
+| BR-AU-03 | Vai trò `STAFF` (Giáo vụ) chỉ do Admin cấp hoặc thu hồi; không ai tự chọn `STAFF` hay `ADMIN` khi đăng ký. Giáo vụ không dạy: học sinh và lớp Giáo vụ tạo phải ghi giáo viên phụ trách (`tutorId`). Giáo vụ không chi lương, không xem số tài khoản ngân hàng đầy đủ, nhật ký, doanh thu, không phân quyền và không ẩn danh học sinh ([docs/08 C2](08-trung-tam-spec.md)). |
 | BR-ST-04 | Mọi học sinh có tài khoản theo mặc định (tạo lời mời khi thêm học sinh). Dưới 18 tuổi bắt buộc có thông tin phụ huynh; lời mời gửi cho học sinh nếu em có email, và cho cả phụ huynh chính (nếu có email và chưa có tài khoản); em chưa có email thì chỉ mời phụ huynh chính. Lời mời được gửi qua email. |
 | BR-ST-05 | Mỗi học sinh có 1 người thanh toán (Payer) duy nhất: phụ huynh chính, hoặc chính học sinh nếu đã đủ 18 tuổi. Đủ 18 tuổi không tự đổi Payer. |
 | BR-ST-06 | Một học sinh có thể có nhiều phụ huynh, đúng 1 phụ huynh chính. Phụ huynh phụ xem lịch, điểm, nhận xét nhưng không xem học phí. |
-| BR-ST-07 | Ghi chú trong hồ sơ học sinh chỉ giáo viên và Admin xem. |
+| BR-ST-07 | Ghi chú trong hồ sơ học sinh chỉ giáo viên, Admin và Giáo vụ xem. |
 | BR-ST-08 | Ẩn danh học sinh chỉ thực hiện theo yêu cầu, khi học sinh đã `DROPPED` / `GRADUATED` và mọi hóa đơn đã `PAID` hoặc `VOID`; dữ liệu cá nhân bị xóa, số liệu tiền được giữ với mã giả danh. |
 | BR-CL-06 | Ghi danh `PENDING` (chờ Student Service), `AWAITING_PAYMENT` và `ACTIVE` đều giữ chỗ. |
 | BR-CL-07 | Lớp `MONTHLY`: ghi danh ở trạng thái `AWAITING_PAYMENT` cho đến khi thanh toán hóa đơn ghi danh; sau 7 ngày chưa thanh toán thì chuyển `WITHDRAWN` (lý do `UNPAID`), nhả chỗ và phát `StudentWithdrawn`. Trong 7 ngày vẫn được học; khoản đã phát sinh không bị xóa. |

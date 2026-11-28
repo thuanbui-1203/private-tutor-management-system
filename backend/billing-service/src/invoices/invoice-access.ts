@@ -1,10 +1,11 @@
 import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { AuthUser } from '@tms/common';
+import { isCentreRole } from '@tms/contracts';
 import type { Invoice } from '../generated/prisma/client';
 import { StudentClient } from './student.client';
 
 /**
- * Who may see an Invoice: Admin, the Student's Tutor, and the Payer (the primary Parent of a
+ * Who may see an Invoice: Admin, Staff, the Student's Tutor, and the Payer (the primary Parent of a
  * Student paid for by their Parent, or the adult Student who pays for themselves, BR-ST-05).
  * Anyone else, a secondary Parent included, gets 404: the Invoice's existence is not revealed.
  */
@@ -19,7 +20,7 @@ export class InvoiceAccess {
 
   /** May `actor` see the money of this Student? */
   async allowed(actor: AuthUser, studentId: string, tutorId: string): Promise<boolean> {
-    if (actor.role === 'ADMIN') return true;
+    if (isCentreRole(actor.role)) return true;
     if (actor.role === 'TUTOR') return tutorId === actor.id;
     try {
       return (await this.students.access(studentId, actor.id)).isPayer;

@@ -26,27 +26,27 @@ export class SessionsController {
 
   /** Calendar view; Parents / Students pass `studentId`. */
   @Get()
-  @Roles('TUTOR', 'ADMIN', 'PARENT', 'STUDENT')
+  @Roles('TUTOR', 'ADMIN', 'STAFF', 'PARENT', 'STUDENT')
   list(@CurrentUser() actor: AuthUser, @Query(new ZodBody(SessionQuery)) query: SessionQuery) {
     return this.sessions.list(actor, query);
   }
 
   /** One-off Session or Makeup session (`makeupOf`); 409 on overlap (BR-SC-01). */
   @Post()
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   create(@CurrentUser() actor: AuthUser, @Body(new ZodBody(SessionInput)) body: SessionInput) {
     return this.sessions.create(actor, body);
   }
 
   @Post(':id/start')
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @HttpCode(HttpStatus.OK)
   start(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.sessions.start(actor, id);
   }
 
   @Post(':id/cancel')
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @HttpCode(HttpStatus.OK)
   cancel(
     @CurrentUser() actor: AuthUser,
@@ -58,7 +58,7 @@ export class SessionsController {
 
   /** Publishes one SessionRescheduled (not a cancel + schedule pair). */
   @Post(':id/reschedule')
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   @HttpCode(HttpStatus.OK)
   reschedule(
     @CurrentUser() actor: AuthUser,

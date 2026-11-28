@@ -18,7 +18,7 @@ import { ScheduleInput, SchedulesService } from './schedules.service';
 const ListQuery = z.object({ classId: z.uuid().optional() });
 
 @ApiTags('schedules')
-@Roles('TUTOR', 'ADMIN')
+@Roles('TUTOR', 'ADMIN', 'STAFF')
 @Controller('schedules')
 export class SchedulesController {
   constructor(private readonly schedules: SchedulesService) {}

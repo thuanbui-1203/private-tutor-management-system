@@ -149,8 +149,29 @@ const ok = (r: Reply, what: string) => {
   return r.body;
 };
 
-/** Takes a Tutor through verification by an Admin (docs/07 §2). */
-export async function verify(tutor: Client) {
+/**
+ * A Staff member (Giáo vụ, docs/08 C2), the way it really happens: a person signs up (as a
+ * Parent here: nobody can choose STAFF), then an Admin grants the role (PATCH /users/{id}).
+ */
+export async function newStaff(admin: Client): Promise<{ client: Client; userId: string }> {
+  const email = `staff.${randomUUID().slice(0, 8)}@e2e.test`;
+  const client = new Client((await google(email)).idToken, email);
+  const chosen = await client.post('/auth/register', { role: 'STAFF' });
+  if (chosen.status !== 400) throw new Error(`STAFF chosen at sign-up: ${chosen.status}`);
+  const reg = await client.post('/auth/register', { role: 'PARENT' });
+  if (reg.status !== 201) throw new Error(`register: ${reg.status} ${JSON.stringify(reg.body)}`);
+  const userId = reg.body.id as string;
+  const granted = await admin.patch(`/users/${userId}`, { role: 'STAFF' });
+  if (granted.status !== 200)
+    throw new Error(`grant STAFF: ${granted.status} ${JSON.stringify(granted.body)}`);
+  // The grant revoked the old tokens; revocation is compared in whole seconds.
+  await new Promise((r) => setTimeout(r, 1100));
+  await client.refresh();
+  return { client, userId };
+}
+
+/** Takes a Tutor through verification by an Admin, or by `reviewer` (docs/07 §2). */
+export async function verify(tutor: Client, reviewer?: Client) {
   ok(
     await tutor.put('/tutors/me', {
       kind: 'GRADUATE',
@@ -174,7 +195,7 @@ export async function verify(tutor: Client) {
     'credential',
   );
   const p = ok(await tutor.post('/tutors/me/submit'), 'submit');
-  const { client: admin } = await withClaims('ADMIN');
+  const admin = reviewer ?? (await withClaims('ADMIN')).client;
   ok(
     await admin.post(`/tutors/${p.tutorId}/review`, {
       decision: 'VERIFY',

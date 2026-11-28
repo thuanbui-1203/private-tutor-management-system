@@ -215,6 +215,17 @@ describe('API gateway (#8)', () => {
     expect(got.headers.authorization).toBeUndefined(); // services rely on X-User-*, not the token
   });
 
+  it('forwards a STAFF role claim (docs/08 C2); the services decide what Staff may do', async () => {
+    const staff = await account({ role: 'STAFF' });
+    await http()
+      .get('/api/billing/payroll/runs')
+      .set('authorization', `Bearer ${staff.idToken}`)
+      .expect(200);
+    expect(last()).toMatchObject({ service: 'billing', path: '/billing/payroll/runs' });
+    expect(last().headers['x-user-id']).toBe(staff.userId);
+    expect(last().headers['x-user-role']).toBe('STAFF');
+  });
+
   it('requires the role claims, except on register (which gets the token, not X-User-*)', async () => {
     const fresh = await account(); // signed up in Firebase, not registered with Identity yet
     await http().get('/api/users/me').set('authorization', `Bearer ${fresh.idToken}`).expect(403);

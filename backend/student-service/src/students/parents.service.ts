@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { recordChange, type AuthUser } from '@tms/common';
+import { isCentreRole } from '@tms/contracts';
 import type { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import type { NewParent, UpdateParent } from './schemas';
@@ -33,7 +34,7 @@ export class ParentsService {
     });
     const mine =
       parent &&
-      (actor.role === 'ADMIN' ||
+      (isCentreRole(actor.role) ||
         parent.createdBy === actor.id ||
         parent.students.some((s) => s.student.tutorId === actor.id));
     if (!mine) throw new NotFoundException('parent not found');

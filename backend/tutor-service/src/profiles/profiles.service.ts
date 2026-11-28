@@ -12,6 +12,7 @@ import {
   type AuthUser,
   type SqlExecutor,
 } from '@tms/common';
+import { isCentreRole } from '@tms/contracts';
 import type { Prisma, ProfileStatus } from '../generated/prisma/client';
 import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -263,9 +264,9 @@ export class ProfilesService {
     return (await this.load(this.prisma, actor.id))!;
   }
 
-  /** The file of a credential, for its owner or an Admin; 404 to anyone else. */
+  /** The file of a credential, for its owner, an Admin or Staff; 404 to anyone else. */
   async credentialFile(actor: AuthUser, tutorId: string, id: string) {
-    if (actor.role !== 'ADMIN' && actor.id !== tutorId)
+    if (!isCentreRole(actor.role) && actor.id !== tutorId)
       throw new NotFoundException('file not found');
     const c = await this.prisma.credential.findFirst({ where: { id, tutorId } });
     if (!c?.fileId) throw new NotFoundException('file not found');

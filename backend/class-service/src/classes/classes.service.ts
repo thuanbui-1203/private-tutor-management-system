@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -12,7 +13,7 @@ import {
   type AuthUser,
   type SqlExecutor,
 } from '@tms/common';
-import type { InternalOpenClassesResponse } from '@tms/contracts';
+import { isCentreRole, type InternalOpenClassesResponse } from '@tms/contracts';
 import { z } from 'zod';
 import type { Class, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -33,7 +34,7 @@ const fee = {
 
 export const CreateClass = z
   .object({
-    /** Admin only: create for another Tutor. Defaults to the caller (BR-AU-01). */
+    /** Admin / Staff: create for a Tutor. An Admin defaults to themselves (BR-AU-01); Staff must say. */
     tutorId: z.uuid().optional(),
     name: z.string().trim().min(1).max(100),
     subject: z.string().trim().min(1).max(50),
@@ -66,7 +67,10 @@ export class ClassesService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(actor: AuthUser, body: CreateClass): Promise<Class> {
-    const tutorId = actor.role === 'ADMIN' ? (body.tutorId ?? actor.id) : actor.id;
+    const tutorId = isCentreRole(actor.role) ? (body.tutorId ?? actor.id) : actor.id;
+    // Staff do not teach (docs/08 C2): their Class always belongs to a Tutor they name.
+    if (actor.role === 'STAFF' && tutorId === actor.id)
+      throw new BadRequestException('Staff must say which Tutor teaches the Class (tutorId)');
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.class.create({
         data: {
@@ -94,15 +98,15 @@ export class ClassesService {
 
   list(actor: AuthUser, status?: 'OPEN' | 'CLOSED') {
     return this.prisma.class.findMany({
-      where: { ...(actor.role !== 'ADMIN' && { tutorId: actor.id }), ...(status && { status }) },
+      where: { ...(!isCentreRole(actor.role) && { tutorId: actor.id }), ...(status && { status }) },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  /** The Class, if the caller owns it or is an Admin; 404 otherwise (never reveal others'). */
+  /** The Class, if the caller owns it or is Admin / Staff; 404 otherwise (never reveal others'). */
   async owned(actor: AuthUser, id: string): Promise<Class> {
     const found = await this.prisma.class.findUnique({ where: { id } });
-    if (!found || (actor.role !== 'ADMIN' && found.tutorId !== actor.id)) {
+    if (!found || (!isCentreRole(actor.role) && found.tutorId !== actor.id)) {
       throw new NotFoundException('class not found');
     }
     return found;

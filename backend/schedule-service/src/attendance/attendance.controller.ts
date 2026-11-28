@@ -10,14 +10,14 @@ export class AttendanceController {
 
   /** The Tutor's sheet: the day's Roster with current statuses and the edit deadline. */
   @Get('sessions/:id/attendance')
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   sheet(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.attendance.sheet(actor, id);
   }
 
   /** Record, or correct within 48h (BR-SC-02/03/09); 409 when not started, cancelled or locked. */
   @Put('sessions/:id/attendance')
-  @Roles('TUTOR', 'ADMIN')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
   record(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -28,7 +28,7 @@ export class AttendanceController {
 
   /** One Student's Attendance for a month; never other Students' data (BR-SC-10). */
   @Get('students/:id/attendance')
-  @Roles('TUTOR', 'ADMIN', 'PARENT', 'STUDENT')
+  @Roles('TUTOR', 'ADMIN', 'STAFF', 'PARENT', 'STUDENT')
   history(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
