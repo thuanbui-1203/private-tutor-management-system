@@ -3,7 +3,14 @@ export type PayrollRunStatus =
   'DRAFT' | 'AWAITING_FUNDS' | 'SETTLING' | 'PARTIAL' | 'COMPLETED' | 'CANCELLED';
 export type PayoutStatus = 'PENDING' | 'PROCESSING' | 'PAID' | 'FAILED';
 export type WorkStatus =
-  'NO_RATE' | 'NOT_PAYABLE' | 'WAITING_LOCK' | 'ELIGIBLE' | 'IN_RUN' | 'PAID';
+  | 'NO_RATE'
+  | 'NOT_PAYABLE'
+  | 'WAITING_LOCK'
+  | 'AWAITING_CONFIRMATION'
+  | 'DISPUTED'
+  | 'ELIGIBLE'
+  | 'IN_RUN'
+  | 'PAID';
 
 export interface PayoutView {
   id: string;
@@ -40,6 +47,8 @@ export interface PayrollPreview {
     sessions: number;
     reason: 'NO_BANK_ACCOUNT' | 'NOTHING_TO_PAY';
   }[];
+  /** Work left out until the family's confirmation is settled (docs/08 §5.2). */
+  unsettled?: { awaitingConfirmation: number; disputed: number };
   classesWithoutRate: string[];
   canPay: boolean;
 }
@@ -83,6 +92,9 @@ export const WORK_STATUS: Record<WorkStatus, [string, string]> = {
   NO_RATE: ['Chưa có mức công', 'amber'],
   NOT_PAYABLE: ['Không tính công', 'neutral'],
   WAITING_LOCK: ['Chờ hết hạn sửa điểm danh', 'neutral'],
+  // docs/08 §5.2, C6: notes written and the family's confirmation (or 48 hours) first.
+  AWAITING_CONFIRMATION: ['Chờ nội dung buổi / gia đình xác nhận', 'neutral'],
+  DISPUTED: ['Đang có phản ánh, chờ Giáo vụ xử lý', 'red'],
   ELIGIBLE: ['Hợp lệ, chờ chốt', 'amber'],
   IN_RUN: ['Đang chi trả', 'amber'],
   PAID: ['Đã trả', 'green'],

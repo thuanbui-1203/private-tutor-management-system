@@ -125,6 +125,15 @@ export const validData: { [K in EventType]: EventData<K> } = {
     oldStatus: 'ABSENT',
     newStatus: 'EXCUSED',
   },
+  SessionNotesRecorded: { sessionId: ids.session, classId: ids.class },
+  SessionReviewChanged: { sessionId: ids.session, classId: ids.class, status: 'DISPUTED' },
+  TutorRatingApproved: {
+    ratingId: ids.invitation,
+    tutorId: ids.tutor,
+    score: 5,
+    comment: 'Thầy giảng dễ hiểu',
+    month: '2026-11',
+  },
   GradeRecorded: { studentId: ids.student, classId: ids.class, type: 'QUIZ', score: 8.5 },
   InvoiceIssued: {
     invoiceId: ids.invoice,
@@ -216,6 +225,15 @@ export const invalidData: { [K in EventType]: { reason: string; data: unknown } 
   AttendanceCorrected: {
     reason: 'old and new status are the same',
     data: { ...validData.AttendanceCorrected, newStatus: 'ABSENT' },
+  },
+  SessionNotesRecorded: { reason: 'classId missing', data: { sessionId: ids.session } },
+  SessionReviewChanged: {
+    reason: 'unknown review status',
+    data: { ...validData.SessionReviewChanged, status: 'CONFIRMED' },
+  },
+  TutorRatingApproved: {
+    reason: 'score above 5',
+    data: { ...validData.TutorRatingApproved, score: 6 },
   },
   GradeRecorded: {
     reason: 'score above 10',

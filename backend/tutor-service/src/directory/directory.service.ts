@@ -10,6 +10,8 @@ const DAY = 24 * 3_600_000;
 export const FREE_SLOT_DAYS = 28;
 /** The label every verified certificate carries in public (docs/08 §2). */
 export const VERIFIED_LABEL = 'Đã xác minh bởi Trung tâm';
+/** Approved ratings shown on a Tutor's public profile, newest first. */
+export const RATINGS_SHOWN = 10;
 /** Sessions that take a Tutor's time in the coming weeks. */
 const BUSY = ['SCHEDULED', 'IN_PROGRESS'];
 
@@ -77,7 +79,7 @@ type PublicRow = Prisma.TutorProfileGetPayload<{ select: typeof PUBLIC }>;
 export interface Stats {
   sessionsTaught: number;
   studentsTaught: number;
-  /** Ratings come with session confirmations (docs/08 §5.2, P6): none approved yet. */
+  /** Approved ratings only (docs/08 §5.2, BR-TU-05), one decimal; null when there are none. */
   averageRating: number | null;
   ratingCount: number;
 }
@@ -234,8 +236,15 @@ export class DirectoryService {
     });
     if (!row) throw new NotFoundException('tutor not found');
     const now = new Date();
-    const [stats, busy] = await Promise.all([
+    const [stats, ratings, busy] = await Promise.all([
       this.stats([tutorId]),
+      // The latest approved ratings: score, comment, month; never who wrote them.
+      this.prisma.tutorRating.findMany({
+        where: { tutorId },
+        select: { score: true, comment: true, month: true },
+        orderBy: { approvedAt: 'desc' },
+        take: RATINGS_SHOWN,
+      }),
       this.prisma.tutorSession.findMany({
         where: {
           tutorId,
@@ -250,6 +259,7 @@ export class DirectoryService {
       ...this.card(row, stats.get(tutorId)!),
       weeklyHours: row.availability,
       freeSlots: freeSlots(row.availability, busy, now),
+      ratings,
     };
   }
 
@@ -331,6 +341,42 @@ export class DirectoryService {
         studentsTaught: r.students,
       });
     }
+    const ratings = await this.prisma.tutorRating.groupBy({
+      by: ['tutorId'],
+      where: { tutorId: { in: tutorIds } },
+      _avg: { score: true },
+      _count: { _all: true },
+    });
+    for (const r of ratings) {
+      out.set(r.tutorId, {
+        ...out.get(r.tutorId)!,
+        // One decimal, as shown (4.7).
+        averageRating: r._avg.score === null ? null : Math.round(r._avg.score * 10) / 10,
+        ratingCount: r._count._all,
+      });
+    }
     return out;
+  }
+
+  /**
+   * TutorRatingApproved (docs/08 §5.2): keep the approved rating. It carries no Student: the
+   * directory never shows who rated. A redelivery changes nothing.
+   */
+  async onRatingApproved(
+    event: EventEnvelope<'TutorRatingApproved'>,
+    sql: SqlExecutor,
+  ): Promise<void> {
+    const d = event.data;
+    await sql.$executeRawUnsafe(
+      `INSERT INTO tutor_ratings (rating_id, tutor_id, score, comment, month, approved_at)
+       VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::timestamptz)
+       ON CONFLICT (rating_id) DO NOTHING`,
+      d.ratingId,
+      d.tutorId,
+      d.score,
+      d.comment ?? null,
+      d.month,
+      event.occurredAt,
+    );
   }
 }

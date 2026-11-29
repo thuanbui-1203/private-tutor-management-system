@@ -341,6 +341,25 @@ model SessionAttendance {
   @@map("session_attendance")
 }
 
+/// SessionReviewStatus in @tms/contracts (docs/08 §5.2, C6).
+enum ReviewStatus {
+  AWAITING
+  DISPUTED
+  CLEARED
+}
+
+/// Billing's copy of where the family's confirmation of a taught Session stands
+/// (SessionReviewChanged). No row, AWAITING or DISPUTED: the Session's work is not paid yet.
+model SessionReview {
+  sessionId  String       @id @map("session_id") @db.Uuid
+  classId    String       @map("class_id") @db.Uuid
+  status     ReviewStatus
+  /// Time of the event applied: an older event arriving late never overwrites a newer one.
+  occurredAt DateTime     @map("occurred_at") @db.Timestamptz(6)
+
+  @@map("session_reviews")
+}
+
 enum WorkItemKind {
   WORK
   ADJUSTMENT

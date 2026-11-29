@@ -17,6 +17,8 @@ import { AttendanceStatus, isCentreRole, Period } from '@tms/contracts';
 import { z } from 'zod';
 import type { Prisma, Session } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { attendanceFor, LeaveService } from '../family/leave.service';
+import { ReviewsService, UNDER_STAFF } from '../family/reviews.service';
 import { dateOnly } from '../schedules/calendar';
 import { SchedulesService } from '../schedules/schedules.service';
 import { editWindowHours, view } from '../sessions/sessions.service';
@@ -53,27 +55,60 @@ export class AttendanceService {
     private readonly prisma: PrismaService,
     private readonly students: StudentClient,
     private readonly schedules: SchedulesService,
+    private readonly leave: LeaveService,
+    private readonly reviews: ReviewsService,
   ) {}
 
   /** GET /sessions/{id}/attendance: the day's Roster with each Student's current status (Tutor's sheet). */
   async sheet(actor: AuthUser, sessionId: string) {
     const s = await this.owned(this.prisma, actor, sessionId);
-    const [roster, recorded] = await Promise.all([
+    const [roster, recorded, leaves, confirmations] = await Promise.all([
       this.rosterOn(this.prisma, s),
       this.prisma.attendance.findMany({ where: { sessionId } }),
+      this.leave.live(this.prisma, sessionId),
+      this.prisma.sessionConfirmation.findMany({ where: { sessionId } }),
     ]);
     const byStudent = new Map(recorded.map((a) => [a.studentId, a]));
     const names = new Map(roster.map((r) => [r.studentId, r.studentName]));
+    const leaveOf = new Map(leaves.map((l) => [l.studentId, l]));
+    const confirmationOf = new Map(confirmations.map((c) => [c.studentId, c]));
     const ids = [...new Set([...roster.map((r) => r.studentId), ...byStudent.keys()])];
+    // The family's reasons (leave, dispute) are personal and the dispute is about the Tutor:
+    // the Tutor sees what they mean for the sheet, only the centre reads them (docs/08 §5.2).
+    const centre = isCentreRole(actor.role);
     return {
       session: view(s),
       editableUntil: this.deadline(s).toISOString(),
-      students: ids.map((studentId) => ({
-        studentId,
-        studentName: names.get(studentId) ?? null,
-        status: byStudent.get(studentId)?.status ?? null,
-        note: byStudent.get(studentId)?.note ?? null,
-      })),
+      /** The family's confirmation of the whole Session (C6); null until notes and Attendance. */
+      reviewStatus: s.reviewStatus,
+      notesRecorded: s.notesAt !== null,
+      students: ids.map((studentId) => {
+        const leave = leaveOf.get(studentId);
+        const c = confirmationOf.get(studentId);
+        return {
+          studentId,
+          studentName: names.get(studentId) ?? null,
+          status: byStudent.get(studentId)?.status ?? null,
+          note: byStudent.get(studentId)?.note ?? null,
+          // A leave request decides EXCUSED / ABSENT for this Student (C4, C5).
+          leave: leave
+            ? {
+                id: leave.id,
+                status: leave.status,
+                late: leave.late,
+                reason: centre ? leave.reason : null,
+                attendance: attendanceFor(leave),
+              }
+            : null,
+          confirmation: c
+            ? {
+                status: c.status,
+                dueAt: c.dueAt.toISOString(),
+                disputeReason: centre ? c.disputeReason : null,
+              }
+            : null,
+        };
+      }),
     };
   }
 
@@ -109,9 +144,56 @@ export class AttendanceService {
         });
       }
 
+      // docs/08 §5.2: once the family disputed a Student's Session, Staff own that record; the
+      // Tutor cannot change it while they judge it, nor undo what they decided. Checked on what
+      // the Tutor sent, before any leave forcing: Staff may have set a status the leave would
+      // not give (e.g. EXCUSED despite a late leave), and re-saving it unchanged is no change.
+      const tutorSave = !isCentreRole(actor.role);
+      const confirmations = await tx.sessionConfirmation.findMany({
+        where: { sessionId },
+        select: { studentId: true, status: true },
+      });
+      const withStaff = new Set(
+        tutorSave
+          ? confirmations.filter((c) => UNDER_STAFF.includes(c.status)).map((c) => c.studentId)
+          : [],
+      );
+      const fromLeave = await this.leave.expected(tx, sessionId);
+      const leaveForced = (r: AttendanceInput['records'][number]) => {
+        const forced = fromLeave.get(r.studentId);
+        return forced && tutorSave && (r.status === 'EXCUSED' || r.status === 'ABSENT')
+          ? { ...r, status: forced }
+          : r;
+      };
+      const same = (r: AttendanceInput['records'][number]) => {
+        const before = previous.get(r.studentId);
+        return !!before && before.status === r.status && before.note === (r.note || null);
+      };
+      const blocked: string[] = [];
+      // C4 / C5: a Student with a leave request is EXCUSED or ABSENT as the request says, unless
+      // the Tutor marks them there after all. The centre may set anything (dispute resolution).
+      const records = input.records.map((r) => {
+        if (!withStaff.has(r.studentId) || !previous.has(r.studentId)) return leaveForced(r);
+        // Under the centre's review: unchanged (as sent, or once the leave applies) keeps the
+        // stored record; anything else is the Tutor changing what Staff own.
+        if (same(r)) return r;
+        const forced = leaveForced(r);
+        if (same(forced)) return forced;
+        blocked.push(r.studentId);
+        return r;
+      });
+      if (blocked.length) {
+        throw new ConflictException({
+          message:
+            "the family disputed this Student's Session: only the centre changes the Attendance now (docs/08 §5.2)",
+          code: 'ATTENDANCE_UNDER_REVIEW',
+          studentIds: blocked,
+        });
+      }
+
       const date = dateOnly(s.date);
       const base = { sessionId, classId: s.classId, date };
-      for (const r of input.records) {
+      for (const r of records) {
         const before = previous.get(r.studentId);
         const note = r.note || null;
         if (!before) {
@@ -144,6 +226,21 @@ export class AttendanceService {
           }
         }
       }
+      // C6: a Tutor's change to a Student's status after the window opened goes back to the
+      // family (answered or not) with a fresh 48 hours; the pay waits again meanwhile.
+      const reopened = tutorSave
+        ? await this.reviews.reopen(
+            tx,
+            sessionId,
+            records
+              .filter((r) => {
+                const before = previous.get(r.studentId);
+                return !!before && before.status !== r.status;
+              })
+              .map((r) => r.studentId),
+            now,
+          )
+        : [];
       const done =
         s.status === 'COMPLETED'
           ? s
@@ -152,7 +249,7 @@ export class AttendanceService {
       await this.schedules.publishChanged(
         tx,
         done,
-        input.records
+        records
           .filter((r) => r.status === 'PRESENT' || r.status === 'LATE')
           .map((r) => r.studentId),
       );
@@ -169,15 +266,18 @@ export class AttendanceService {
           ? { attendance: sheet(existing), status: s.status }
           : { status: s.status },
         after: {
-          attendance: sheet(input.records.map((r) => ({ ...r, note: r.note || null }))),
+          attendance: sheet(records.map((r) => ({ ...r, note: r.note || null }))),
           status: done.status,
+          ...(reopened.length && { confirmationsReopened: reopened }),
         },
         personal: ['note'],
       });
+      // Attendance and the Tutor's notes open the family's 48-hour confirmation (C6).
+      await this.reviews.open(tx, done, now);
       return {
         session: view(done),
         corrected: existing.length > 0,
-        records: input.records.map(({ studentId, status, note }) => ({
+        records: records.map(({ studentId, status, note }) => ({
           studentId,
           status,
           note: note || null,
@@ -234,6 +334,47 @@ export class AttendanceService {
         note,
       })),
     };
+  }
+
+  /**
+   * Staff uphold a family's dispute (docs/08 §5.2): one Student's Attendance is corrected through
+   * the usual path (AttendanceCorrected → billing adjusts the charge and the pay), even after the
+   * 48-hour edit window. The caller holds the Session's lock and records the resolution.
+   */
+  async correctForDispute(
+    tx: Tx,
+    actor: AuthUser,
+    s: Session,
+    studentId: string,
+    status: AttendanceStatus,
+  ): Promise<{ from: AttendanceStatus; to: AttendanceStatus } | null> {
+    const before = await tx.attendance.findUnique({
+      where: { sessionId_studentId: { sessionId: s.id, studentId } },
+    });
+    if (!before) throw new NotFoundException('no attendance for this student');
+    if (before.status === status) return null;
+    await tx.attendance.update({
+      where: { sessionId_studentId: { sessionId: s.id, studentId } },
+      data: { status, recordedBy: actor.id },
+    });
+    await enqueueEvent(exec(tx), 'AttendanceCorrected', {
+      sessionId: s.id,
+      classId: s.classId,
+      date: dateOnly(s.date),
+      studentId,
+      oldStatus: before.status,
+      newStatus: status,
+    });
+    const present = await tx.attendance.findMany({
+      where: { sessionId: s.id, status: { in: ['PRESENT', 'LATE'] } },
+      select: { studentId: true },
+    });
+    await this.schedules.publishChanged(
+      tx,
+      s,
+      present.map((p) => p.studentId),
+    );
+    return { from: before.status, to: status };
   }
 
   // ---------------------------------------------------------------- helpers

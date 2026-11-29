@@ -63,6 +63,10 @@ const BY_PREFIX: Record<string, ServiceKey | 'not-implemented'> = {
   'learning-requests': 'class', // docs/08 §4.2
   schedules: 'schedule',
   sessions: 'schedule',
+  // Leave requests, the family's confirmation of a Session, ratings of Tutors (docs/08 §5.2).
+  'leave-requests': 'schedule',
+  'session-confirmations': 'schedule',
+  'tutor-ratings': 'schedule',
   billing: 'billing',
   audit: 'audit', // Admin-only audit trail (ADR-0005)
   tutors: 'tutor', // Tutor profiles, their verification, the public directory (docs/07 §2, docs/08 §4.1)

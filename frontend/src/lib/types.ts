@@ -158,12 +158,105 @@ export interface Conflict {
 export interface AttendanceSheet {
   session: SessionView;
   editableUntil: string;
+  /** The family's confirmation of the Session (docs/08 §5.2); null until notes and Attendance. */
+  reviewStatus?: ReviewStatus | null;
+  notesRecorded?: boolean;
   students: {
     studentId: string;
     studentName: string | null;
     status: AttendanceStatus | null;
     note: string | null;
+    leave?: {
+      id: string;
+      status: LeaveStatus;
+      late: boolean;
+      /** Only the centre reads the family's reason (docs/08 §5.2). */
+      reason: string | null;
+      attendance: AttendanceStatus | null;
+    } | null;
+    confirmation?: {
+      status: ConfirmationStatus;
+      dueAt: string;
+      disputeReason: string | null;
+    } | null;
   }[];
+}
+
+// ---------------------------------------------------------------- docs/08 §5.2 (P6)
+
+export type ReviewStatus = 'AWAITING' | 'DISPUTED' | 'CLEARED';
+export type LeaveStatus = 'PENDING_PARENT' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED';
+export type ConfirmationStatus =
+  'PENDING' | 'CONFIRMED' | 'AUTO_CONFIRMED' | 'DISPUTED' | 'UPHELD' | 'DISMISSED';
+export type RatingStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface LeaveRequestView {
+  id: string;
+  sessionId: string;
+  classId: string;
+  studentId: string;
+  reason: string;
+  status: LeaveStatus;
+  /** Sent less than 24 hours before the start (C4). */
+  late: boolean;
+  /** What the Attendance will be if nothing changes before the start. */
+  attendance: AttendanceStatus | null;
+  submittedRole: string;
+  submittedAt: string;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  session: {
+    date: string;
+    startTime: string;
+    endTime: string;
+    startsAt: string;
+    status: SessionStatus;
+  } | null;
+  /** In a family's list: the viewer is the primary Parent and may still answer. */
+  canAnswer?: boolean;
+  canCancel?: boolean;
+}
+
+export interface TutorRatingView {
+  id: string;
+  tutorId: string;
+  month: string;
+  score: number;
+  comment: string | null;
+  status: RatingStatus;
+  createdAt: string;
+  /** Staff only. */
+  studentId?: string;
+  studentName?: string | null;
+  moderationNote?: string | null;
+}
+
+export interface ConfirmationView {
+  id: string;
+  sessionId: string;
+  classId: string;
+  tutorId: string;
+  studentId: string;
+  status: ConfirmationStatus;
+  openedAt: string;
+  dueAt: string;
+  respondedAt: string | null;
+  disputeReason: string | null;
+  resolvedAt: string | null;
+  resolutionNote: string | null;
+  session: {
+    date: string;
+    startTime: string;
+    endTime: string;
+    kind: string;
+    reviewStatus: ReviewStatus | null;
+  };
+  rating: TutorRatingView | null;
+  attendance: AttendanceStatus | null;
+  /** Staff only. */
+  studentName?: string | null;
+  canRespond: boolean;
+  canRate: boolean;
 }
 
 export interface AttendanceHistory {

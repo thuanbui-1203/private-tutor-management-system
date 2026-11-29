@@ -45,7 +45,7 @@ describe('Billing: payroll split (docs/07 §6)', () => {
 
   beforeEach(async () => {
     await env.db.query(
-      'TRUNCATE work_items, payouts, payroll_fundings, payroll_runs, pay_rates, session_attendance, fee_policies, session_calendar CASCADE',
+      'TRUNCATE work_items, payouts, payroll_fundings, payroll_runs, pay_rates, session_attendance, session_reviews, fee_policies, session_calendar CASCADE',
     );
   });
 
@@ -59,7 +59,12 @@ describe('Billing: payroll split (docs/07 §6)', () => {
     studentId: string,
     status: AttendanceStatus,
     occurredAt = new Date(Date.UTC(2026, 0, 31) + seq++ * 1000).toISOString(),
-  ) => inTx((tx) => app.get(WorkService).onAttendance(tx, { ...s, studentId, status, occurredAt }));
+  ) =>
+    inTx(async (tx) => {
+      await app.get(WorkService).onAttendance(tx, { ...s, studentId, status, occurredAt });
+      // The family confirmed the Session (docs/08 §5.2): the C6 cases are in pay-rules.int.spec.
+      await app.get(WorkService).onReview(tx, { ...s, status: 'CLEARED', occurredAt });
+    });
 
   async function tutorWithClass(accountNumber: string | null = '12345678', rate?: number) {
     const who = as('TUTOR');

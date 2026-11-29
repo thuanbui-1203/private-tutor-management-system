@@ -258,3 +258,18 @@ model TutorSession {
   @@index([tutorId, status])
   @@map("tutor_sessions")
 }
+
+/// Ratings of a Tutor that Staff approved (TutorRatingApproved, docs/08 §5.2, BR-TU-05): public in
+/// the directory, never with the Student's name (schedule-service does not send it).
+model TutorRating {
+  ratingId   String   @id @map("rating_id") @db.Uuid
+  tutorId    String   @map("tutor_id") @db.Uuid
+  score      Int      @db.SmallInt
+  comment    String?  @db.VarChar(1000)
+  /// YYYY-MM of the rated Session.
+  month      String   @db.Char(7)
+  approvedAt DateTime @map("approved_at") @db.Timestamptz(6)
+
+  @@index([tutorId, approvedAt])
+  @@map("tutor_ratings")
+}

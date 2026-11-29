@@ -307,4 +307,38 @@ describe('Tutor directory (docs/08 P3)', () => {
       ratingCount: 0,
     });
   });
+
+  it('BR-TU-05: approved ratings make the average and the public comments, with no Student', async () => {
+    const tutorId = binh['x-user-id'];
+    const approved = async (score: number, comment?: string, ratingId = randomUUID()) => {
+      const event = createEvent(
+        'TutorRatingApproved',
+        { ratingId, tutorId, score, ...(comment && { comment }), month: '2026-11' },
+        { correlationId: randomUUID() },
+      );
+      const directory = app.get(DirectoryService);
+      await app
+        .get(PrismaService)
+        .$transaction((tx) => directory.onRatingApproved(event as never, tx as never));
+      return ratingId;
+    };
+    const first = await approved(5, 'Cô dạy rất dễ hiểu');
+    await approved(4);
+    await approved(4);
+    await approved(5, 'Cô dạy rất dễ hiểu', first); // redelivered: counted once
+    const { body } = await http()
+      .get(`/tutors/directory/${tutorId}`)
+      .set(as('STUDENT'))
+      .expect(200);
+    expect(body.stats).toMatchObject({ averageRating: 4.3, ratingCount: 3 });
+    expect(body.ratings).toHaveLength(3);
+    expect(body.ratings).toContainEqual({
+      score: 5,
+      comment: 'Cô dạy rất dễ hiểu',
+      month: '2026-11',
+    });
+    expect(Object.keys(body.ratings[0]).sort()).toEqual(['comment', 'month', 'score']);
+    const list = await directory({ ids: tutorId }).expect(200);
+    expect(list.body[0].stats).toMatchObject({ averageRating: 4.3, ratingCount: 3 });
+  });
 });

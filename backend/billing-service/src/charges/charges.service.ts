@@ -62,6 +62,10 @@ export class ChargesService implements OnModuleInit {
       await this.reconcile(asTx(tx), { ...e.data, status });
       await this.work.onAttendance(asTx(tx), { ...e.data, status, occurredAt: e.occurredAt });
     });
+    // docs/08 §5.2, C6: whether the family's confirmation lets the Session's work be paid.
+    await this.messaging.subscribe('SessionReviewChanged', (e, tx) =>
+      this.work.onReview(asTx(tx), { ...e.data, occurredAt: e.occurredAt }),
+    );
   }
 
   /**

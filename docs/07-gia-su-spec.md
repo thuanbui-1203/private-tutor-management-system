@@ -93,7 +93,7 @@ Giới hạn cần nói thẳng: không thiết kế nào làm RTDB gói miễn 
 
 ## 6. Công và chi trả (billing-service): đã cài đặt
 
-**Công hợp lệ** (BR-PY-01) khi đủ: buổi đã điểm danh; đã qua hạn sửa 48 giờ (tính từ cuối ngày học); có **ít nhất một học sinh `PRESENT` hoặc `LATE`**; lớp có mức công; buổi không bị hủy hay dời. Cả lớp không ai đến (dù có phép hay không) thì **không tính công**. Mỗi buổi tối đa một dòng công (khóa duy nhất trong database). Điều kiện gia sư `VERIFIED` thêm khi có tutor-service.
+**Công hợp lệ** (BR-PY-01) khi đủ: buổi đã điểm danh; đã qua hạn sửa 48 giờ (tính từ cuối ngày học); có **ít nhất một học sinh `PRESENT` hoặc `LATE`**; lớp có mức công; buổi không bị hủy hay dời. Cả lớp không ai đến (dù có phép hay không) thì **không tính công**. Mỗi buổi tối đa một dòng công (khóa duy nhất trong database). Điều kiện gia sư `VERIFIED` thêm khi có tutor-service. Từ mô hình trung tâm (P6, [docs/08 §5.2](08-trung-tam-spec.md)) thêm: buổi **đã có nội dung buổi** và gia đình **đã xác nhận** (hoặc quá 48 giờ, hoặc phản ánh đã được Giáo vụ xử lý); buổi đang bị phản ánh thì công chờ.
 
 **Mức công:** Admin đặt theo lớp. Lần đầu áp dụng cho cả buổi đã dạy; lần đổi sau áp dụng từ tháng kế tiếp.
 

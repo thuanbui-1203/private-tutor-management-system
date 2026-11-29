@@ -58,10 +58,24 @@ async function taught(
       });
       expect(r.status).toBe(200);
     });
+    // Valid work also needs the Tutor's summary of the Session (docs/08 §5.2).
+    await eventually(async () => {
+      const r = await tutor.put(`/academic/sessions/${session.id}/note`, {
+        summary: 'Đã học xong bài',
+      });
+      expect(r.status).toBe(200);
+    });
   }
+  // Nobody in the family has an account to confirm: 48 hours later it confirms itself (C6).
   await eventually(async () => {
+    await hook('schedule', 'confirmations/auto', {
+      now: new Date(Date.now() + 49 * 3_600_000).toISOString(),
+    });
     const work = await tutor.get(`/billing/payroll/work?period=${period}`);
     expect(work.body).toHaveLength(statuses.length);
+    expect(
+      work.body.filter((w: { status: string }) => w.status === 'AWAITING_CONFIRMATION'),
+    ).toEqual([]);
   });
   return { tutor, id, period };
 }

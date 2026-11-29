@@ -21,6 +21,8 @@ export const ADMIN_NAV: NavItem[] = [
   { href: '/admin/users', label: 'Người dùng' },
   { href: '/admin/tutors', label: 'Duyệt gia sư' },
   { href: '/admin/requests', label: 'Yêu cầu học' },
+  { href: '/admin/disputes', label: 'Phản ánh' },
+  { href: '/admin/ratings', label: 'Duyệt đánh giá' },
   { href: '/admin/payroll', label: 'Trả công' },
   { href: '/admin/audit', label: 'Nhật ký' },
   // The Tutor's own view of proposals is not the centre's queue.
@@ -33,6 +35,9 @@ export const ADMIN_NAV: NavItem[] = [
 export const STAFF_NAV: NavItem[] = [
   { href: '/staff', label: 'Tổng quan' },
   { href: '/admin/requests', label: 'Yêu cầu học' },
+  // After a Session: disputes to resolve, ratings of Tutors to approve (docs/08 §5.2).
+  { href: '/admin/disputes', label: 'Phản ánh' },
+  { href: '/admin/ratings', label: 'Duyệt đánh giá' },
   { href: '/admin/tutors', label: 'Duyệt gia sư' },
   { href: '/admin/users', label: 'Người dùng' },
   { href: '/tutor/students', label: 'Học sinh' },

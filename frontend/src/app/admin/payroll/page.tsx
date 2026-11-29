@@ -240,6 +240,12 @@ function Prepare({
                 Chưa có mức công, chưa tính: {p.classesWithoutRate.map(classOf).join(', ')}.
               </Notice>
             )}
+            {p.unsettled && p.unsettled.awaitingConfirmation + p.unsettled.disputed > 0 && (
+              <Notice tone="info">
+                Chưa tính: {p.unsettled.awaitingConfirmation} dòng công chờ nội dung buổi hoặc gia
+                đình xác nhận, {p.unsettled.disputed} dòng đang có phản ánh (docs/08 C6).
+              </Notice>
+            )}
             {p.tutors.length === 0 ? (
               <Empty>Không có công nào cần trả.</Empty>
             ) : (

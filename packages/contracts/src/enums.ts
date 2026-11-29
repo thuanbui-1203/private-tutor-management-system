@@ -56,6 +56,14 @@ export const SessionStatus = z.enum([
 ]);
 export type SessionStatus = z.infer<typeof SessionStatus>;
 
+/**
+ * A taught Session as the family sees it (docs/08 §5.2, C6): AWAITING the Tutor's notes or the
+ * family's confirmation, DISPUTED while a dispute is open, CLEARED once settled. Only a CLEARED
+ * Session's work is paid.
+ */
+export const SessionReviewStatus = z.enum(['AWAITING', 'DISPUTED', 'CLEARED']);
+export type SessionReviewStatus = z.infer<typeof SessionReviewStatus>;
+
 export const AttendanceStatus = z.enum(['PRESENT', 'LATE', 'EXCUSED', 'ABSENT']);
 export type AttendanceStatus = z.infer<typeof AttendanceStatus>;
 

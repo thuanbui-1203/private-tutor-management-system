@@ -10,10 +10,15 @@ import { SessionBadge } from '@/components/badges';
 import { ActionButton, Empty, ErrorBox, Loaded, Notice, useLoad } from '@/components/ui';
 import { ApiError, api, describeError } from '@/lib/api';
 import { formatDate, formatDateTime } from '@/lib/format';
+import { CONFIRMATION_STATUS, REVIEW_STATUS } from '@/lib/feedback';
 import { ATTENDANCE_LABEL } from '@/lib/labels';
 import type { AttendanceSheet, AttendanceStatus } from '@/lib/types';
 
 const STATUSES: AttendanceStatus[] = ['PRESENT', 'LATE', 'EXCUSED', 'ABSENT'];
+
+/** docs/08 §5.2: once the family disputed, only Staff change this Student's Attendance. */
+const underStaff = (st: AttendanceSheet['students'][number]) =>
+  ['DISPUTED', 'UPHELD', 'DISMISSED'].includes(st.confirmation?.status ?? '');
 
 export default function AttendancePage() {
   const { id } = useParams<{ id: string }>();
@@ -34,7 +39,11 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
     Record<string, { status: AttendanceStatus | null; note: string }>
   >(() =>
     Object.fromEntries(
-      sheet.students.map((st) => [st.studentId, { status: st.status, note: st.note ?? '' }]),
+      // A leave request decides EXCUSED / ABSENT (docs/08 C4, C5): pre-filled from it.
+      sheet.students.map((st) => [
+        st.studentId,
+        { status: st.status ?? st.leave?.attendance ?? null, note: st.note ?? '' },
+      ]),
     ),
   );
   const [error, setError] = useState('');
@@ -65,11 +74,15 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
       onSaved();
     } catch (err) {
       setError(
-        err instanceof ApiError && err.status === 409 && /locked/i.test(err.message)
-          ? 'Điểm danh đã bị khóa vì đã quá 48 giờ sau giờ kết thúc buổi học.'
-          : err instanceof ApiError && err.status === 409 && /not started/i.test(err.message)
-            ? 'Buổi học chưa bắt đầu, chưa điểm danh được.'
-            : describeError(err),
+        err instanceof ApiError &&
+          err.status === 409 &&
+          (err.body as { code?: string } | null)?.code === 'ATTENDANCE_UNDER_REVIEW'
+          ? 'Gia đình đã phản ánh buổi học của học sinh này: chỉ Giáo vụ sửa điểm danh của em.'
+          : err instanceof ApiError && err.status === 409 && /locked/i.test(err.message)
+            ? 'Điểm danh đã bị khóa vì đã quá 48 giờ sau giờ kết thúc buổi học.'
+            : err instanceof ApiError && err.status === 409 && /not started/i.test(err.message)
+              ? 'Buổi học chưa bắt đầu, chưa điểm danh được.'
+              : describeError(err),
       );
     }
   }
@@ -113,7 +126,29 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
             <tbody>
               {sheet.students.map((st) => (
                 <tr key={st.studentId}>
-                  <td>{st.studentName ?? '(học sinh đã rời lớp)'}</td>
+                  <td>
+                    {st.studentName ?? '(học sinh đã rời lớp)'}
+                    {st.leave && (
+                      <div className="hint">
+                        Xin nghỉ{st.leave.reason && <>: {st.leave.reason}</>} ·{' '}
+                        {st.leave.status === 'PENDING_PARENT'
+                          ? 'chưa được phụ huynh xác nhận'
+                          : st.leave.late
+                            ? 'báo dưới 24 giờ'
+                            : 'báo trước 24 giờ'}
+                        {st.leave.attendance && <> → {ATTENDANCE_LABEL[st.leave.attendance]}</>}
+                      </div>
+                    )}
+                    {st.confirmation && (
+                      <div className="hint">
+                        Gia đình: {CONFIRMATION_STATUS[st.confirmation.status][0]}
+                        {st.confirmation.disputeReason && <> ({st.confirmation.disputeReason})</>}
+                        {underStaff(st)
+                          ? ' · chỉ Giáo vụ sửa điểm danh của em'
+                          : ' · đổi trạng thái thì gia đình xác nhận lại'}
+                      </div>
+                    )}
+                  </td>
                   <td>
                     <div
                       className="row"
@@ -125,7 +160,7 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
                           <input
                             type="radio"
                             name={`att-${st.studentId}`}
-                            disabled={disabled}
+                            disabled={disabled || underStaff(st)}
                             checked={marks[st.studentId]?.status === status}
                             onChange={() =>
                               setMarks((m) => ({
@@ -142,7 +177,7 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
                   <td>
                     <input
                       aria-label={`Ghi chú cho ${st.studentName}`}
-                      disabled={disabled}
+                      disabled={disabled || underStaff(st)}
                       value={marks[st.studentId]?.note ?? ''}
                       onChange={(e) =>
                         setMarks((m) => ({
@@ -179,8 +214,19 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
         </div>
       )}
       <p className="hint" style={{ marginTop: '0.75rem' }}>
-        Vắng có phép do giáo viên quyết định (BR-SC-08) và không tính phí.
+        Vắng có phép không tính phí. Học sinh có đơn xin nghỉ thì trạng thái vắng theo đơn: báo
+        trước 24 giờ là có phép, báo sát giờ là không phép (docs/08 C4, C5); em vẫn đến học thì chọn
+        có mặt.
       </p>
+      {recorded && (
+        <Notice tone="info">
+          {sheet.notesRecorded
+            ? sheet.reviewStatus
+              ? `Xác nhận của gia đình: ${REVIEW_STATUS[sheet.reviewStatus][0]}.`
+              : 'Đang chờ gia đình xác nhận.'
+            : 'Hãy ghi nội dung buổi (tóm tắt sau buổi) ở trang lớp học trực tuyến: buổi chỉ được tính công khi đã có nội dung và gia đình xác nhận (hoặc sau 48 giờ).'}
+        </Notice>
+      )}
       <ErrorBox error={error} />
     </>
   );
