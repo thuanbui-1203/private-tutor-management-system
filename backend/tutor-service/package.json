@@ -26,6 +26,7 @@
     "@prisma/client": "catalog:",
     "@tms/common": "workspace:*",
     "@tms/contracts": "workspace:*",
+    "@tms/files": "workspace:*",
     "firebase-admin": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",

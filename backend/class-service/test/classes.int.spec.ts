@@ -7,7 +7,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { currentPeriod, nextPeriod } from '@tms/common';
-import { InternalOpenClassesResponse } from '@tms/contracts';
+import { InternalClassRosterResponse, InternalOpenClassesResponse } from '@tms/contracts';
 import { as, createTestDb, type TestDb } from './support';
 
 describe('Class: Classes and fee policy (#11)', () => {
@@ -169,6 +169,24 @@ describe('Class: Classes and fee policy (#11)', () => {
       tutorId: t['x-user-id'],
       classIds: [open.id],
     });
+  });
+
+  it('serves a Class and who joined it on /internal for academic-service (docs/08 §5.1)', async () => {
+    const { body: c } = await create().expect(201);
+    for (const status of ['ACTIVE', 'AWAITING_PAYMENT', 'WITHDRAWN', 'PENDING', 'REJECTED']) {
+      await enroll(c.id, status);
+    }
+    const res = await http().get(`/internal/classes/${c.id}/roster`).expect(200);
+    const roster = InternalClassRosterResponse.parse(res.body);
+    expect(roster).toMatchObject({ classId: c.id, tutorId: tutor['x-user-id'], open: true });
+    expect(roster.members).toHaveLength(3);
+    expect(roster.members.filter((m) => m.leftAt !== null)).toHaveLength(1);
+    await http().get(`/internal/classes/${randomUUID()}/roster`).expect(404);
+    const [member] = roster.members;
+    const { body: joined } = await http()
+      .get(`/internal/students/${member.studentId}/classes`)
+      .expect(200);
+    expect(joined).toEqual({ studentId: member.studentId, classIds: [c.id] });
   });
 
   /** Change records of one entity (ADR-0005), oldest first. */

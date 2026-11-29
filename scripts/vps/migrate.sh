@@ -17,6 +17,7 @@ declare -A URLS=(
   [billing-service]="$(envval BILLING_DB_URL)"
   [audit-service]="$(envval AUDIT_DB_URL)"
   [tutor-service]="$(envval TUTOR_DB_URL)"
+  [academic-service]="$(envval ACADEMIC_DB_URL)"
 )
 
 for svc in "${!URLS[@]}"; do

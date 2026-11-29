@@ -10,7 +10,12 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { AuthUser } from '@tms/common';
-import { createEvent, type EventData, type EventType } from '@tms/contracts';
+import {
+  createEvent,
+  InternalClassSessionsResponse,
+  type EventData,
+  type EventType,
+} from '@tms/contracts';
 import { AttendanceService } from '../src/attendance/attendance.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { addDays } from '../src/schedules/calendar';
@@ -233,6 +238,19 @@ describe('Schedule: Attendance (#15)', () => {
       .set(as('PARENT'))
       .send({ records: [] })
       .expect(403);
+
+    // academic-service's first copy of the Class (docs/08 §5.1): Sessions and Attendance.
+    const copy = InternalClassSessionsResponse.parse(
+      (await http().get(`/internal/classes/${g.classId}/sessions`).expect(200)).body,
+    );
+    expect(copy.sessions).toEqual([
+      expect.objectContaining({ sessionId: g.session.id, status: 'COMPLETED' }),
+    ]);
+    expect(copy.attendance).toEqual(
+      expect.arrayContaining([
+        { sessionId: g.session.id, studentId: g.binh, status: 'EXCUSED', date: g.session.date },
+      ]),
+    );
   });
 
   it('corrections until 48h after the end: at 47h AttendanceCorrected for changes only, at 49h 409', async () => {

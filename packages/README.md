@@ -2,6 +2,7 @@
 
 - `contracts/` (`@tms/contracts`): kiểu dữ liệu, routing key và bộ kiểm tra (zod) cho mọi event, cùng DTO của các API nội bộ (issue #3).
 - `common/` (`@tms/common`): outbox + relay, consumer RabbitMQ idempotent có retry và DLQ, auth guard, health / metrics, logger JSON, HTTP client nội bộ (issue #4).
+- `files/` (`@tms/files`): lưu file ([docs/07 §5](../docs/07-gia-su-spec.md)): port `FileStorage`, `RtdbFileStorage` (Realtime Database, mã hóa AES-256-GCM, phần 512 KB), `FileStore` (kiểm tra kích thước, loại file theo byte đầu, hạn mức, `UPLOADING → READY`, dọn file tải dở). tutor-service và academic-service dùng chung; mỗi service tự giữ bảng metadata `stored_files` (truyền vào qua `FileRecords`).
 
 Các service khai báo phụ thuộc dạng `"@tms/contracts": "workspace:*"`. Mọi thay đổi ở đây nên nằm trong một PR riêng để các agent khác rebase theo.
 

@@ -31,6 +31,8 @@ describe('gateway route table (docs/02 §2)', () => {
     ['PUT', '/favourites/classes/1', 'class', 'role'],
     ['POST', '/proposals/1/approve', 'class', 'role'],
     ['GET', '/learning-requests', 'class', 'role'],
+    ['GET', '/academic/classes/1/assignments', 'academic', 'role'],
+    ['POST', '/academic/files', 'academic', 'role'],
   ])('%s %s → %s (%s)', (method, path, service, access) => {
     expect(resolveRoute(method, path)).toEqual({ kind: 'service', service, access });
   });
@@ -42,7 +44,6 @@ describe('gateway route table (docs/02 §2)', () => {
   });
 
   it('answers 501 for services outside the MVP and 404 for unknown prefixes', () => {
-    expect(resolveRoute('GET', '/academic/grades').kind).toBe('not-implemented');
     expect(resolveRoute('GET', '/notifications/me').kind).toBe('not-implemented');
     expect(resolveRoute('GET', '/nope').kind).toBe('not-found');
   });
@@ -67,7 +68,8 @@ describe('routeLabel (metrics)', () => {
     ['GET', '/calendar/secret-token.ics', '/calendar/:token.ics'],
     ['GET', '/users/me', '/users/me'],
     ['GET', '/billing/students/1/open-invoices', '/billing/students/:id/open-invoices'],
-    ['GET', '/academic/grades/1', '/academic/**'],
+    ['GET', '/notifications/1', '/notifications/**'],
+    ['GET', '/academic/classes/1/assignments', '/academic/classes/:id/assignments'],
     ['GET', '/wp-admin/setup.php', 'UNMATCHED'],
     ['GET', '/students/internal/x', 'UNMATCHED'],
   ])('%s %s → %s', (method, path, expected) => {

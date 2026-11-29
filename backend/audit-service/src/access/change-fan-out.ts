@@ -11,6 +11,7 @@ export function changeSources(env: NodeJS.ProcessEnv = process.env): Record<stri
     schedule: env.SCHEDULE_SERVICE_URL ?? 'http://schedule-service:3004',
     billing: env.BILLING_SERVICE_URL ?? 'http://billing-service:3006',
     tutor: env.TUTOR_SERVICE_URL ?? 'http://tutor-service:3009',
+    academic: env.ACADEMIC_SERVICE_URL ?? 'http://academic-service:3005',
   };
 }
 

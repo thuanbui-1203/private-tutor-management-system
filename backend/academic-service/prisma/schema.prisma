@@ -1,0 +1,251 @@
+// academic-service owns academic_db (ADR-0003). No other service may connect to it.
+// The online classroom and progress (docs/08 §5.1, docs/07 §4): Session notes, materials,
+// assignments, submissions and grades, plus copies of the Classes, Rosters, Sessions and
+// Attendance it needs to decide who sees what (BR-AC-03) and to report progress.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Outbox (docs/02 §1, @tms/common). Same DDL as packages/common/sql/messaging.sql.
+model OutboxEvent {
+  id          String    @id @db.Uuid
+  eventType   String    @map("event_type")
+  routingKey  String    @map("routing_key")
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(6)
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+/// Events this service has already handled (idempotent consumer, @tms/common).
+model ProcessedEvent {
+  eventId     String   @id @map("event_id") @db.Uuid
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(6)
+
+  @@map("processed_events")
+}
+
+/// Change records (ADR-0005). Insert-only. Same DDL as packages/common/sql/audit.sql.
+model AuditLog {
+  id            String   @id @db.Uuid
+  occurredAt    DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  correlationId String?  @map("correlation_id") @db.Uuid
+  actorId       String?  @map("actor_id") @db.Uuid
+  actorRole     String   @map("actor_role")
+  action        String
+  entityType    String   @map("entity_type")
+  entityId      String   @map("entity_id")
+  changes       Json
+
+  @@index([correlationId])
+  @@index([entityId, occurredAt])
+  @@index([actorId, occurredAt])
+  @@index([occurredAt])
+  @@map("audit_log")
+}
+
+/// A Class as class-service says (ClassCreated / ClassUpdated, or the first copy asked from
+/// class-service and schedule-service for a Class made before this service existed), plus the
+/// Class's meeting link, which this service owns (BR-AC-02).
+model AcademicClass {
+  classId    String    @id @map("class_id") @db.Uuid
+  tutorId    String    @map("tutor_id") @db.Uuid
+  kind       String    @default("REGULAR") @db.VarChar(10)
+  open       Boolean   @default(true)
+  /// When the copy became complete (born from ClassCreated, or copied in full). Null: only later
+  /// events are known, so the next access copies the Class in full first.
+  syncedAt   DateTime? @map("synced_at") @db.Timestamptz(6)
+  /// https on meet.google.com, zoom.us or *.zoom.us only (BR-AC-02).
+  meetingUrl String?   @map("meeting_url") @db.VarChar(500)
+  /// When the copied facts last changed: an older event never overwrites a newer state.
+  changedAt  DateTime  @map("changed_at") @db.Timestamptz(6)
+
+  @@index([tutorId])
+  @@map("academic_classes")
+}
+
+/// Everyone who joined a Class (StudentEnrolled / StudentWithdrawn). A member who left keeps
+/// read access to their own work but submits nothing new.
+model ClassMember {
+  classId     String    @map("class_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  studentName String    @map("student_name") @db.VarChar(100)
+  joinedAt    DateTime  @map("joined_at") @db.Date
+  leftAt      DateTime? @map("left_at") @db.Date
+  changedAt   DateTime  @map("changed_at") @db.Timestamptz(6)
+
+  @@id([classId, studentId])
+  @@index([studentId])
+  @@map("class_members")
+}
+
+/// Each Session's time and status (SessionChanged).
+model ClassSession {
+  sessionId String   @id @map("session_id") @db.Uuid
+  classId   String   @map("class_id") @db.Uuid
+  startsAt  DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt    DateTime @map("ends_at") @db.Timestamptz(6)
+  status    String   @db.VarChar(20)
+  changedAt DateTime @map("changed_at") @db.Timestamptz(6)
+
+  @@index([classId, startsAt])
+  @@map("class_sessions")
+}
+
+/// Attendance (AttendanceRecorded / AttendanceCorrected), for the attendance rate.
+model AttendanceRecord {
+  sessionId String   @map("session_id") @db.Uuid
+  studentId String   @map("student_id") @db.Uuid
+  classId   String   @map("class_id") @db.Uuid
+  status    String   @db.VarChar(10)
+  /// Local Vietnam date of the Session.
+  date      DateTime @db.Date
+  changedAt DateTime @map("changed_at") @db.Timestamptz(6)
+
+  @@id([sessionId, studentId])
+  @@index([studentId, date])
+  @@map("attendance_records")
+}
+
+/// What the Tutor writes for one Session: topic, summary after it, homework, and a meeting link
+/// that overrides the Class's (BR-AC-02).
+model SessionNote {
+  sessionId  String   @id @map("session_id") @db.Uuid
+  classId    String   @map("class_id") @db.Uuid
+  topic      String?  @db.VarChar(200)
+  summary    String?  @db.VarChar(4000)
+  homework   String?  @db.VarChar(2000)
+  meetingUrl String?  @map("meeting_url") @db.VarChar(500)
+  authorId   String   @map("author_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([classId])
+  @@map("session_notes")
+}
+
+enum MaterialKind {
+  FILE
+  LINK
+}
+
+/// A file or a link for a Class, or for one of its Sessions.
+model Material {
+  id        String       @id @default(uuid()) @db.Uuid
+  classId   String       @map("class_id") @db.Uuid
+  sessionId String?      @map("session_id") @db.Uuid
+  title     String       @db.VarChar(200)
+  kind      MaterialKind
+  /// LINK: https only.
+  url       String?      @db.VarChar(1000)
+  note      String?      @db.VarChar(1000)
+  createdBy String       @map("created_by") @db.Uuid
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([classId, createdAt])
+  @@map("materials")
+}
+
+model Assignment {
+  id           String       @id @default(uuid()) @db.Uuid
+  classId      String       @map("class_id") @db.Uuid
+  sessionId    String?      @map("session_id") @db.Uuid
+  title        String       @db.VarChar(200)
+  instructions String       @db.VarChar(5000)
+  dueAt        DateTime     @map("due_at") @db.Timestamptz(6)
+  /// After dueAt: false = no submission accepted, true = accepted as LATE.
+  allowLate    Boolean      @default(false) @map("allow_late")
+  maxScore     Int          @default(10) @map("max_score") @db.SmallInt
+  createdBy    String       @map("created_by") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  submissions  Submission[]
+
+  @@index([classId, dueAt])
+  @@map("assignments")
+}
+
+/// NOT_SUBMITTED has no row: it is a member of the Class without a Submission.
+enum SubmissionStatus {
+  SUBMITTED
+  LATE
+  RETURNED
+  GRADED
+}
+
+/// One Student's work on one Assignment: text and / or up to 5 files, then the grade.
+model Submission {
+  id            String           @id @default(uuid()) @db.Uuid
+  assignmentId  String           @map("assignment_id") @db.Uuid
+  assignment    Assignment       @relation(fields: [assignmentId], references: [id])
+  studentId     String           @map("student_id") @db.Uuid
+  text          String?          @db.VarChar(10000)
+  status        SubmissionStatus
+  /// The first submission was in time: the on-time rate never changes with a redo.
+  onTime        Boolean          @map("on_time")
+  attempts      Int              @default(1) @db.SmallInt
+  submittedAt   DateTime         @map("submitted_at") @db.Timestamptz(6)
+  /// The account that submitted: the Student, or a Parent ("Xem như con", then also `actedBy`).
+  submittedBy   String           @map("submitted_by") @db.Uuid
+  actedBy       String?          @map("acted_by") @db.Uuid
+  score         Decimal?         @db.Decimal(5, 2)
+  comment       String?          @db.VarChar(4000)
+  gradedBy      String?          @map("graded_by") @db.Uuid
+  gradedAt      DateTime?        @map("graded_at") @db.Timestamptz(6)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([assignmentId, studentId])
+  @@index([studentId])
+  @@map("submissions")
+}
+
+enum FileStatus {
+  UPLOADING
+  READY
+}
+
+/// What a file belongs to. Null while uploaded but not attached yet (removed after a day).
+enum FilePurpose {
+  MATERIAL
+  ASSIGNMENT
+  SUBMISSION
+  FEEDBACK
+}
+
+/// A file's metadata. Its content lives in the FileStorage named by `location` (docs/07 §5).
+model StoredFile {
+  id         String       @id @default(uuid()) @db.Uuid
+  ownerId    String       @map("owner_id") @db.Uuid
+  name       String       @db.VarChar(200)
+  mime       String       @db.VarChar(100)
+  size       Int
+  sha256     String       @db.Char(64)
+  /// `<backend>:<instance>`, e.g. `rtdb:default`; reads always go where the file was written.
+  location   String       @db.VarChar(100)
+  chunks     Int
+  keyVersion String       @map("key_version") @db.VarChar(10)
+  status     FileStatus   @default(UPLOADING)
+  purpose    FilePurpose?
+  classId    String?      @map("class_id") @db.Uuid
+  /// The Material, Assignment or Submission (SUBMISSION and FEEDBACK) it is attached to.
+  parentId   String?      @map("parent_id") @db.Uuid
+  /// SUBMISSION and FEEDBACK: whose work it is.
+  studentId  String?      @map("student_id") @db.Uuid
+  attachedAt DateTime?    @map("attached_at") @db.Timestamptz(6)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([ownerId])
+  @@index([parentId])
+  @@map("stored_files")
+}

@@ -135,7 +135,7 @@ Các học sinh Thu Hà, Gia Bảo, Hoàng Phúc, Đức Huy, Bảo Ngọc khôn
 - Mỗi service nhận `DATABASE_URL` riêng từ `.env` (`IDENTITY_DB_URL`, `STUDENT_DB_URL`...).
 - Health check gọi `/health/ready` (từ `@tms/common`): service có database báo sẵn sàng khi kết nối được database của mình **và** RabbitMQ; service phụ thuộc chỉ khởi động khi phía kia đã healthy. Health check của PostgreSQL đi qua TCP (`pg_isready -h 127.0.0.1`), nên chỉ báo sẵn sàng sau khi `init.sql` đã chạy xong.
 - Ở chế độ phát triển, service có database gắn cả thư mục `prisma/` và sinh lại Prisma client mỗi lần container khởi động. Sau khi đổi Prisma schema: chạy migration (`pnpm migrate:dev` trong thư mục service), rồi `docker compose restart <service>`.
-- `academic-service` và `notification-service` chưa có trong compose (BR-SYS-03).
+- `notification-service` chưa có trong compose (BR-SYS-03). `academic-service` (cổng 3005) có từ docs/08 P5.
 
 ## 5. Chạy một service ngoài Docker (để phát triển / debug)
 
@@ -257,5 +257,6 @@ Sửa `prometheus.yml` xong thì nạp lại không cần restart: `curl -X POST
 | `exec format error` / `\r` trong script | File `.sh` bị đổi line ending thành CRLF trên Windows | `git config core.autocrlf input`, chuyển file về LF |
 | audit-service không khởi động, log báo `role "audit" does not exist` | Volume PostgreSQL tạo trước khi có audit-service (`init.sql` chỉ chạy với volume rỗng) | `docker compose exec -T postgres psql -U tms -d postgres < infra/postgres/add-audit-db.sql` rồi `pnpm migrate:all` |
 | tutor-service không khởi động, log báo `role "tutor" does not exist` | Volume PostgreSQL tạo trước khi có tutor-service | `docker compose exec -T postgres psql -U tms -d postgres < infra/postgres/add-tutor-db.sql` rồi `pnpm migrate:all` |
+| academic-service không khởi động, log báo `role "academic" does not exist` | Volume PostgreSQL tạo trước khi có academic-service (docs/08 P5) | `docker compose exec -T postgres psql -U tms -d postgres < infra/postgres/add-academic-db.sql` rồi `pnpm migrate:all` (`pnpm dev:host` tự chạy bước này) |
 | Tải minh chứng báo 503 | Chưa cấu hình nơi lưu file | Đặt `FILE_DATA_KEY` (`pnpm setup:env`) và `FIREBASE_DATABASE_URL`; khi dùng emulator thêm `FIREBASE_DATABASE_EMULATOR_HOST` (docs/02 §9c) |
 | Docker chạy chậm, hết RAM | Quá nhiều container | Tăng RAM trong Docker Desktop, hoặc chỉ bật các service cần thiết |

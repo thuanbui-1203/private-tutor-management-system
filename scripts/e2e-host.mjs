@@ -24,7 +24,10 @@ const dotenv = Object.fromEntries(
     .filter(Boolean)
     .map(([, k, v]) => [k, v]),
 );
-const DEFAULT_DB = { TUTOR_DB_URL: 'postgresql://tutor:tutor@postgres:5432/tutor_db' };
+const DEFAULT_DB = {
+  TUTOR_DB_URL: 'postgresql://tutor:tutor@postgres:5432/tutor_db',
+  ACADEMIC_DB_URL: 'postgresql://academic:academic@postgres:5432/academic_db',
+};
 const db = (key) => (dotenv[key] ?? DEFAULT_DB[key]).replace('@postgres:5432', '@127.0.0.1:25432');
 const onHost = (port) => `http://127.0.0.1:${port}`;
 
@@ -83,6 +86,7 @@ const APPS = {
       SCHEDULE_SERVICE_URL: onHost(23004),
       BILLING_SERVICE_URL: onHost(23006),
       TUTOR_SERVICE_URL: onHost(23009),
+      ACADEMIC_SERVICE_URL: onHost(23005),
     },
   },
   // The same settings as docker-compose.e2e.yml.
@@ -90,6 +94,18 @@ const APPS = {
     port: 23009,
     env: {
       DATABASE_URL: db('TUTOR_DB_URL'),
+      FIREBASE_DATABASE_URL: 'http://127.0.0.1:29002?ns=demo-tms-default-rtdb',
+      FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:29002',
+      FILE_DATA_KEY: 'ZTJlLWZpbGUta2V5LW9ubHktMzItYnl0ZXMtbG9uZyE=',
+    },
+  },
+  academic: {
+    port: 23005,
+    env: {
+      DATABASE_URL: db('ACADEMIC_DB_URL'),
+      CLASS_SERVICE_URL: onHost(23003),
+      SCHEDULE_SERVICE_URL: onHost(23004),
+      STUDENT_SERVICE_URL: onHost(23002),
       FIREBASE_DATABASE_URL: 'http://127.0.0.1:29002?ns=demo-tms-default-rtdb',
       FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:29002',
       FILE_DATA_KEY: 'ZTJlLWZpbGUta2V5LW9ubHktMzItYnl0ZXMtbG9uZyE=',
@@ -108,6 +124,7 @@ const APPS = {
       BILLING_SERVICE_URL: onHost(23006),
       AUDIT_SERVICE_URL: onHost(23008),
       TUTOR_SERVICE_URL: onHost(23009),
+      ACADEMIC_SERVICE_URL: onHost(23005),
     },
   },
 };
@@ -198,7 +215,15 @@ process.on('SIGINT', () => void finish(130));
 
 compose('down', '-v');
 await must(
-  sh('pnpm', ['--filter', '@tms/contracts', '--filter', '@tms/common', 'build']),
+  sh('pnpm', [
+    '--filter',
+    '@tms/contracts',
+    '--filter',
+    '@tms/common',
+    '--filter',
+    '@tms/files',
+    'build',
+  ]),
   'building packages',
 );
 for (const name of Object.keys(APPS)) {

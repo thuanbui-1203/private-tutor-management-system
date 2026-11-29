@@ -17,6 +17,7 @@ export interface FileStorage {
   close?(): void;
 }
 
+/** Nest injection token for the list of storages, newest first: new files go to the first. */
 export const FILE_STORAGES = Symbol('FILE_STORAGES');
 
 /** 512 KB per part: well under the 10 MB string and 16 MB write limits. */
@@ -49,37 +50,61 @@ export class FileCipher {
   }
 }
 
+/** The database calls RtdbFileStorage makes: a narrow seam so tests can use a plain map. */
+export interface BlobDatabase {
+  set(path: string, value: Record<string, string>): Promise<void>;
+  get(path: string): Promise<Record<string, string> | null>;
+  remove(path: string): Promise<void>;
+  close?(): void;
+}
+
+/** BlobDatabase over the Firebase Admin SDK. */
+export function adminBlobDatabase(db: Database): BlobDatabase {
+  return {
+    set: (path, value) => db.ref(path).set(value),
+    get: async (path) => (await db.ref(path).get()).val() as Record<string, string> | null,
+    remove: (path) => db.ref(path).remove(),
+    close: () => db.goOffline(),
+  };
+}
+
 /**
- * Firebase Realtime Database as file storage. Only this service reaches it (Admin SDK); the
+ * Firebase Realtime Database as file storage. Only backend services reach it (Admin SDK); the
  * database rules deny every client. Paths are sharded by the first byte of the id so no single
- * node grows without bound: `/blobs/<shard>/<fileId>/<n>`.
+ * node grows without bound: `/blobs/<shard>/<fileId>/<n>`. File ids are UUIDs, so services that
+ * share the database never collide; each keeps its own metadata table.
  */
 export class RtdbFileStorage implements FileStorage {
   readonly location: string;
 
   constructor(
-    private readonly db: Database,
+    private readonly db: BlobDatabase,
     private readonly cipher: FileCipher,
     instance = 'default',
   ) {
     this.location = `rtdb:${instance}`;
   }
 
-  /** From env: FIREBASE_DATABASE_URL (+ FIREBASE_DATABASE_EMULATOR_HOST locally). */
-  static fromEnv(env: NodeJS.ProcessEnv = process.env): RtdbFileStorage | undefined {
+  /**
+   * From env: FIREBASE_DATABASE_URL (+ FIREBASE_DATABASE_EMULATOR_HOST locally) and
+   * FILE_DATA_KEY. `appName` names this service's Firebase app, e.g. `tutor-files`.
+   */
+  static fromEnv(
+    appName: string,
+    env: NodeJS.ProcessEnv = process.env,
+  ): RtdbFileStorage | undefined {
     const cipher = FileCipher.fromEnv(env.FILE_DATA_KEY);
     const databaseURL = env.FIREBASE_DATABASE_URL;
     if (!cipher || !databaseURL) return undefined;
-    const name = 'tutor-files';
     const app: App =
-      getApps().find((a) => a.name === name) ??
+      getApps().find((a) => a.name === appName) ??
       initializeApp(
         env.FIREBASE_DATABASE_EMULATOR_HOST
           ? { projectId: env.FIREBASE_PROJECT_ID, databaseURL }
           : { projectId: env.FIREBASE_PROJECT_ID, databaseURL, credential: applicationDefault() },
-        name,
+        appName,
       );
-    return new RtdbFileStorage(getDatabase(app), cipher);
+    return new RtdbFileStorage(adminBlobDatabase(getDatabase(app)), cipher);
   }
 
   private path(fileId: string) {
@@ -92,15 +117,12 @@ export class RtdbFileStorage implements FileStorage {
     for (let at = 0; at < data.length; at += PART_BYTES, n++) {
       parts[String(n)] = this.cipher.seal(data.subarray(at, at + PART_BYTES), `${fileId}:${n}`);
     }
-    await this.db.ref(this.path(fileId)).set(parts);
+    await this.db.set(this.path(fileId), parts);
     return n;
   }
 
   async get(fileId: string, parts: number): Promise<Buffer> {
-    const value = (await this.db.ref(this.path(fileId)).get()).val() as Record<
-      string,
-      string
-    > | null;
+    const value = await this.db.get(this.path(fileId));
     if (!value) throw new Error(`file ${fileId} has no content`);
     const out: Buffer[] = [];
     for (let n = 0; n < parts; n++) {
@@ -111,22 +133,52 @@ export class RtdbFileStorage implements FileStorage {
   }
 
   async delete(fileId: string): Promise<void> {
-    await this.db.ref(this.path(fileId)).remove();
+    await this.db.remove(this.path(fileId));
   }
 
   /** Closes the connection, so the process can exit. */
   close(): void {
-    this.db.goOffline();
+    this.db.close?.();
   }
 }
 
 export const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
-/** What the bytes are, from their first bytes: never trust the name or the declared type. */
-export function sniff(data: Buffer): 'application/pdf' | 'image/png' | 'image/jpeg' | undefined {
-  if (data.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
+/** Kinds of file recognised from their bytes. */
+export const PDF = 'application/pdf';
+export const PNG = 'image/png';
+export const JPEG = 'image/jpeg';
+export const GIF = 'image/gif';
+export const WEBP = 'image/webp';
+export const MP3 = 'audio/mpeg';
+export const WAV = 'audio/wav';
+export const OGG = 'audio/ogg';
+export const M4A = 'audio/mp4';
+export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
+const OFFICE: Record<string, string> = { docx: DOCX, xlsx: XLSX, pptx: PPTX };
+const ascii = (data: Buffer, from: number, to: number) =>
+  data.subarray(from, to).toString('latin1');
+
+/**
+ * What the bytes are, from their first bytes: never trust the declared type. The name is used
+ * only to tell apart Office files, which are all zip archives inside.
+ */
+export function sniff(data: Buffer, name = ''): string | undefined {
+  if (ascii(data, 0, 5) === '%PDF-') return PDF;
   if (data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
-    return 'image/png';
-  if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'image/jpeg';
+    return PNG;
+  if (data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return JPEG;
+  if (ascii(data, 0, 6) === 'GIF87a' || ascii(data, 0, 6) === 'GIF89a') return GIF;
+  if (ascii(data, 0, 4) === 'RIFF' && ascii(data, 8, 12) === 'WEBP') return WEBP;
+  if (ascii(data, 0, 4) === 'RIFF' && ascii(data, 8, 12) === 'WAVE') return WAV;
+  if (ascii(data, 0, 4) === 'OggS') return OGG;
+  if (ascii(data, 0, 3) === 'ID3' || (data[0] === 0xff && (data[1] & 0xe0) === 0xe0)) return MP3;
+  if (ascii(data, 4, 8) === 'ftyp') return M4A;
+  if (data.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) {
+    return OFFICE[name.toLowerCase().split('.').pop() ?? ''];
+  }
   return undefined;
 }

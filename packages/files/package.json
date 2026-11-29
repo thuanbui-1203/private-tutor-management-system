@@ -1,0 +1,36 @@
+{
+  "name": "@tms/files",
+  "version": "0.1.0",
+  "private": true,
+  "description": "File storage shared by TMS services: the FileStorage port, encrypted Realtime Database storage, and upload checks (docs/07 §5)",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@nestjs/common": "catalog:",
+    "firebase-admin": "catalog:",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:"
+  },
+  "devDependencies": {
+    "@types/jest": "catalog:",
+    "@types/node": "catalog:",
+    "jest": "catalog:",
+    "ts-jest": "catalog:",
+    "typescript": "catalog:"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/test"
+    ],
+    "testRegex": "\\.spec\\.ts$"
+  }
+}

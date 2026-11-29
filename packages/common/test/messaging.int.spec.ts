@@ -26,7 +26,7 @@ import {
 const PG_ADMIN =
   process.env.TEST_PG_ADMIN_URL ?? 'postgresql://tms:tms_secret@localhost:5432/postgres';
 const AMQP_URL = process.env.TEST_AMQP_URL ?? 'amqp://tms:tms_dev@localhost:5672';
-const SERVICE = 'academic' as const; // not deployed (BR-SYS-03), so its queues are free for tests
+const SERVICE = 'notification' as const; // not deployed (BR-SYS-03), so its queues are free for tests
 const RETRY_DELAYS = [100, 100, 100];
 const quiet = { log: () => undefined, warn: () => undefined, error: () => undefined };
 const classId = '00000000-0000-4000-8000-000000000004';

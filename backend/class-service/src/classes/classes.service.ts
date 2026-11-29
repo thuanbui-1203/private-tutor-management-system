@@ -15,7 +15,9 @@ import {
 } from '@tms/common';
 import {
   isCentreRole,
+  type InternalClassRosterResponse,
   type InternalOpenClassesResponse,
+  type InternalStudentClassesResponse,
   type InternalStudentTutorsResponse,
 } from '@tms/contracts';
 import { z } from 'zod';
@@ -29,6 +31,8 @@ const exec = (tx: Tx) => tx as unknown as SqlExecutor;
 export const SEAT_HOLDING = ['PENDING', 'AWAITING_PAYMENT', 'ACTIVE'] as const;
 /** Enrollment statuses a Class closure withdraws (BR-CL-05). */
 const LIVE = ['PENDING', 'AWAITING_PAYMENT', 'ACTIVE', 'PAUSED'] as const;
+/** Enrollments whose Student joined the Class (StudentEnrolled was published), now or before. */
+const JOINED = ['AWAITING_PAYMENT', 'ACTIVE', 'PAUSED', 'WITHDRAWN'] as const;
 
 const fee = {
   feeType: z.enum(['PER_SESSION', 'MONTHLY']),
@@ -321,6 +325,45 @@ export class ClassesService {
       distinct: ['tutorId'],
     });
     return { studentId, tutorIds: rows.map((r) => r.tutorId) };
+  }
+
+  /**
+   * academic-service's first copy of a Class (docs/08 §5.1): its Tutor and everyone who joined it
+   * (StudentEnrolled was published for them). PENDING and REJECTED Enrollments never joined.
+   */
+  async rosterOf(classId: string): Promise<InternalClassRosterResponse> {
+    const c = await this.prisma.class.findUnique({
+      where: { id: classId },
+      include: {
+        enrollments: {
+          where: { status: { in: [...JOINED] } },
+          orderBy: { studentName: 'asc' },
+        },
+      },
+    });
+    if (!c) throw new NotFoundException('class not found');
+    const day = (d: Date) => d.toISOString().slice(0, 10);
+    return {
+      classId: c.id,
+      tutorId: c.tutorId,
+      kind: c.kind,
+      open: c.status === 'OPEN',
+      members: c.enrollments.map((e) => ({
+        studentId: e.studentId,
+        studentName: e.studentName,
+        joinedAt: day(e.joinedAt),
+        leftAt: e.status === 'WITHDRAWN' ? day(e.leftAt ?? e.updatedAt) : null,
+      })),
+    };
+  }
+
+  /** academic-service: every Class this Student joined, as in `rosterOf`. */
+  async classesOf(studentId: string): Promise<InternalStudentClassesResponse> {
+    const rows = await this.prisma.enrollment.findMany({
+      where: { studentId, status: { in: [...JOINED] } },
+      select: { classId: true },
+    });
+    return { studentId, classIds: rows.map((r) => r.classId) };
   }
 
   private publishFee(

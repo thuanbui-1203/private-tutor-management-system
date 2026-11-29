@@ -87,8 +87,8 @@ describe('audit-service (#54)', () => {
     const url = (s: Server) => `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
     process.env.IDENTITY_SERVICE_URL = url(servers[0]);
     process.env.STUDENT_SERVICE_URL = url(servers[1]);
-    // Nothing listens on port 1: class, schedule and billing are "down".
-    for (const s of ['CLASS', 'SCHEDULE', 'BILLING'])
+    // Nothing listens on port 1: class, schedule, billing, tutor and academic are "down".
+    for (const s of ['CLASS', 'SCHEDULE', 'BILLING', 'TUTOR', 'ACADEMIC'])
       process.env[`${s}_SERVICE_URL`] = 'http://127.0.0.1:1';
 
     const { AppModule } = await import('../src/app.module');
@@ -218,7 +218,7 @@ describe('audit-service (#54)', () => {
       .set(admin)
       .expect(200);
     expect(body.records.map((r: ChangeRecord) => r.service)).toEqual(['student', 'identity']);
-    expect(body.unavailable.sort()).toEqual(['billing', 'class', 'schedule']);
+    expect(body.unavailable.sort()).toEqual(['academic', 'billing', 'class', 'schedule', 'tutor']);
     await http().get('/audit/changes').set(as('PARENT')).expect(403);
   });
 });

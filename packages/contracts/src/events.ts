@@ -111,7 +111,7 @@ export const EVENT_CATALOG = {
   ClassCreated: define({
     routingKey: 'class.created',
     producer: 'class',
-    consumers: ['billing', 'schedule'],
+    consumers: ['billing', 'schedule', 'academic'],
     data: z
       .object({
         classId: Id,
@@ -140,7 +140,7 @@ export const EVENT_CATALOG = {
   ClassUpdated: define({
     routingKey: 'class.updated',
     producer: 'class',
-    consumers: ['billing', 'schedule'],
+    consumers: ['billing', 'schedule', 'academic'],
     data: z.object({
       classId: Id,
       tutorId: Id,
@@ -155,13 +155,13 @@ export const EVENT_CATALOG = {
   ClassClosed: define({
     routingKey: 'class.closed',
     producer: 'class',
-    consumers: ['schedule'],
+    consumers: ['schedule', 'academic'],
     data: z.object({ classId: Id }),
   }),
   StudentEnrolled: define({
     routingKey: 'enrollment.enrolled',
     producer: 'class',
-    consumers: ['schedule', 'billing', 'student'],
+    consumers: ['schedule', 'billing', 'student', 'academic'],
     data: z
       .object({
         enrollmentId: Id,
@@ -208,7 +208,7 @@ export const EVENT_CATALOG = {
   StudentWithdrawn: define({
     routingKey: 'enrollment.withdrawn',
     producer: 'class',
-    consumers: ['schedule', 'billing'],
+    consumers: ['schedule', 'billing', 'academic'],
     data: z.object({ enrollmentId: Id, classId: Id, studentId: Id, reason: WithdrawReason }),
   }),
   SessionScheduled: define({
@@ -253,7 +253,7 @@ export const EVENT_CATALOG = {
   SessionChanged: define({
     routingKey: 'session.changed',
     producer: 'schedule',
-    consumers: ['class', 'tutor'],
+    consumers: ['class', 'tutor', 'academic'],
     data: z
       .object({
         sessionId: Id,
@@ -287,7 +287,7 @@ export const EVENT_CATALOG = {
   AttendanceCorrected: define({
     routingKey: 'attendance.corrected',
     producer: 'schedule',
-    consumers: ['billing'],
+    consumers: ['billing', 'academic'],
     data: z
       .object({
         sessionId: Id,

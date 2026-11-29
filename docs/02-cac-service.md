@@ -11,7 +11,7 @@
 | 2 | `student-service` | 3002 | PostgreSQL `student_db` | Hồ sơ học sinh, phụ huynh | ✔ |
 | 3 | `class-service` | 3003 | PostgreSQL `class_db` | Lớp học, học phí, ghi danh | ✔ |
 | 4 | `schedule-service` | 3004 | PostgreSQL `schedule_db` | Lịch, buổi học, điểm danh | ✔ |
-| 5 | `academic-service` | 3005 | MongoDB `academic_db` | Bài tập, điểm, nhận xét | Tùy chọn (BR-SYS-03) |
+| 5 | `academic-service` | 3005 | PostgreSQL `academic_db` + Firebase Realtime Database (file) | Lớp học trực tuyến: nội dung buổi, tài liệu, bài tập, bài nộp, chấm điểm, tiến trình (§7, docs/08 §5.1) | ✔ |
 | 6 | `billing-service` | 3006 | PostgreSQL `billing_db` | Hóa đơn, thanh toán, công nợ | ✔ |
 | 7 | `notification-service` | 3007 | PostgreSQL `notification_db` + Redis | Gửi email, SMS, Zalo, push | Tùy chọn (BR-SYS-03) |
 | 8 | `audit-service` | 3008 | PostgreSQL `audit_db` | Nhật ký kiểm toán: Access record, tra Change record ([ADR-0005](adr/0005-audit-log.md)) | ✔ |
@@ -23,7 +23,6 @@
 |---|---|---|
 | PostgreSQL 18 (container) | 5432 | Một container, mỗi service một database và một login role riêng ([ADR-0003](adr/0003-postgresql-database-per-service.md)) |
 | Firebase Authentication (dịch vụ ngoài) | – | Lưu mật khẩu, đăng nhập, cấp ID token ([ADR-0004](adr/0004-firebase-authentication.md)); gói Spark miễn phí |
-| MongoDB 7 (chưa có trong compose) | 27017 | Cho academic-service, chỉ thêm nếu còn thời gian (BR-SYS-03) |
 | RabbitMQ 4.2 | 5672 / 15672 (UI) | Message broker, exchange `tms.events`, `tms.audit` và `tms.dlx` loại topic; user `tms` |
 | Redis 7.4 | 6379 | Rate limit, cache, delayed job (BullMQ) |
 | Mailpit | 1025 (SMTP) / 8025 (UI) | Hộp thư giả để test email ở môi trường dev |
@@ -59,7 +58,8 @@
 | `/billing/**` | billing-service | ID token có claim `userId` + `role` |
 | `/audit/**` | audit-service | Như trên (chỉ ADMIN, service tự kiểm tra) |
 | `/tutors/**` (kể cả danh bạ `/tutors/directory`) | tutor-service | Như trên |
-| `/academic/**`, `/notifications/**`, `/webhooks/**` | – | Trả 501 (ngoài phạm vi MVP, BR-SYS-03) |
+| `/academic/**` | academic-service | Như trên (quyền theo lớp, BR-AC-03, service tự kiểm tra) |
+| `/notifications/**`, `/webhooks/**` | – | Trả 501 (ngoài phạm vi MVP, BR-SYS-03) |
 | Mọi đường dẫn có đoạn `internal` | – | Trả 404: API nội bộ không bao giờ đi qua gateway |
 
 **Cách gateway xử lý một request** (`backend/api-gateway/src/gateway`):
@@ -101,6 +101,8 @@ Gateway chỉ chuyển claim `role` xuống (`X-User-Role`); **mỗi service t�
 | Catalog lớp, danh bạ gia sư (mọi vai trò đã đăng nhập), yêu cầu học | `GET /classes/catalog`, `/tutors/directory/**`, `GET /learning-requests` | ✔ | ✔ |
 | Ghép gia sư: nhận yêu cầu, đề xuất 1–3 gia sư, xếp học thử, đổi gia sư, ghi danh chính thức, hủy | `/learning-requests/{id}/take`, `/matches` (không kèm `payRate`), `/choose`, `/trial`, `/switch-tutor`, `/enroll`, `/cancel` | ✔ | ✔ |
 | Đơn giá công của đề xuất (thành `PayRate` lớp học thử, C3): Giáo vụ gửi `payRate` → 403 `PAY_RATE_ADMIN_ONLY` | `PUT /learning-requests/{id}/matches/{matchId}/pay-rate`, `payRate` trong `/matches` | ✔ | 403 |
+| Lớp học trực tuyến: xem nội dung buổi, tài liệu, bài tập, bài nộp, tiến trình của mọi lớp | `GET /academic/**` | ✔ | ✔ |
+| Ghi nội dung buổi, link phòng học, tài liệu, giao bài, chấm bài (gia sư của lớp và Admin, BR-AC-03) | `PUT /academic/classes/{id}/meeting`, `PUT /academic/sessions/{id}/note`, `POST /academic/classes/{id}/materials`, `/assignments`, `POST /academic/submissions/{id}/grade` | ✔ | 403 (Giáo vụ không dạy) |
 
 Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Frontend ẩn các mục bị cấm khỏi menu của Giáo vụ và chặn mở thẳng đường dẫn (`staffMayOpen` trong `frontend/src/lib/nav.ts`), nhưng đó chỉ là trải nghiệm; quyền thật do service quyết định.
 ---
@@ -190,6 +192,7 @@ Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Front
 | POST | `/classes/{id}/close` | Đóng lớp: mọi ghi danh còn hiệu lực → `WITHDRAWN` (lý do `CLASS_CLOSED`, mỗi ghi danh một `StudentWithdrawn`), rồi `ClassClosed` (BR-CL-05). Lớp học thử → 422 `TRIAL_CLASS` (đóng theo yêu cầu học: ghi danh chính thức, đổi gia sư, hủy) | TUTOR (chủ sở hữu), ADMIN, STAFF |
 | GET | `/classes/{id}/students` | Học sinh đang giữ chỗ hoặc tạm nghỉ trong lớp | TUTOR (chủ sở hữu), ADMIN, STAFF |
 | GET | `/internal/tutors/{id}/open-classes` | Lớp đang mở của giáo viên, cho identity-service trước khi vô hiệu hóa (BR-CL-08) | Nội bộ |
+| GET | `/internal/classes/{id}/roster`, `/internal/students/{id}/classes` | DTO `InternalClassRosterResponse` (lớp, gia sư, `kind`, mở / đóng, mọi học sinh đã vào lớp kèm `leftAt`; ghi danh `PENDING`, `REJECTED` chưa từng vào lớp) và `InternalStudentClassesResponse`, cho academic-service chép lớp có từ trước (docs/08 §5.1) | Nội bộ |
 | GET | `/internal/students/{id}/tutors` | DTO `InternalStudentTutorsResponse`: giáo viên của các lớp em đang có ghi danh còn hiệu lực (`PENDING`, `AWAITING_PAYMENT`, `ACTIVE`, `PAUSED`), cho student-service trước khi giáo viên sửa học sinh (BR-ST-09) | Nội bộ |
 | POST | `/classes/{id}/enrollments` | Ghi danh học sinh của trung tâm. Admin, Giáo vụ ghi danh bất kỳ học sinh nào vào lớp của bất kỳ giáo viên nào; giáo viên ghi danh theo cùng quy tắc như khi sửa học sinh (BR-ST-09): không có giáo viên nào khác đang dạy em (ghi danh còn hiệu lực ở lớp của người khác, kể cả `PENDING`), và chính mình đang dạy em (ghi danh `AWAITING_PAYMENT` / `ACTIVE` / `PAUSED` ở lớp mình) hoặc là người đã thêm em (student-service `.../access` trả `tutor` và `addedRecord`); giáo viên chỉ từng dạy em (học sinh đã rời lớp, ghi danh `AWAITING_PAYMENT` quá hạn) không ghi danh lại được. Học sinh khác → 422 như học sinh không tồn tại, kể cả khi em đang `PAUSED` / `DROPPED` (kiểm tra quyền trước trạng thái, để không lộ trạng thái; docs/08 P1). Gia sư của lớp chưa `VERIFIED` → 422 `TUTOR_NOT_VERIFIED` (BR-TU-01, bản sao từ `TutorStatusChanged`). Học sinh dưới 18 tuổi chưa có phụ huynh chính (`guardianRequired` từ student-service) vào lớp có thu phí → 422 `GUARDIAN_REQUIRED` (BR-ST-11; ghi danh `PENDING` cũng bị `REJECTED` khi đối soát; lớp học thử miễn phí được miễn qua `needsGuardian`). Lớp học thử (`kind = TRIAL`) → 422 `TRIAL_CLASS`: học sinh vào lớp đó qua yêu cầu học (docs/08 §4.2); ghi danh ở lớp học thử cũng không tính là "đang dạy" khi xét quyền giáo viên. Trả `201` với `status = ACTIVE` (lớp `PER_SESSION`) hoặc `AWAITING_PAYMENT` (lớp `MONTHLY`); trả `202` với `PENDING` khi Student Service không phản hồi (giáo viên yêu cầu thì `requested_by_tutor` được kiểm tra lại khi đối soát; ghi danh `PENDING` có từ trước migration được gán cho giáo viên của lớp để cũng được kiểm tra) | TUTOR, ADMIN, STAFF |
 | PATCH | `/classes/{id}/enrollments/{eid}` | `status`: `PAUSED` (từ ACTIVE), `ACTIVE` (từ PAUSED), `WITHDRAWN` (lý do `REQUESTED`, phát `StudentWithdrawn`); chuyển khác → 409 | TUTOR (chủ sở hữu), ADMIN, STAFF |
@@ -222,7 +225,7 @@ Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Front
 **Phát event:** `ClassCreated` (kèm `kind`; lớp học thử kèm `trialPay` = đơn giá công của đề xuất), `ClassUpdated`, `ClassClosed`, `StudentEnrolled` (kèm `tutorId` của lớp, để student-service biết giáo viên nào dạy học sinh nào, và `classKind`), `StudentWithdrawn`
 **Nhận event:** `StudentStatusChanged` (tạm dừng hoặc rút ghi danh), `EnrollmentConfirmed` (ghi `roster_confirmed_at`), `EnrollmentSyncFailed` (giao dịch bù trừ), `PaymentReceived` (kích hoạt ghi danh `AWAITING_PAYMENT`), `TutorStatusChanged` (BR-TU-01, catalog), `SessionChanged` (`class_sessions`: thứ và giờ của catalog, và buổi học thử đã dạy chưa trước khi nhận đánh giá đầu vào; event cũ đến muộn không ghi đè event mới)
 **Gọi đồng bộ:** student-service
-**Được gọi đồng bộ bởi:** identity-service (`/internal/tutors/{id}/open-classes`), student-service (`/internal/students/{id}/tutors`)
+**Được gọi đồng bộ bởi:** identity-service (`/internal/tutors/{id}/open-classes`), student-service (`/internal/students/{id}/tutors`), academic-service (`/internal/classes/{id}/roster`, `/internal/students/{id}/classes`)
 **Tác vụ định kỳ:** hằng ngày chuyển các ghi danh `AWAITING_PAYMENT` quá `payment_deadline` sang `WITHDRAWN`; đối soát các ghi danh `PENDING` (một ghi danh lỗi không chặn các ghi danh khác; student-service trả 4xx cho quyền của giáo viên → `REJECTED`)
 
 ---
@@ -250,25 +253,42 @@ Không ai tự chọn `STAFF` hay `ADMIN` ở `POST /auth/register` (400). Front
 **Phát event:** `SessionScheduled`, `SessionCancelled`, `SessionRescheduled` (dời buổi: thay cho cặp hủy + tạo mới), `AttendanceRecorded`, `AttendanceCorrected`, `EnrollmentConfirmed`, `SessionChanged` (toàn bộ trạng thái một buổi mỗi khi tạo, mở, hủy, dời hoặc lưu điểm danh, kèm học sinh có mặt / đi muộn; cho bản sao ở class-service và tutor-service, docs/08 §4.1; buổi chuyển `MISSED` không phát vì đã qua, không ảnh hưởng lịch trống hay thống kê). Migration `20261129100000_session_changed_backfill` phát `SessionChanged` cho các buổi chưa kết thúc và các buổi `COMPLETED` có từ trước; các dòng outbox này hẹn 10 phút sau mới gửi (relay bỏ qua dòng có `created_at` ở tương lai) để class-service và tutor-service triển khai cùng lúc kịp khai báo queue
 **Nhận event:** `ClassCreated` / `ClassUpdated` (bản sao lớp `class_view`, kèm `kind`), `StudentEnrolled`, `StudentWithdrawn`, `ClassClosed`
 **Gọi đồng bộ:** student-service `GET /internal/students/{id}/access` (phụ huynh / học sinh xem lịch, lịch sử chuyên cần); lớp và roster lấy từ bản sao cục bộ, không gọi class-service
+**Được gọi đồng bộ bởi:** academic-service `GET /internal/classes/{id}/sessions` (DTO `InternalClassSessionsResponse`: mọi buổi của lớp và điểm danh, để chép lớp có từ trước, docs/08 §5.1)
 **Tác vụ định kỳ:** mỗi giờ chuyển các buổi `SCHEDULED` / `IN_PROGRESS` đã quá giờ kết thúc 24h mà chưa điểm danh sang `MISSED` (BR-SC-06); mỗi ngày sinh thêm buổi cho lịch lặp để luôn đủ 3 tháng
 
 ---
 
 ## 7. Academic Service
 
-**Dữ liệu (MongoDB):** `assignments`, `grades`, `feedbacks`, `processed_events`
+Lớp học trực tuyến và tiến trình ([docs/08 §5.1](08-trung-tam-spec.md), [docs/07 §4](07-gia-su-spec.md)). Cổng 3005, PostgreSQL `academic_db`; nội dung file nằm ở Firebase Realtime Database qua package dùng chung `@tms/files` (như tutor-service, §9c).
+
+**Dữ liệu:** của riêng service: `session_notes` (chủ đề, tóm tắt, dặn dò, link riêng của buổi), `materials` (tệp hoặc link https, gắn lớp hoặc buổi), `assignments` (đề, hướng dẫn, `dueAt`, `allowLate`, `maxScore` mặc định 10), `submissions` (một bài mỗi học sinh mỗi bài tập: văn bản, tối đa 5 tệp, trạng thái, điểm, nhận xét, `onTime` của lần nộp đầu, `actedBy` khi phụ huynh nộp thay), `stored_files` (metadata file và nó gắn vào đâu), link phòng học của lớp trong `academic_classes`. Bản sao: `academic_classes` (lớp và gia sư), `class_members` (ai đã vào lớp, `left_at` khi rút), `class_sessions`, `attendance_records`. Mỗi dòng bản sao có `changed_at`: event cũ đến muộn không ghi đè trạng thái mới.
+
+**Quyền (BR-AC-03):** gia sư của lớp, Giáo vụ, Admin thấy cả lớp; chỉ gia sư của lớp và Admin ghi (Giáo vụ 403). Học sinh và phụ huynh (cả chế độ "Xem như con") gửi `studentId` và chỉ thấy phần của em: hỏi student-service `GET /internal/students/{id}/access` (quan hệ `self`, `primary-parent`, `secondary-parent`) và em phải có trong `class_members`. Người ngoài (gia sư lớp khác, học sinh lớp khác, phụ huynh không liên quan) nhận **404**, không phải 403. Học sinh đã rút khỏi lớp vẫn xem bài cũ của mình, không nộp bài mới (422 `NOT_IN_CLASS`); lớp đã đóng chỉ còn xem (422 `CLASS_CLOSED`).
 
 | Method | Endpoint | Mô tả | Quyền |
 |---|---|---|---|
-| POST | `/academic/assignments` | Giao bài tập | TUTOR |
-| GET | `/academic/classes/{id}/assignments` | Danh sách bài tập | TUTOR, STUDENT, PARENT |
-| POST | `/academic/grades` | Nhập điểm | TUTOR |
-| GET | `/academic/students/{id}/grades` | Điểm của học sinh | TUTOR, PARENT, STUDENT |
-| POST | `/academic/feedbacks` | Nhận xét buổi học | TUTOR |
-| GET | `/academic/students/{id}/report?month=` | Báo cáo tiến độ tháng | TUTOR, PARENT |
+| POST | `/academic/files` | Tải một tệp (`name`, `contentBase64`): ảnh (JPG, PNG, GIF, WEBP), PDF, Word / Excel / PowerPoint, âm thanh (MP3, M4A, WAV, OGG), nhận theo byte đầu; quá 5 MB → 413, loại khác → 422, kho đầy → 507. Trả `id` để gắn vào tài liệu, bài tập, bài nộp hay bài chữa; tệp không được gắn sau một ngày thì bị xóa | Mọi vai trò |
+| GET | `/academic/files/{id}?studentId=` | Tải tệp (attachment): người tải lên, hoặc ai xem được thứ tệp đó gắn vào; bài nộp và bài chữa chỉ gia sư / Giáo vụ / Admin và chính học sinh đó | Như trên |
+| GET | `/academic/classes/{id}?studentId=` | Lớp: `view` (`class` / `student`), `canTeach`, link phòng học, roster (gia đình chỉ thấy em) | Mọi vai trò (theo BR-AC-03) |
+| PUT | `/academic/classes/{id}/meeting` | Link phòng học của lớp; chỉ `https` trên `meet.google.com`, `zoom.us`, `*.zoom.us` (BR-AC-02) | TUTOR (lớp mình), ADMIN |
+| GET | `/academic/classes/{id}/sessions?studentId=` | Các buổi (từ bản sao) kèm nội dung buổi; gia đình chỉ thấy buổi từ khi vào lớp và chỉ nhận link từ 15 phút trước giờ học đến hết buổi (`joinOpensAt`); bấm link không phải điểm danh | Như trên |
+| PUT | `/academic/sessions/{id}/note` | Chủ đề, tóm tắt sau buổi, dặn dò, link riêng của buổi (ghi đè link lớp) | TUTOR (lớp mình), ADMIN |
+| GET / POST | `/academic/classes/{id}/materials` | Tài liệu: `FILE` (một tệp đã tải) hoặc `LINK` (https, Drive / YouTube...), gắn lớp hoặc một buổi (`sessionId`) | Đọc: như trên. Ghi: TUTOR, ADMIN |
+| DELETE | `/academic/materials/{id}` | Xóa tài liệu và tệp | TUTOR, ADMIN |
+| GET / POST | `/academic/classes/{id}/assignments` | Bài tập. Lớp: kèm số đã nộp / chờ chấm / đã chấm; gia đình: kèm trạng thái của em | Đọc: như trên. Ghi: TUTOR, ADMIN |
+| GET | `/academic/assignments/{id}?studentId=` | Đề bài và bài làm: cả lớp (mỗi thành viên một dòng, chưa nộp là `NOT_SUBMITTED`) hoặc chỉ của em | Như trên |
+| DELETE | `/academic/assignments/{id}` | Chỉ khi chưa ai nộp (409) | TUTOR, ADMIN |
+| PUT | `/academic/assignments/{id}/submission` | Nộp hoặc nộp lại (`studentId`, `text`, tối đa 5 `fileIds`). Trước `dueAt` → `SUBMITTED`; sau `dueAt` → `LATE` nếu `allowLate` hoặc bài bị trả lại, không thì 422 `DEADLINE_PASSED`; đã chấm → 409 `ALREADY_GRADED`. Hai yêu cầu cùng lúc vẫn chỉ một bài nộp | STUDENT (bản thân), PARENT (con, ghi `actedBy`) |
+| POST | `/academic/submissions/{id}/grade` | `GRADE` (điểm 0..`maxScore`, nhận xét, tệp chữa) → `GRADED` và phát `GradeRecorded` (điểm quy về thang 10); `RETURN` (bắt buộc nhận xét) → `RETURNED` để làm lại | TUTOR (lớp mình), ADMIN |
+| GET | `/academic/students/{id}/todo` | Bài cần làm (chưa nộp, cần làm lại) theo hạn nộp, kèm `overdue`, `canSubmit`; bài đã nộp / đã chấm kèm điểm và nhận xét | Gia đình của em; TUTOR (chỉ lớp mình, 404 nếu không dạy em); ADMIN, STAFF |
+| GET | `/academic/students/{id}/progress?month=&classId=` | Tiến trình / báo cáo tháng: tỷ lệ chuyên cần (có mặt + đi muộn / buổi đã điểm danh, từ `AttendanceRecorded` / `AttendanceCorrected`), tỷ lệ nộp đúng hạn (bài đã đến hạn trong tháng), điểm thang 10 và xu hướng so với tháng trước (`UP`, `DOWN`, `FLAT`), nội dung các buổi | Như trên |
 
-**Phát event:** `GradeRecorded`, `MonthlyReportGenerated`
-**Nhận event:** `AttendanceRecorded` (mở form nhận xét)
+**Trạng thái bài nộp:** `NOT_SUBMITTED` (không có dòng) → `SUBMITTED` | `LATE` → `GRADED`, hoặc `RETURNED` → nộp lại → `SUBMITTED` | `LATE`. `onTime` chỉ theo lần nộp đầu, nên nộp lại không đổi tỷ lệ đúng hạn.
+
+**Phát event:** `GradeRecorded`. **Nhận event:** `ClassCreated` (bản sao lớp đầy đủ từ đầu), `ClassUpdated` (đổi gia sư), `ClassClosed`, `StudentEnrolled`, `StudentWithdrawn` (`SYNC_FAILED` thì xóa khỏi `class_members`), `SessionChanged`, `AttendanceRecorded`, `AttendanceCorrected`.
+**Gọi đồng bộ:** student-service `GET /internal/students/{id}/access`; class-service `GET /internal/classes/{id}/roster` và `GET /internal/students/{id}/classes`, schedule-service `GET /internal/classes/{id}/sessions`: lần đầu gặp một lớp có từ trước khi có academic-service (chưa có bản sao đầy đủ, `synced_at` null), service chép cả lớp, roster, buổi và điểm danh về rồi mới trả lời; sau đó chỉ dùng event. Lớp class-service không biết → 404; class-service hay schedule-service không trả lời → 503.
+**Biến môi trường:** `CLASS_SERVICE_URL`, `SCHEDULE_SERVICE_URL`, `STUDENT_SERVICE_URL`, `FIREBASE_DATABASE_URL`, `FIREBASE_DATABASE_EMULATOR_HOST` (emulator), `FILE_DATA_KEY` (cùng khóa với tutor-service), `FILE_QUOTA_BYTES` (mặc định 500 MB). Mỗi thay đổi ghi Change record (`file.upload`, `class.meeting`, `session-note.*`, `material.*`, `assignment.*`, `submission.*`).
 
 ---
 
@@ -368,7 +388,7 @@ Hồ sơ gia sư và việc xác minh ([docs/07](07-gia-su-spec.md) §2). Cổng
 
 **Trạng thái:** `DRAFT → SUBMITTED → VERIFIED | NEEDS_CHANGES | REJECTED`; `VERIFIED ↔ SUSPENDED`. Hồ sơ `SUBMITTED`, `REJECTED`, `SUSPENDED` không sửa được. Bảng `reviews` chỉ được thêm.
 
-**File:** port `FileStorage`; bản `RtdbFileStorage` chia phần 512 KB, mã hóa AES-256-GCM (`FILE_DATA_KEY`) trước khi ghi `/blobs/<2 ký tự đầu id>/<id>/<n>`. Mỗi file ghi `location`; đọc luôn ở đúng nơi đã ghi, nên thêm nơi lưu mới không phải chuyển file cũ. Tổng dung lượng giới hạn bởi `FILE_QUOTA_BYTES` (mặc định 700 MB). Job mỗi giờ dọn file tải dở.
+**File:** port `FileStorage`; bản `RtdbFileStorage` chia phần 512 KB, mã hóa AES-256-GCM (`FILE_DATA_KEY`) trước khi ghi `/blobs/<2 ký tự đầu id>/<id>/<n>`. Mỗi file ghi `location`; đọc luôn ở đúng nơi đã ghi, nên thêm nơi lưu mới không phải chuyển file cũ. Phần này nằm trong package dùng chung `@tms/files` (`FileStorage`, `RtdbFileStorage`, `FileStore`), academic-service dùng chung; metadata file vẫn ở bảng `stored_files` của từng service. Tổng dung lượng của tutor-service giới hạn bởi `FILE_QUOTA_BYTES` (mặc định 200 MB; academic-service 500 MB, cộng lại 700 MB). Job mỗi giờ dọn file tải dở.
 
 **Phát event:** `TutorStatusChanged`. **Nhận event:** `SessionChanged` (`tutor_sessions`, cho lịch trống thực tế và thống kê; event cũ đến muộn không ghi đè). **Biến môi trường:** `FIREBASE_DATABASE_URL`, `FIREBASE_DATABASE_EMULATOR_HOST` (emulator), `FILE_DATA_KEY`; thiếu thì không tải file lên được (503).
 
@@ -405,11 +425,15 @@ microservices_final/
 │   ├── student-service/
 │   ├── class-service/
 │   ├── schedule-service/
-│   └── billing-service/         # academic / notification: chỉ làm nếu còn thời gian
+│   ├── billing-service/
+│   ├── audit-service/
+│   ├── tutor-service/
+│   └── academic-service/        # notification: chỉ làm nếu còn thời gian
 ├── frontend/                    # Next.js (App Router), cổng 5173, chỉ gọi API Gateway
 ├── packages/
 │   ├── contracts/               # kiểu dữ liệu event và DTO dùng chung (versioned)
-│   └── common/                  # logger, auth guard, health check, outbox helper
+│   ├── common/                  # logger, auth guard, health check, outbox helper
+│   └── files/                   # FileStorage, RtdbFileStorage, FileStore (tutor + academic)
 ├── infra/
 │   ├── rabbitmq/definitions.json
 │   ├── prometheus/prometheus.yml
