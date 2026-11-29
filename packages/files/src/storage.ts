@@ -162,6 +162,24 @@ const OFFICE: Record<string, string> = { docx: DOCX, xlsx: XLSX, pptx: PPTX };
 const ascii = (data: Buffer, from: number, to: number) =>
   data.subarray(from, to).toString('latin1');
 
+/** Brands of an audio-only MPEG-4 file (M4A, audiobook, protected audio, Flash audio). */
+const AUDIO_BRANDS = new Set(['M4A ', 'M4B ', 'M4P ', 'F4A ', 'F4B ']);
+
+/**
+ * Whether an ISO-BMFF file (`ftyp` box first) is audio: its major brand, or one of its
+ * compatible brands, is an audio brand. An MP4 / MOV video has none of them.
+ */
+function isAudioMp4(data: Buffer): boolean {
+  if (data.length < 12) return false;
+  if (AUDIO_BRANDS.has(ascii(data, 8, 12))) return true;
+  const end = Math.min(data.readUInt32BE(0), data.length, 256);
+  // Compatible brands follow the major brand and its 4-byte minor version.
+  for (let at = 16; at + 4 <= end; at += 4) {
+    if (AUDIO_BRANDS.has(ascii(data, at, at + 4))) return true;
+  }
+  return false;
+}
+
 /**
  * What the bytes are, from their first bytes: never trust the declared type. The name is used
  * only to tell apart Office files, which are all zip archives inside.
@@ -176,7 +194,7 @@ export function sniff(data: Buffer, name = ''): string | undefined {
   if (ascii(data, 0, 4) === 'RIFF' && ascii(data, 8, 12) === 'WAVE') return WAV;
   if (ascii(data, 0, 4) === 'OggS') return OGG;
   if (ascii(data, 0, 3) === 'ID3' || (data[0] === 0xff && (data[1] & 0xe0) === 0xe0)) return MP3;
-  if (ascii(data, 4, 8) === 'ftyp') return M4A;
+  if (ascii(data, 4, 8) === 'ftyp') return isAudioMp4(data) ? M4A : undefined;
   if (data.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) {
     return OFFICE[name.toLowerCase().split('.').pop() ?? ''];
   }

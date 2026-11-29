@@ -476,6 +476,19 @@ describe('academic-service: the online classroom (docs/08 §5.1)', () => {
     expect(tutorView.find((s: { sessionId: string }) => s.sessionId === later).meetingUrl).toBe(
       'https://meet.google.com/abc-defg-hij',
     );
+    // The Class page never hands a family the link: only a Session, from 15 minutes before.
+    for (const who of [w.an.user, w.an.parent]) {
+      const { body: room } = await http()
+        .get(`/academic/classes/${w.classId}${fam(w.an)}`)
+        .set(who)
+        .expect(200);
+      expect(room).toMatchObject({ meetingUrl: null, hasMeeting: true });
+    }
+    const { body: tutorRoom } = await http()
+      .get(`/academic/classes/${w.classId}`)
+      .set(w.tutor)
+      .expect(200);
+    expect(tutorRoom.meetingUrl).toBe('https://meet.google.com/abc-defg-hij');
 
     // Every change is a Change record (ADR-0005).
     const { rows } = await env.db.query(
@@ -554,6 +567,158 @@ describe('academic-service: the online classroom (docs/08 §5.1)', () => {
       [w.binh.id],
     );
     expect(rows).toEqual([{ status: 'EXCUSED' }]);
+  });
+
+  it('BR-AC-02/03: a Student who left keeps their old work, but gets no link and nothing newer', async () => {
+    const w = world();
+    await http()
+      .put(`/academic/classes/${w.classId}/meeting`)
+      .set(w.tutor)
+      .send({ meetingUrl: 'https://meet.google.com/abc-defg-hij' })
+      .expect(200);
+    const material = (title: string, fileId: string) =>
+      http()
+        .post(`/academic/classes/${w.classId}/materials`)
+        .set(w.tutor)
+        .send({ title, kind: 'FILE', fileId })
+        .expect(201);
+    const oldFile = (await upload(w.tutor, pdf(), 'cu.pdf').expect(201)).body.id;
+    await material('Tài liệu cũ', oldFile);
+    const old = await assignment(w);
+    // A Session running now, before An leaves: An's family gets its link.
+    const running = randomUUID();
+    await deliver(
+      'SessionChanged',
+      {
+        sessionId: running,
+        classId: w.classId,
+        tutorId: w.tutor['x-user-id'],
+        startAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+        endAt: new Date(Date.now() + HOUR).toISOString(),
+        status: 'SCHEDULED',
+        presentStudentIds: [],
+      },
+      (e, tx) => copies().onSessionChanged(e, tx),
+    );
+    const linkOf = async (sessionId: string) => {
+      const { body } = await http()
+        .get(`/academic/classes/${w.classId}/sessions${fam(w.an)}`)
+        .set(w.an.parent)
+        .expect(200);
+      return body.find((s: { sessionId: string }) => s.sessionId === sessionId);
+    };
+    expect((await linkOf(running)).meetingUrl).toBe('https://meet.google.com/abc-defg-hij');
+
+    await deliver(
+      'StudentWithdrawn',
+      { enrollmentId: randomUUID(), classId: w.classId, studentId: w.an.id, reason: 'REQUESTED' },
+      (e, tx) => copies().onWithdrawn(e, tx),
+    );
+    // After An left: a Session in 5 minutes, a material and an assignment.
+    const soon = randomUUID();
+    await deliver(
+      'SessionChanged',
+      {
+        sessionId: soon,
+        classId: w.classId,
+        tutorId: w.tutor['x-user-id'],
+        startAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+        endAt: new Date(Date.now() + HOUR).toISOString(),
+        status: 'SCHEDULED',
+        presentStudentIds: [],
+      },
+      (e, tx) => copies().onSessionChanged(e, tx),
+    );
+    await http()
+      .put(`/academic/sessions/${soon}/note`)
+      .set(w.tutor)
+      .send({ topic: 'Bài mới', homework: 'Bài 6–10' })
+      .expect(200);
+    const newFile = (await upload(w.tutor, pdf(), 'moi.pdf').expect(201)).body.id;
+    await material('Tài liệu mới', newFile);
+    const fresh = await assignment(w);
+
+    for (const who of [w.an.user, w.an.parent]) {
+      const { body: room } = await http()
+        .get(`/academic/classes/${w.classId}${fam(w.an)}`)
+        .set(who)
+        .expect(200);
+      expect(room.meetingUrl).toBeNull();
+      expect(room.members[0].leftAt).not.toBeNull();
+      const { body: sessions } = await http()
+        .get(`/academic/classes/${w.classId}/sessions${fam(w.an)}`)
+        .set(who)
+        .expect(200);
+      const ids = sessions.map((s: { sessionId: string }) => s.sessionId);
+      expect(ids).toContain(w.sessionId);
+      expect(ids).not.toContain(soon);
+      // Not even the Session that was running when An left.
+      for (const s of sessions) expect(s.meetingUrl).toBeNull();
+      const { body: materials } = await http()
+        .get(`/academic/classes/${w.classId}/materials${fam(w.an)}`)
+        .set(who)
+        .expect(200);
+      expect(materials.map((m: { title: string }) => m.title)).toEqual(['Tài liệu cũ']);
+      const { body: work } = await http()
+        .get(`/academic/classes/${w.classId}/assignments${fam(w.an)}`)
+        .set(who)
+        .expect(200);
+      expect(work.map((a: { id: string }) => a.id)).toEqual([old.id]);
+      await http()
+        .get(`/academic/assignments/${old.id}${fam(w.an)}`)
+        .set(who)
+        .expect(200);
+      await http()
+        .get(`/academic/assignments/${fresh.id}${fam(w.an)}`)
+        .set(who)
+        .expect(404);
+      await http()
+        .get(`/academic/files/${oldFile}${fam(w.an)}`)
+        .set(who)
+        .expect(200);
+      await http()
+        .get(`/academic/files/${newFile}${fam(w.an)}`)
+        .set(who)
+        .expect(404);
+    }
+    // Bình, still in the Class, sees everything new and the link of the coming Session.
+    const { body: binh } = await http()
+      .get(`/academic/classes/${w.classId}/sessions${fam(w.binh)}`)
+      .set(w.binh.user)
+      .expect(200);
+    expect(binh.find((s: { sessionId: string }) => s.sessionId === soon).meetingUrl).toBe(
+      'https://meet.google.com/abc-defg-hij',
+    );
+    await http()
+      .get(`/academic/files/${newFile}${fam(w.binh)}`)
+      .set(w.binh.user)
+      .expect(200);
+  });
+
+  it('on time is decided by the first hand-in: a redo after the due time is LATE but stays on time', async () => {
+    const w = world();
+    const a = await assignment(w);
+    const submit = () =>
+      http()
+        .put(`/academic/assignments/${a.id}/submission`)
+        .set(w.an.user)
+        .send({ studentId: w.an.id, text: 'Bài làm của An' });
+    const first = (await submit().expect(200)).body;
+    expect(first).toMatchObject({ status: 'SUBMITTED', onTime: true });
+    await http()
+      .post(`/academic/submissions/${first.id}/grade`)
+      .set(w.tutor)
+      .send({ action: 'RETURN', comment: 'Làm lại bài 3' })
+      .expect(200);
+    await env.db.query(`UPDATE assignments SET due_at = now() - interval '1 hour' WHERE id = $1`, [
+      a.id,
+    ]);
+    // docs/01 §4: the on-time rate counts the first hand-in; the redo itself is late.
+    expect((await submit().expect(200)).body).toMatchObject({
+      status: 'LATE',
+      onTime: true,
+      attempts: 2,
+    });
   });
 
   it('progress: attendance rate, on-time rate and scores out of 10, for the month', async () => {

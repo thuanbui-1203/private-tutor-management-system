@@ -244,7 +244,12 @@ function MeetingSection({ room, onSaved }: { room: ClassroomView; onSaved(): voi
           </ActionButton>
         </div>
       ) : (
-        <p>{room.meetingUrl ?? 'Chưa có link.'}</p>
+        <p>
+          {room.meetingUrl ??
+            (room.hasMeeting
+              ? 'Lớp đã có link phòng học: nút "Vào lớp" hiện ở từng buổi, từ 15 phút trước giờ học.'
+              : 'Chưa có link.')}
+        </p>
       )}
       {saved && <Notice tone="success">Đã lưu link phòng học.</Notice>}
       <ErrorBox error={error} />

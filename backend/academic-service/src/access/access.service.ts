@@ -15,6 +15,27 @@ export type ClassAccess =
   | { view: 'class'; cls: AcademicClass; canTeach: boolean }
   | { view: 'student'; cls: AcademicClass; member: ClassMember; studentId: string };
 
+/** Vietnam is UTC+7 all year. */
+const VN_OFFSET_MS = 7 * 3_600_000;
+
+/**
+ * When a Student left the Class, or null while they are in it. A withdrawn Student keeps seeing
+ * their own old work, but nothing made after they left and no meeting link (BR-AC-02, BR-AC-03).
+ * `leftAt` is only a date; the StudentWithdrawn event's time (`changedAt`, the member's last
+ * change) is the instant, bounded by the end of that day (Vietnam time) for a member copied
+ * later from class-service's Roster.
+ */
+export function memberUntil(member: Pick<ClassMember, 'leftAt' | 'changedAt'>): Date | null {
+  if (!member.leftAt) return null;
+  const endOfDay = member.leftAt.getTime() + 24 * 3_600_000 - VN_OFFSET_MS;
+  return new Date(Math.min(endOfDay, member.changedAt.getTime()));
+}
+
+/** The start (Vietnam time) of the day a Student joined the Class. */
+export function memberFrom(member: Pick<ClassMember, 'joinedAt'>): Date {
+  return new Date(member.joinedAt.getTime() - VN_OFFSET_MS);
+}
+
 /** Relations to a Student that see the Student's own work. */
 const FAMILY = new Set(['self', 'primary-parent', 'secondary-parent']);
 

@@ -50,6 +50,9 @@ export class FilesService
   }
 
   onApplicationBootstrap(): void {
+    // The default share fell from 700 MB to 200 MB with academic-service: say so loudly if the
+    // credentials already held are above it (docs/06 §5.8).
+    if (process.env.NODE_ENV !== 'test') void this.checkQuota().catch(() => undefined);
     this.startHourlyJob();
   }
 

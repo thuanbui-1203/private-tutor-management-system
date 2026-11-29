@@ -1,3 +1,4 @@
+import { memberFrom, memberUntil } from '../src/access/access.service';
 import { lateness, outOfTen } from '../src/classroom/assignments.service';
 import { isMeetingUrl } from '../src/classroom/schemas';
 
@@ -48,5 +49,24 @@ describe('late work (docs/08 §5.1)', () => {
     expect(outOfTen(15, 20)).toBe(7.5);
     expect(outOfTen(2, 3)).toBe(6.67);
     expect(outOfTen(10, 10)).toBe(10);
+  });
+});
+
+describe('BR-AC-03: when a withdrawn Student stopped being in the Class', () => {
+  const leftAt = new Date('2026-11-20T00:00:00Z'); // a date column
+  it('is null while the Student is in the Class', () => {
+    expect(memberUntil({ leftAt: null, changedAt: new Date() })).toBeNull();
+  });
+  it('is the time of the withdrawal', () => {
+    const at = new Date('2026-11-20T03:15:00Z');
+    expect(memberUntil({ leftAt, changedAt: at })).toEqual(at);
+  });
+  it('is at most the end of that day in Vietnam, for a later copy of the Roster', () => {
+    expect(memberUntil({ leftAt, changedAt: new Date('2026-11-25T00:00:00Z') })).toEqual(
+      new Date('2026-11-20T17:00:00Z'),
+    );
+  });
+  it('starts at the start of the joining day in Vietnam', () => {
+    expect(memberFrom({ joinedAt: leftAt })).toEqual(new Date('2026-11-19T17:00:00Z'));
   });
 });

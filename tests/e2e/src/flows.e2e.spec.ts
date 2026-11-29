@@ -236,8 +236,11 @@ describe('End-to-end: flows across services through the gateway (#21)', () => {
     compose('stop', 'student-service');
     try {
       const r = await tutor.post(`/classes/${cls.id}/enrollments`, { studentId: student.id });
-      expect(r.status).toBe(202);
-      expect(r.body.status).toBe('PENDING');
+      // Status and body together, so a failure under load says which check answered.
+      expect({ status: r.status, body: r.body }).toMatchObject({
+        status: 202,
+        body: { status: 'PENDING' },
+      });
       expect((await enrollmentOf(tutor, cls.id, student.id))?.status).toBe('PENDING');
     } finally {
       compose('start', 'student-service');

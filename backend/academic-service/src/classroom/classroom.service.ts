@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
 import type { Prisma } from '../generated/prisma/client';
-import { AccessService, type ClassAccess } from '../access/access.service';
+import { AccessService, memberFrom, memberUntil, type ClassAccess } from '../access/access.service';
 import { FilesService, type FileView } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { MaterialInput, MeetingInput, NoteInput } from './schemas';
@@ -61,7 +61,9 @@ export class ClassroomService {
       open: a.cls.open,
       view: a.view,
       canTeach: a.view === 'class' && a.canTeach,
-      meetingUrl: a.cls.meetingUrl,
+      // A family gets the link only per Session, from 15 minutes before it (BR-AC-02).
+      meetingUrl: a.view === 'class' ? a.cls.meetingUrl : null,
+      hasMeeting: !!a.cls.meetingUrl,
       members: members.map((m) => ({
         studentId: m.studentId,
         studentName: m.studentName,
@@ -91,15 +93,19 @@ export class ClassroomService {
   }
 
   /**
-   * Every Session of the Class with its note. A family sees the meeting link only from 15 minutes
-   * before the start to the end, and only the Sessions since the Student joined.
+   * Every Session of the Class with its note. A family sees only the Sessions while the Student
+   * was in the Class, and the meeting link only from 15 minutes before the start to the end, never
+   * after the Student left (BR-AC-02, BR-AC-03).
    */
   async sessions(actor: AuthUser, classId: string, studentId?: string, now = new Date()) {
     const a = await this.access.toClass(actor, classId, studentId);
+    const until = a.view === 'student' ? memberUntil(a.member) : null;
     const sessions = await this.prisma.classSession.findMany({
       where: {
         classId,
-        ...(a.view === 'student' && { startsAt: { gte: a.member.joinedAt } }),
+        ...(a.view === 'student' && {
+          startsAt: { gte: memberFrom(a.member), ...(until && { lt: until }) },
+        }),
       },
       orderBy: { startsAt: 'asc' },
     });
@@ -114,7 +120,11 @@ export class ClassroomService {
       const note = notes.get(s.sessionId);
       const link = note?.meetingUrl ?? a.cls.meetingUrl;
       const opensAt = new Date(s.startsAt.getTime() - JOIN_OPENS_MS);
-      const live = now >= opensAt && now <= s.endsAt && s.status !== 'CANCELLED';
+      const live =
+        now >= opensAt &&
+        now <= s.endsAt &&
+        s.status !== 'CANCELLED' &&
+        (a.view === 'class' || !a.member.leftAt);
       return {
         sessionId: s.sessionId,
         startsAt: s.startsAt.toISOString(),
@@ -160,10 +170,12 @@ export class ClassroomService {
     });
   }
 
+  /** A Student who left sees only the materials posted while they were in the Class. */
   async materials(actor: AuthUser, classId: string, studentId?: string) {
-    await this.access.toClass(actor, classId, studentId);
+    const a = await this.access.toClass(actor, classId, studentId);
+    const until = a.view === 'student' ? memberUntil(a.member) : null;
     const rows = await this.prisma.material.findMany({
-      where: { classId },
+      where: { classId, ...(until && { createdAt: { lt: until } }) },
       orderBy: { createdAt: 'desc' },
     });
     const files = await this.files.attachedTo(rows.map((m) => m.id));

@@ -35,7 +35,9 @@ export interface ClassroomView {
   open: boolean;
   view: 'class' | 'student';
   canTeach: boolean;
+  /** Only in the Class view; a family gets the link per Session (BR-AC-02). */
   meetingUrl: string | null;
+  hasMeeting: boolean;
   members: { studentId: string; studentName: string; joinedAt: string; leftAt: string | null }[];
 }
 

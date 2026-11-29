@@ -15,7 +15,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser, recordChange, Roles, ZodBody, type AuthUser } from '@tms/common';
 import { download } from '@tms/files';
-import { AccessService } from '../access/access.service';
+import { AccessService, memberUntil } from '../access/access.service';
 import { FilesService, fileView } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AssignmentsService } from './assignments.service';
@@ -228,6 +228,15 @@ export class FilesController {
       const a = await this.access.toClass(actor, file.classId, q.studentId);
       const personal = file.purpose === 'SUBMISSION' || file.purpose === 'FEEDBACK';
       if (a.view === 'student' && personal && file.studentId !== a.studentId) throw missing();
+      // A Student who left gets no material or assignment posted after they left (BR-AC-03).
+      const until = a.view === 'student' ? memberUntil(a.member) : null;
+      if (until && !personal && file.parentId) {
+        const parent =
+          file.purpose === 'MATERIAL'
+            ? await this.prisma.material.findUnique({ where: { id: file.parentId } })
+            : await this.prisma.assignment.findUnique({ where: { id: file.parentId } });
+        if (!parent || parent.createdAt >= until) throw missing();
+      }
     }
     const { data } = await this.files.content(id);
     return download(file, data);

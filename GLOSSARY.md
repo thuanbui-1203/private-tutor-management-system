@@ -215,7 +215,7 @@ Gia sư ghi cho một buổi: chủ đề, tóm tắt sau buổi, dặn dò, và
 _Tránh dùng_: Nhật ký buổi, feedback (là nhận xét bài làm), biên bản
 
 **Meeting link** – Link phòng học (`meetingUrl`):
-Link Google Meet hoặc Zoom (`https`, `meet.google.com`, `zoom.us`, `*.zoom.us`; BR-AC-02) của lớp hoặc của một buổi. Học sinh và phụ huynh nhận link từ 15 phút trước giờ học đến hết buổi. Bấm link không phải điểm danh.
+Link Google Meet hoặc Zoom (`https`, `meet.google.com`, `zoom.us`, `*.zoom.us`; BR-AC-02) của lớp hoặc của một buổi. Học sinh và phụ huynh nhận link theo từng buổi, từ 15 phút trước giờ học đến hết buổi, và không nhận nữa khi em đã rút khỏi lớp. Bấm link không phải điểm danh.
 _Tránh dùng_: Phòng học (một mình), link học
 
 **Material** – Tài liệu (`Material`):

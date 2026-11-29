@@ -3,6 +3,7 @@ import {
   FileCipher,
   FileStore,
   JPEG,
+  M4A,
   MP3,
   PART_BYTES,
   PDF,
@@ -150,5 +151,47 @@ describe('sniff', () => {
     expect(sniff(Buffer.from('PK\x03\x04rest'), 'bai-lam.docx')).toContain('wordprocessingml');
     expect(sniff(Buffer.from('PK\x03\x04rest'), 'virus.exe')).toBeUndefined();
     expect(sniff(Buffer.from('MZ\x90\x00'), 'bai.pdf')).toBeUndefined();
+  });
+
+  /** An `ftyp` box: size, 'ftyp', major brand, minor version, compatible brands. */
+  const ftyp = (major: string, ...compatible: string[]) => {
+    const body = Buffer.from(`ftyp${major}\0\0\0\0${compatible.join('')}`, 'latin1');
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(body.length + 4);
+    return Buffer.concat([size, body, Buffer.alloc(32)]);
+  };
+
+  it('takes an MPEG-4 file as audio only when its brands say so, never a video', () => {
+    expect(sniff(ftyp('M4A ', 'M4A ', 'mp42', 'isom'), 'bai-doc.m4a')).toBe(M4A);
+    // Some encoders write a generic major brand and list M4A among the compatible ones.
+    expect(sniff(ftyp('mp42', 'isom', 'M4A '), 'bai-doc.m4a')).toBe(M4A);
+    expect(sniff(ftyp('isom', 'isom', 'iso2', 'avc1', 'mp41'), 'video.m4a')).toBeUndefined();
+    expect(sniff(ftyp('mp42', 'mp42', 'isom'), 'video.mp4')).toBeUndefined();
+    expect(sniff(ftyp('qt  ', 'qt  '), 'video.mov')).toBeUndefined();
+  });
+});
+
+describe('FileStore.checkQuota', () => {
+  it('reports the bytes used and whether the files held are already over the quota', async () => {
+    const { store } = setUp(1000);
+    await store.upload(randomUUID(), { name: 'a.pdf', contentBase64: b64(pdf(500)) });
+    expect(await store.checkQuota()).toEqual({ used: 509, quota: 1000, over: false });
+    // Files held before the quota was lowered (tutor-service: 700 MB → 200 MB).
+    const { records } = setUp();
+    await records.create({
+      ownerId: randomUUID(),
+      name: 'x.pdf',
+      mime: PDF,
+      size: 509,
+      sha256: 'x',
+      location: 'rtdb:default',
+      keyVersion: 'v1',
+    });
+    const lowered = new FileStore(records, [], {
+      accept: [PDF],
+      acceptMessage: 'x',
+      quotaBytes: () => 100,
+    });
+    expect(await lowered.checkQuota()).toEqual({ used: 509, quota: 100, over: true });
   });
 });

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { currentPeriod, nextPeriod, type AuthUser } from '@tms/common';
-import { AccessService } from '../access/access.service';
+import { AccessService, memberFrom, memberUntil } from '../access/access.service';
+import type { ClassMember } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { outOfTen } from './assignments.service';
 
@@ -39,7 +40,7 @@ export class ProgressService {
     }
     const month = q.month ?? currentPeriod(now);
     const classes = [];
-    for (const m of members) classes.push(await this.ofClass(m.classId, studentId, month, now));
+    for (const m of members) classes.push(await this.ofClass(m, studentId, month, now));
     const scores = classes.flatMap((c) => c.scores.map((s) => s.outOfTen));
     const before = await this.scoresIn(
       members.map((m) => m.classId),
@@ -80,9 +81,12 @@ export class ProgressService {
     };
   }
 
-  private async ofClass(classId: string, studentId: string, month: string, now: Date) {
+  /** Only what happened while the Student was in the Class counts (BR-AC-03). */
+  private async ofClass(member: ClassMember, studentId: string, month: string, now: Date) {
+    const classId = member.classId;
     const from = vnStart(month);
     const to = vnStart(nextPeriod(month));
+    const until = memberUntil(member);
     const records = await this.prisma.attendanceRecord.findMany({
       where: {
         classId,
@@ -99,7 +103,11 @@ export class ProgressService {
     const attended = records.filter((r) => ATTENDED.has(r.status)).length;
 
     const assignments = await this.prisma.assignment.findMany({
-      where: { classId, dueAt: { gte: from, lt: to } },
+      where: {
+        classId,
+        dueAt: { gte: from, lt: to },
+        ...(until && { createdAt: { lt: until } }),
+      },
       include: { submissions: { where: { studentId } } },
       orderBy: { dueAt: 'asc' },
     });
@@ -122,7 +130,13 @@ export class ProgressService {
       });
 
     const sessions = await this.prisma.classSession.findMany({
-      where: { classId, startsAt: { gte: from, lt: to } },
+      where: {
+        classId,
+        AND: [
+          { startsAt: { gte: from, lt: to } },
+          { startsAt: { gte: memberFrom(member), ...(until && { lt: until }) } },
+        ],
+      },
       orderBy: { startsAt: 'asc' },
     });
     const notes = await this.prisma.sessionNote.findMany({

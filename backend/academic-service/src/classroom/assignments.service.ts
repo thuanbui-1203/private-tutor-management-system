@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { enqueueEvent, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
 import type { Assignment, Prisma, Submission } from '../generated/prisma/client';
-import { AccessService, type ClassAccess } from '../access/access.service';
+import { AccessService, memberUntil, type ClassAccess } from '../access/access.service';
 import { FilesService, type FileView } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClassroomService, mustBeOpen, mustTeach } from './classroom.service';
@@ -46,8 +46,10 @@ export class AssignmentsService {
 
   async list(actor: AuthUser, classId: string, studentId?: string) {
     const a = await this.access.toClass(actor, classId, studentId);
+    // A Student who left sees only the Assignments given while they were in the Class.
+    const until = a.view === 'student' ? memberUntil(a.member) : null;
     const rows = await this.prisma.assignment.findMany({
-      where: { classId },
+      where: { classId, ...(until && { createdAt: { lt: until } }) },
       orderBy: { dueAt: 'desc' },
       include: {
         submissions: a.view === 'student' ? { where: { studentId: a.studentId } } : true,
@@ -350,6 +352,12 @@ export class AssignmentsService {
     const assignment = await this.prisma.assignment.findUnique({ where: { id } });
     if (!assignment) throw new NotFoundException('assignment not found');
     const access: ClassAccess = await this.access.toClass(actor, assignment.classId, studentId);
+    if (access.view === 'student') {
+      const until = memberUntil(access.member);
+      if (until && assignment.createdAt >= until) {
+        throw new NotFoundException('assignment not found');
+      }
+    }
     return { assignment, access };
   }
 }

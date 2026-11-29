@@ -141,6 +141,7 @@ export class FilesService
   }
 
   onApplicationBootstrap(): void {
+    if (process.env.NODE_ENV !== 'test') void this.checkQuota().catch(() => undefined);
     this.startHourlyJob(() => this.cleanUpAll());
   }
 

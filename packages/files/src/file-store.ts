@@ -150,6 +150,24 @@ export class FileStore<R extends StoredFileRecord> {
     return stale.length;
   }
 
+  /**
+   * Bytes used against the quota. Logs an error when the files already held exceed it (every
+   * upload would then get 507: raise FILE_QUOTA_BYTES), a warning from 80 %. Run at start-up.
+   */
+  async checkQuota(): Promise<{ used: number; quota: number; over: boolean }> {
+    const used = await this.records.totalBytes();
+    const quota = this.rules.quotaBytes();
+    const mb = (n: number) => `${Math.round(n / (1024 * 1024))} MB`;
+    if (used > quota) {
+      this.logger.error(
+        `files use ${mb(used)}, over the ${mb(quota)} quota: every upload is refused until FILE_QUOTA_BYTES is raised`,
+      );
+    } else if (used > quota * 0.8) {
+      this.logger.warn(`files use ${mb(used)} of the ${mb(quota)} quota`);
+    }
+    return { used, quota, over: used > quota };
+  }
+
   /** Runs `job` (by default the clean-up above) every hour; never in tests. */
   startHourlyJob(job: () => Promise<unknown> = () => this.cleanUp()): void {
     if (process.env.NODE_ENV === 'test') return;
