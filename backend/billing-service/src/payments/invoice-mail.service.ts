@@ -167,13 +167,15 @@ export class InvoiceMailService {
         code: 'INVOICE_NOT_ISSUED',
       });
     }
-    // The Payer as they are now (a new primary Parent, a new address), else as on the Invoice.
+    // The Payer as they are now (a new primary Parent, a new address). The Invoice's own copy is
+    // used only when billing has no snapshot at all: if the current Payer has no address, the
+    // mail must not go to whoever paid before (e.g. the minor's own address).
     const snapshot = await this.prisma.studentSnapshot.findUnique({
       where: { studentId: invoice.studentId },
     });
-    const to =
-      (snapshot?.payerContact as { email?: string } | null)?.email ??
-      (invoice.payerContact as { email?: string } | null)?.email;
+    const to = snapshot
+      ? (snapshot.payerContact as { email?: string } | null)?.email
+      : (invoice.payerContact as { email?: string } | null)?.email;
     if (!to) {
       throw new UnprocessableEntityException({
         message: 'the Payer has no e-mail address',
