@@ -144,42 +144,51 @@ export class AttendanceService {
         });
       }
 
-      // C4 / C5: a Student with a leave request is EXCUSED or ABSENT as the request says, unless
-      // the Tutor marks them there after all. The centre may set anything (dispute resolution).
-      const fromLeave = await this.leave.expected(tx, sessionId);
-      const records = input.records.map((r) => {
-        const forced = fromLeave.get(r.studentId);
-        return forced &&
-          !isCentreRole(actor.role) &&
-          (r.status === 'EXCUSED' || r.status === 'ABSENT')
-          ? { ...r, status: forced }
-          : r;
-      });
-
       // docs/08 §5.2: once the family disputed a Student's Session, Staff own that record; the
-      // Tutor cannot change it while they judge it, nor undo what they decided.
+      // Tutor cannot change it while they judge it, nor undo what they decided. Checked on what
+      // the Tutor sent, before any leave forcing: Staff may have set a status the leave would
+      // not give (e.g. EXCUSED despite a late leave), and re-saving it unchanged is no change.
       const tutorSave = !isCentreRole(actor.role);
       const confirmations = await tx.sessionConfirmation.findMany({
         where: { sessionId },
         select: { studentId: true, status: true },
       });
-      const changed = (r: (typeof records)[number]) => {
-        const before = previous.get(r.studentId);
-        return !!before && (before.status !== r.status || before.note !== (r.note || null));
+      const withStaff = new Set(
+        tutorSave
+          ? confirmations.filter((c) => UNDER_STAFF.includes(c.status)).map((c) => c.studentId)
+          : [],
+      );
+      const fromLeave = await this.leave.expected(tx, sessionId);
+      const leaveForced = (r: AttendanceInput['records'][number]) => {
+        const forced = fromLeave.get(r.studentId);
+        return forced && tutorSave && (r.status === 'EXCUSED' || r.status === 'ABSENT')
+          ? { ...r, status: forced }
+          : r;
       };
-      if (tutorSave) {
-        const withStaff = new Set(
-          confirmations.filter((c) => UNDER_STAFF.includes(c.status)).map((c) => c.studentId),
-        );
-        const blocked = records.filter((r) => withStaff.has(r.studentId) && changed(r));
-        if (blocked.length) {
-          throw new ConflictException({
-            message:
-              "the family disputed this Student's Session: only the centre changes the Attendance now (docs/08 §5.2)",
-            code: 'ATTENDANCE_UNDER_REVIEW',
-            studentIds: blocked.map((r) => r.studentId),
-          });
-        }
+      const same = (r: AttendanceInput['records'][number]) => {
+        const before = previous.get(r.studentId);
+        return !!before && before.status === r.status && before.note === (r.note || null);
+      };
+      const blocked: string[] = [];
+      // C4 / C5: a Student with a leave request is EXCUSED or ABSENT as the request says, unless
+      // the Tutor marks them there after all. The centre may set anything (dispute resolution).
+      const records = input.records.map((r) => {
+        if (!withStaff.has(r.studentId) || !previous.has(r.studentId)) return leaveForced(r);
+        // Under the centre's review: unchanged (as sent, or once the leave applies) keeps the
+        // stored record; anything else is the Tutor changing what Staff own.
+        if (same(r)) return r;
+        const forced = leaveForced(r);
+        if (same(forced)) return forced;
+        blocked.push(r.studentId);
+        return r;
+      });
+      if (blocked.length) {
+        throw new ConflictException({
+          message:
+            "the family disputed this Student's Session: only the centre changes the Attendance now (docs/08 §5.2)",
+          code: 'ATTENDANCE_UNDER_REVIEW',
+          studentIds: blocked,
+        });
       }
 
       const date = dateOnly(s.date);

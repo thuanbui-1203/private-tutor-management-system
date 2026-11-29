@@ -533,6 +533,86 @@ describe('Schedule: leave requests and session confirmation (docs/08 P6)', () =>
     expect((await confirmationOf(f)).status).toBe('UPHELD');
   });
 
+  it('a late leave the centre upheld as EXCUSED: the Tutor re-saves the group sheet unchanged and still marks the others', async () => {
+    const f = await setup(new Date(Date.now() + 5 * HOUR));
+    const other = randomUUID();
+    await deliver(
+      'StudentEnrolled',
+      {
+        enrollmentId: randomUUID(),
+        classId: f.classId,
+        studentId: other,
+        studentName: 'Trần Bình',
+        feeType: 'PER_SESSION',
+        status: 'ACTIVE',
+        joinedAt: addDays(local(f.startsAt).slice(0, 10), -30),
+      },
+      (e, tx) => app.get(RosterService).onEnrolled(e, tx),
+    );
+    const save = (mine: string, theirs: string, at: Date, actor = tutor) =>
+      app.get(AttendanceService).record(
+        me(actor),
+        f.sessionId,
+        {
+          records: [
+            { studentId: f.studentId, status: mine as 'PRESENT' },
+            { studentId: other, status: theirs as 'PRESENT' },
+          ],
+        },
+        at,
+      );
+    const statusOf = async (studentId: string) =>
+      (
+        await prisma().attendance.findUniqueOrThrow({
+          where: { sessionId_studentId: { sessionId: f.sessionId, studentId } },
+        })
+      ).status;
+
+    await leave(f.parent, f).expect(201); // late: ABSENT
+    await save('EXCUSED', 'PRESENT', new Date(f.startsAt.getTime() + 60_000));
+    expect(await statusOf(f.studentId)).toBe('ABSENT');
+    await notes(f);
+    const c = await prisma().sessionConfirmation.findFirstOrThrow({
+      where: { sessionId: f.sessionId, studentId: f.studentId },
+    });
+    await http()
+      .post(`/session-confirmations/${c.id}/dispute`)
+      .set(f.parent)
+      .send({ reason: 'Con ốm, đã báo nghỉ' })
+      .expect(200);
+    await http()
+      .post(`/session-confirmations/${c.id}/resolve`)
+      .set(staff)
+      .send({ decision: 'UPHOLD', note: 'Có giấy khám bệnh', attendance: 'EXCUSED' })
+      .expect(200);
+    const sheet = await http().get(`/sessions/${f.sessionId}/attendance`).set(tutor).expect(200);
+    expect(
+      sheet.body.students.find((s: { studentId: string }) => s.studentId === f.studentId),
+    ).toMatchObject({ status: 'EXCUSED', confirmation: { status: 'UPHELD' } });
+
+    const later = new Date(f.startsAt.getTime() + 3 * HOUR);
+    // The sheet as shown, saved unchanged: the leave does not turn Staff's EXCUSED into ABSENT.
+    await expect(save('EXCUSED', 'PRESENT', later)).resolves.toBeDefined();
+    expect(await statusOf(f.studentId)).toBe('EXCUSED');
+    // The other Student on the same sheet can still be corrected.
+    await expect(save('EXCUSED', 'LATE', later)).resolves.toMatchObject({ corrected: true });
+    expect(await statusOf(other)).toBe('LATE');
+    expect(await statusOf(f.studentId)).toBe('EXCUSED');
+    expect(
+      (await prisma().sessionConfirmation.findUniqueOrThrow({ where: { id: c.id } })).status,
+    ).toBe('UPHELD');
+    // A real change to the Student the centre decided is still refused.
+    await expect(save('ABSENT', 'LATE', later)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'ATTENDANCE_UNDER_REVIEW', studentIds: [f.studentId] },
+    });
+    await expect(save('PRESENT', 'LATE', later)).rejects.toMatchObject({ status: 409 });
+    expect(await statusOf(f.studentId)).toBe('EXCUSED');
+    // The centre may still change it.
+    await save('ABSENT', 'LATE', later, staff);
+    expect(await statusOf(f.studentId)).toBe('ABSENT');
+  });
+
   it("the Tutor's sheet shows what a leave or a dispute means, not the family's reasons", async () => {
     const f = await setup(new Date(Date.now() + 5 * HOUR));
     await leave(f.parent, f, 'Con đi khám bệnh').expect(201);
