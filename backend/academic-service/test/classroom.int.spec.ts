@@ -764,4 +764,20 @@ describe('academic-service: the online classroom (docs/08 §5.1)', () => {
       .expect(200);
     expect(binh.body.classes[0].attendance).toMatchObject({ attended: 0, total: 1, rate: 0 });
   });
+
+  it('docs/08 §5.2: the first summary of a Session publishes SessionNotesRecorded, once', async () => {
+    const w = world();
+    await http().get(`/academic/classes/${w.classId}`).set(w.tutor).expect(200);
+    const mine = async () =>
+      (await outbox('SessionNotesRecorded')).filter(
+        (d: { sessionId: string }) => d.sessionId === w.sessionId,
+      );
+    const note = (body: object) =>
+      http().put(`/academic/sessions/${w.sessionId}/note`).set(w.tutor).send(body).expect(200);
+    await note({ topic: 'Hàm số' }); // a plan before the Session is not a summary
+    expect(await mine()).toEqual([]);
+    await note({ topic: 'Hàm số', summary: 'Đã học xong đồ thị' });
+    await note({ topic: 'Hàm số', summary: 'Đã học xong đồ thị, còn bài 4' });
+    expect(await mine()).toEqual([{ sessionId: w.sessionId, classId: w.classId }]);
+  });
 });

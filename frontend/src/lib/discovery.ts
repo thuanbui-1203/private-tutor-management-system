@@ -68,6 +68,8 @@ export interface FreeSlot extends WeeklySlot {
 export interface TutorPublicProfile extends DirectoryTutor {
   weeklyHours: (WeeklySlot & { timezone: string })[];
   freeSlots: FreeSlot[];
+  /** Approved ratings, newest first, never with the Student's name (docs/08 §5.2). */
+  ratings?: { score: number; comment: string | null; month: string }[];
 }
 
 export interface Favourites {

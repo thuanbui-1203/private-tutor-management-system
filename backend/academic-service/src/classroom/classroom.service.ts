@@ -4,7 +4,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
+import { enqueueEvent, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
 import type { Prisma } from '../generated/prisma/client';
 import { AccessService, memberFrom, memberUntil, type ClassAccess } from '../access/access.service';
 import { FilesService, type FileView } from '../files/files.service';
@@ -159,6 +159,14 @@ export class ClassroomService {
         create: { sessionId, classId: session.classId, authorId: actor.id, ...input },
         update: { authorId: actor.id, ...input },
       });
+      // The summary after the Session opens the family's confirmation window (docs/08 §5.2);
+      // schedule-service keeps only the first one.
+      if (!before?.summary && after.summary) {
+        await enqueueEvent(exec(tx), 'SessionNotesRecorded', {
+          sessionId,
+          classId: session.classId,
+        });
+      }
       await recordChange(exec(tx), {
         action: before ? 'session-note.update' : 'session-note.create',
         entityType: 'SessionNote',

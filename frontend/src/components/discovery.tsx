@@ -602,6 +602,22 @@ export function TutorProfilePage({ tutorId }: { tutorId: string }) {
             )}
           </section>
 
+          {t.ratings && t.ratings.length > 0 && (
+            <section className="card" style={{ marginTop: '1rem' }} aria-label="Đánh giá">
+              <h2 style={{ marginTop: 0 }}>Đánh giá của học sinh, phụ huynh</h2>
+              <p className="hint">Đã được trung tâm duyệt; không hiện tên người đánh giá.</p>
+              <ul>
+                {t.ratings.map((r, i) => (
+                  <li key={i}>
+                    {'★'.repeat(r.score)}
+                    {'☆'.repeat(5 - r.score)} · tháng {r.month.slice(5)}/{r.month.slice(0, 4)}
+                    {r.comment && <>: “{r.comment}”</>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <section style={{ marginTop: '1rem' }} aria-label="Lớp đang tuyển sinh">
             <h2>Lớp đang tuyển sinh</h2>
             <Loaded state={classes}>

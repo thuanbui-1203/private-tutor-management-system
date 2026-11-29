@@ -9,7 +9,7 @@ import {
   type SqlExecutor,
 } from '@tms/common';
 import type { AttendanceStatus } from '@tms/contracts';
-import type { Prisma, WorkItem } from '../generated/prisma/client';
+import type { Prisma, ReviewStatus, WorkItem } from '../generated/prisma/client';
 import { CopiesService, NotYetKnownError, RATE_FROM_THE_START } from '../copies/copies.service';
 import { dateOnly, day } from '../invoices/ledger.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -47,17 +47,39 @@ export interface AttendanceWork {
 }
 
 export type WorkStatus =
-  'NO_RATE' | 'NOT_PAYABLE' | 'WAITING_LOCK' | 'ELIGIBLE' | 'IN_RUN' | 'PAID';
+  | 'NO_RATE'
+  | 'NOT_PAYABLE'
+  | 'WAITING_LOCK'
+  | 'AWAITING_CONFIRMATION'
+  | 'DISPUTED'
+  | 'ELIGIBLE'
+  | 'IN_RUN'
+  | 'PAID';
 
+export interface ReviewFact {
+  sessionId: string;
+  classId: string;
+  status: ReviewStatus;
+  occurredAt: string;
+}
+
+/**
+ * Where an item stands (BR-PY-01 as extended by docs/08 §5.2): payable once the 48-hour edit
+ * window is over, a rate is set, someone came, and the family's confirmation is settled
+ * (`review` CLEARED: confirmed, 48 hours passed, or Staff resolved the dispute).
+ */
 export function workStatus(
   i: Pick<WorkItem, 'amount' | 'kind' | 'date' | 'payoutId'>,
   payout: string | undefined,
   locked: Date,
+  review: ReviewStatus | undefined,
 ): WorkStatus {
   if (i.payoutId !== null) return payout === 'PAID' ? 'PAID' : 'IN_RUN';
   if (i.date >= locked) return 'WAITING_LOCK';
   if (i.amount === null) return 'NO_RATE';
-  return i.kind === 'WORK' && i.amount === 0 ? 'NOT_PAYABLE' : 'ELIGIBLE';
+  if (i.kind === 'WORK' && i.amount === 0) return 'NOT_PAYABLE';
+  if (review === 'DISPUTED') return 'DISPUTED';
+  return review === 'CLEARED' ? 'ELIGIBLE' : 'AWAITING_CONFIRMATION';
 }
 
 const payFor = (attended: boolean, rate: number | null) =>
@@ -91,6 +113,33 @@ export class WorkService {
       a.occurredAt,
     );
     await this.reconcile(tx, a);
+  }
+
+  /**
+   * SessionReviewChanged (docs/08 §5.2, C6): keep where the family's confirmation stands. The
+   * work itself does not change: only whether a run may take it (see `cleared`).
+   */
+  async onReview(tx: Tx, r: ReviewFact): Promise<void> {
+    await tx.$executeRawUnsafe(
+      `INSERT INTO session_reviews (session_id, class_id, status, occurred_at)
+       VALUES ($1::uuid, $2::uuid, $3::"ReviewStatus", $4::timestamptz)
+       ON CONFLICT (session_id) DO UPDATE
+         SET status = EXCLUDED.status, occurred_at = EXCLUDED.occurred_at
+         WHERE session_reviews.occurred_at < EXCLUDED.occurred_at`,
+      r.sessionId,
+      r.classId,
+      r.status,
+      r.occurredAt,
+    );
+  }
+
+  /** Each Session's review status (missing = not settled yet). */
+  async reviews(db: Tx | PrismaService, sessionIds: string[]) {
+    const rows = await db.sessionReview.findMany({
+      where: { sessionId: { in: [...new Set(sessionIds)] } },
+      select: { sessionId: true, status: true },
+    });
+    return new Map(rows.map((r) => [r.sessionId, r.status]));
   }
 
   /** Makes what the Session is worth match its Attendance. Safe to run again. */
@@ -222,6 +271,10 @@ export class WorkService {
       orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
     });
     const locked = lockedBefore(now);
+    const reviews = await this.reviews(
+      this.prisma,
+      items.map((i) => i.sessionId),
+    );
     return items.map((i) => ({
       id: i.id,
       kind: i.kind,
@@ -231,7 +284,7 @@ export class WorkService {
       date: dateOnly(i.date),
       attended: i.attended,
       amount: i.amount,
-      status: workStatus(i, i.payout?.status, locked),
+      status: workStatus(i, i.payout?.status, locked, reviews.get(i.sessionId)),
     }));
   }
 }

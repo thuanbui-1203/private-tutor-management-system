@@ -109,9 +109,21 @@ export class PayrollService {
         })
       ).map((s) => s.sessionId),
     );
+    // docs/08 §5.2, C6: only once the family's confirmation is settled (no open dispute).
+    const reviews = await this.work.reviews(
+      db,
+      items.map((i) => i.sessionId),
+    );
+    const unsettled = { awaitingConfirmation: 0, disputed: 0 };
     const byTutor = new Map<string, WorkItem[]>();
     for (const i of items) {
       if (gone.has(i.sessionId)) continue;
+      const review = reviews.get(i.sessionId);
+      if (review !== 'CLEARED') {
+        if (review === 'DISPUTED') unsettled.disputed++;
+        else unsettled.awaitingConfirmation++;
+        continue;
+      }
       byTutor.set(i.tutorId, [...(byTutor.get(i.tutorId) ?? []), i]);
     }
     const payable: { tutorId: string; amount: number; items: WorkItem[] }[] = [];
@@ -124,12 +136,12 @@ export class PayrollService {
         held.push({ tutorId, amount, sessions, reason: 'NO_BANK_ACCOUNT' });
       else payable.push({ tutorId, amount, items: list });
     }
-    return { payable, held };
+    return { payable, held, unsettled };
   }
 
   /** GET /billing/payroll/preview: what a run for `period` would pay, without creating it. */
   async preview(period: string, now = new Date()) {
-    const { payable, held } = await this.collect(this.prisma, period, now);
+    const { payable, held, unsettled } = await this.collect(this.prisma, period, now);
     const withoutRate = await this.prisma.workItem.findMany({
       where: { rate: null, period: { lte: period } },
       distinct: ['classId'],
@@ -144,6 +156,8 @@ export class PayrollService {
         sessions: p.items.filter((i) => i.kind === 'WORK').length,
       })),
       held,
+      /** Work items left out until the family's confirmation is settled (docs/08 §5.2). */
+      unsettled,
       classesWithoutRate: withoutRate.map((w) => w.classId),
       canPay: this.config !== null,
     };

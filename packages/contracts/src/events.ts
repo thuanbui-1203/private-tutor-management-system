@@ -9,6 +9,7 @@ import {
   InvoiceStatus,
   PaymentMethod,
   Role,
+  SessionReviewStatus,
   SessionStatus,
   StudentStatus,
   WithdrawReason,
@@ -300,6 +301,46 @@ export const EVENT_CATALOG = {
       .refine((d) => d.oldStatus !== d.newStatus, {
         message: 'oldStatus and newStatus must differ',
       }),
+  }),
+  /**
+   * The Tutor wrote the summary of a Session (academic-service, docs/08 §5.2): published once, the
+   * first time the Session's note has a summary. With the Attendance it opens the 48-hour window in
+   * which the family confirms the Session or disputes it.
+   */
+  SessionNotesRecorded: define({
+    routingKey: 'session.notes-recorded',
+    producer: 'academic',
+    consumers: ['schedule'],
+    data: z.object({ sessionId: Id, classId: Id }),
+  }),
+  /**
+   * Where a taught Session stands with the family (docs/08 §5.2, C6), whenever it changes:
+   * AWAITING (notes or confirmations still missing), DISPUTED (a dispute is open: the Tutor's pay
+   * waits for Staff), CLEARED (everyone confirmed, the 48 hours passed, or Staff resolved the
+   * dispute). Billing pays a Session's work only once it is CLEARED. Newer replaces older.
+   */
+  SessionReviewChanged: define({
+    routingKey: 'session.review-changed',
+    producer: 'schedule',
+    consumers: ['billing'],
+    data: z.object({ sessionId: Id, classId: Id, status: SessionReviewStatus }),
+  }),
+  /**
+   * Staff approved a family's rating of a Tutor (docs/08 §5.2, BR-TU-05): it becomes public in the
+   * directory, without the Student's name (none is carried). At most one per Student, Tutor and
+   * month (`month` = the rated Session's month).
+   */
+  TutorRatingApproved: define({
+    routingKey: 'tutor.rating-approved',
+    producer: 'schedule',
+    consumers: ['tutor'],
+    data: z.object({
+      ratingId: Id,
+      tutorId: Id,
+      score: z.number().int().min(1).max(5),
+      comment: z.string().trim().min(1).max(1000).optional(),
+      month: Period,
+    }),
   }),
   GradeRecorded: define({
     routingKey: 'grade.recorded',

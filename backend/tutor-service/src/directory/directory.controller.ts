@@ -32,7 +32,7 @@ export class DirectoryController {
   }
 }
 
-/** Keeps the directory's copy of the Sessions (SessionChanged). */
+/** Keeps the directory's copy of the Sessions (SessionChanged) and approved ratings. */
 @Injectable()
 export class DirectoryConsumers implements OnModuleInit {
   constructor(
@@ -43,6 +43,9 @@ export class DirectoryConsumers implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     await this.messaging.subscribe('SessionChanged', (e, tx) =>
       this.directory.onSessionChanged(e, tx),
+    );
+    await this.messaging.subscribe('TutorRatingApproved', (e, tx) =>
+      this.directory.onRatingApproved(e, tx),
     );
   }
 }
