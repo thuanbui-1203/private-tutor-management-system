@@ -1,6 +1,6 @@
 /**
  * A free trial (docs/08 P4, C3): the family is never billed for a TRIAL Class's Sessions and the
- * Tutor is paid the match's full rate, carried on ClassCreated (`trialPay`). The usual WorkItem
+ * Tutor is paid the match's full rate, set by an Admin and carried on ClassCreated (`trialPay`). The usual WorkItem
  * rules still apply: nobody came, no pay.
  *   docker compose up -d postgres && pnpm --filter @tms/billing-service test:int
  */
@@ -22,7 +22,8 @@ describe('Billing: free trial, full pay (docs/08 C3)', () => {
   let env: TestDb;
   let app: INestApplication;
   const admin = as('ADMIN');
-  const staffId = randomUUID();
+  /** The Admin who set the match's rate in class-service (Staff never set pay, P0). */
+  const rateAdminId = randomUUID();
 
   beforeAll(async () => {
     env = await createTestDb('billing_trial_it');
@@ -57,7 +58,7 @@ describe('Billing: free trial, full pay (docs/08 C3)', () => {
       chargeAbsent: false,
       effectiveFrom: PERIOD,
       kind: 'TRIAL',
-      trialPay: { amount: payRate, setBy: staffId },
+      trialPay: { amount: payRate, setBy: rateAdminId },
     });
     return classId;
   }
@@ -116,7 +117,7 @@ describe('Billing: free trial, full pay (docs/08 C3)', () => {
         where: { classId },
         select: { amount: true, setBy: true },
       }),
-    ).toEqual([{ amount: 180_000, setBy: staffId }]);
+    ).toEqual([{ amount: 180_000, setBy: rateAdminId }]);
 
     const { studentId, sessionId } = await trialSession(classId, tutorId, 'PRESENT');
     expect(await prisma().invoice.count({ where: { studentId } })).toBe(0);
@@ -174,7 +175,7 @@ describe('Billing: free trial, full pay (docs/08 C3)', () => {
       chargeAbsent: false,
       effectiveFrom: PERIOD,
       kind: 'TRIAL',
-      trialPay: { amount: 999_000, setBy: staffId },
+      trialPay: { amount: 999_000, setBy: rateAdminId },
     });
     expect(await rates()).toEqual(before);
   });

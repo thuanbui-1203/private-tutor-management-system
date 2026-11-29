@@ -28,15 +28,39 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
   /** `${studentId}:${userId}` → relation. */
   const relations = new Map<string, string>();
   const staff = as('STAFF');
+  const admin = as('ADMIN');
   const tutorA = as('TUTOR');
   const tutorB = as('TUTOR');
   const tutorC = as('TUTOR');
   const unverified = as('TUTOR');
   /** A P3 request seeded before the P4 migration. */
   const legacy = { id: randomUUID(), classId: randomUUID(), parent: randomUUID() };
+  /** Matches made before pay became the Admin's: one live without a trial, one with a trial. */
+  const oldMatches = {
+    live: randomUUID(),
+    trialled: randomUUID(),
+    trialClassId: randomUUID(),
+    proposer: randomUUID(),
+  };
 
   beforeAll(async () => {
     env = await createTestDb('class_match_it', {
+      '20261129210000_match_pay_rate_by_admin': async (db) => {
+        await db.query(
+          `INSERT INTO learning_matches (id, request_id, tutor_id, pay_rate, status, proposed_by,
+             trial_class_id, updated_at)
+           VALUES ($1, $3, $4, 170000, 'PROPOSED', $5, NULL, now()),
+                  ($2, $3, $4, 160000, 'ENDED', $5, $6, now())`,
+          [
+            oldMatches.live,
+            oldMatches.trialled,
+            legacy.id,
+            randomUUID(),
+            oldMatches.proposer,
+            oldMatches.trialClassId,
+          ],
+        );
+      },
       '20261129200000_matching': async (db) => {
         await db.query(
           `INSERT INTO classes (id, tutor_id, name, subject, type, max_students, fee_type, fee_amount,
@@ -197,6 +221,19 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
     ]);
   });
 
+  it('backfills match pay: a live match without a trial waits for an Admin, a trial keeps its rate', async () => {
+    const rows = (
+      await env.db.query(
+        'SELECT id, pay_rate, pay_rate_set_by FROM learning_matches WHERE id = ANY($1) ORDER BY pay_rate NULLS FIRST',
+        [[oldMatches.live, oldMatches.trialled]],
+      )
+    ).rows;
+    expect(rows).toEqual([
+      { id: oldMatches.live, pay_rate: null, pay_rate_set_by: null },
+      { id: oldMatches.trialled, pay_rate: 160000, pay_rate_set_by: oldMatches.proposer },
+    ]);
+  });
+
   it('scenario 2: form → proposals → choice → free trial → assessment → switch → enrolled', async () => {
     const f = family();
     const create = (who: Headers, body: object = {}) =>
@@ -226,7 +263,7 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
 
     // Staff take it, then propose; a Tutor sees nothing before being proposed.
     await act(staff, id, 'matches', {
-      tutors: [{ tutorId: tutorA['x-user-id'], payRate: 1 }],
+      tutors: [{ tutorId: tutorA['x-user-id'] }],
     }).expect(409);
     await act(f.primary, id, 'take').expect(403);
     expect((await act(staff, id, 'take').expect(200)).body).toMatchObject({
@@ -238,20 +275,32 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
     expect((await http().get('/learning-requests').set(tutorA).expect(200)).body).toEqual([]);
 
     const notVerified = await act(staff, id, 'matches', {
-      tutors: [{ tutorId: unverified['x-user-id'], payRate: 180_000 }],
+      tutors: [{ tutorId: unverified['x-user-id'] }],
     }).expect(422);
     expect(notVerified.body.code).toBe('TUTOR_NOT_VERIFIED');
     await act(staff, id, 'matches', { tutors: [] }).expect(400);
+    // Pay reaches payroll: Staff never set it (P0), not even for a trial.
+    const staffPay = await act(staff, id, 'matches', {
+      tutors: [{ tutorId: tutorA['x-user-id'], payRate: 100_000_000 }],
+    }).expect(403);
+    expect(staffPay.body.code).toBe('PAY_RATE_ADMIN_ONLY');
     const proposed = await act(staff, id, 'matches', {
       tutors: [
-        { tutorId: tutorA['x-user-id'], payRate: 180_000, note: 'Dạy hình học tốt' },
-        { tutorId: tutorB['x-user-id'], payRate: 200_000 },
+        { tutorId: tutorA['x-user-id'], note: 'Dạy hình học tốt' },
+        { tutorId: tutorB['x-user-id'] },
       ],
     }).expect(200);
     expect(proposed.body.status).toBe('PROPOSED');
-    expect(proposed.body.matches.map((m: { payRate: number }) => m.payRate)).toEqual([
-      180_000, 200_000,
+    expect(proposed.body.matches.map((m: { payRate: number | null }) => m.payRate)).toEqual([
+      null,
+      null,
     ]);
+
+    // Staff cannot skip the family's choice by enrolling while proposals are open.
+    const skip = await act(staff, id, 'enroll', {
+      classId: (await regularClass(tutorC)).id,
+    }).expect(409);
+    expect(skip.body.code).toBe('NOT_CHOSEN_YET');
 
     // The proposed Tutor sees the learner's needs at ward level: no family contact, no budget.
     const seen = (await http().get(`/learning-requests/${id}`).set(tutorA).expect(200)).body;
@@ -260,7 +309,7 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
       grade: 8,
       goal: 'Lấy lại gốc hình học',
       wardCode: 26740,
-      match: { payRate: 180_000, status: 'PROPOSED', note: 'Dạy hình học tốt' },
+      match: { payRate: null, status: 'PROPOSED', note: 'Dạy hình học tốt' },
     });
     expect(JSON.stringify(seen)).not.toMatch(/0901234567|budget|tutorWishes|createdBy|studentId/);
     expect(
@@ -291,9 +340,32 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
       'NOT_CHOSEN',
     ]);
     await act(f.primary, id, 'choose', { matchId: matchB.id }).expect(404);
+    // A Tutor not chosen no longer reads the request (name, goal, slots).
+    await http().get(`/learning-requests/${id}`).set(tutorB).expect(404);
+    expect((await http().get('/learning-requests').set(tutorB).expect(200)).body).toEqual([]);
 
-    // The free trial: a TRIAL Class, the Student in it, the match's pay on ClassCreated.
+    // No trial before an Admin sets the chosen Tutor's pay; Staff cannot set it.
     await act(tutorA, id, 'trial').expect(403);
+    expect((await act(staff, id, 'trial').expect(409)).body.code).toBe('PAY_RATE_REQUIRED');
+    const payRate = (who: Headers, matchId: string, amount: number) =>
+      http()
+        .put(`/learning-requests/${id}/matches/${matchId}/pay-rate`)
+        .set(who)
+        .send({ payRate: amount });
+    await payRate(staff, matchA.id, 100_000_000).expect(403);
+    await payRate(f.primary, matchA.id, 1).expect(403);
+    await payRate(admin, matchB.id, 200_000).expect(404); // not chosen
+    await payRate(admin, matchA.id, 0).expect(400);
+    const priced = await payRate(admin, matchA.id, 180_000).expect(200);
+    expect(priced.body.matches[0]).toMatchObject({
+      payRate: 180_000,
+      payRateSetBy: admin['x-user-id'],
+    });
+    expect(
+      (await http().get(`/learning-requests/${id}`).set(tutorA).expect(200)).body.match,
+    ).toMatchObject({ payRate: 180_000 });
+
+    // The free trial: a TRIAL Class, the Student in it, the Admin's pay on ClassCreated.
     const trial = await act(staff, id, 'trial').expect(200);
     expect(trial.body.status).toBe('TRIAL_SCHEDULED');
     const trialClassId = trial.body.matches[0].trialClassId as string;
@@ -314,9 +386,11 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
       expect.objectContaining({
         kind: 'TRIAL',
         feeAmount: 0,
-        trialPay: { amount: 180_000, setBy: staff['x-user-id'] },
+        trialPay: { amount: 180_000, setBy: admin['x-user-id'] },
       }),
     ]);
+    // Its rate now lives in billing: no more changes here.
+    await payRate(admin, matchA.id, 190_000).expect(409);
     expect(await outbox('StudentEnrolled', trialClassId)).toEqual([
       expect.objectContaining({ studentId: f.studentId, status: 'ACTIVE', classKind: 'TRIAL' }),
     ]);
@@ -330,6 +404,11 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
       .expect(422);
     expect(byHand.body.code).toBe('TRIAL_CLASS');
     await http().patch(`/classes/${trialClassId}`).set(staff).send({ feeAmount: 1 }).expect(422);
+    // Nor closed on its own: that would strand the request in TRIAL_SCHEDULED.
+    for (const who of [tutorA, staff]) {
+      const close = await http().post(`/classes/${trialClassId}/close`).set(who).expect(422);
+      expect(close.body.code).toBe('TRIAL_CLASS');
+    }
     // The trial Tutor does not become one who "teaches" the Student.
     const tutors = await http().get(`/internal/students/${f.studentId}/tutors`).expect(200);
     expect(tutors.body.tutorIds).toEqual([]);
@@ -368,13 +447,20 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
       'CLOSED',
     );
     expect(await outbox('ClassClosed', trialClassId)).toHaveLength(1);
+    // The centre's reason stays inside the centre: the family sees neither it nor the step note.
+    const afterSwitch = (await http().get(`/learning-requests/${id}`).set(f.primary).expect(200))
+      .body;
+    expect(JSON.stringify(afterSwitch)).not.toContain('Học sinh chưa hợp');
+    expect(afterSwitch.matches[0].endReason).toBeUndefined();
+    // The Tutor whose match ended no longer reads the request.
+    await http().get(`/learning-requests/${id}`).set(tutorA).expect(404);
     // The Tutor who already had a trial is not proposed again for it.
     await act(staff, id, 'matches', {
-      tutors: [{ tutorId: tutorA['x-user-id'], payRate: 180_000 }],
+      tutors: [{ tutorId: tutorA['x-user-id'] }],
     }).expect(409);
 
-    // Second round with Tutor C: trial, assessment, then the regular enrollment.
-    const second = await act(staff, id, 'matches', {
+    // Second round with Tutor C, proposed by an Admin who sets the pay at once.
+    const second = await act(admin, id, 'matches', {
       tutors: [{ tutorId: tutorC['x-user-id'], payRate: 190_000 }],
     }).expect(200);
     const matchC = second.body.matches.find(
@@ -451,7 +537,7 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
       .expect(201);
     const id = made.body.id as string;
     await act(staff, id, 'take').expect(200);
-    const p = await act(staff, id, 'matches', {
+    const p = await act(admin, id, 'matches', {
       tutors: [{ tutorId: tutorB['x-user-id'], payRate: 150_000 }],
     }).expect(200);
     // Staff record the family's choice when they tell the centre.
@@ -482,7 +568,7 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
       .expect(201);
     const id = made.body.id as string;
     await act(staff, id, 'take').expect(200);
-    const p = await act(staff, id, 'matches', {
+    const p = await act(admin, id, 'matches', {
       tutors: [{ tutorId: tutorA['x-user-id'], payRate: 200_000 }],
     }).expect(200);
     // An adult Student decides for themselves.
@@ -516,5 +602,40 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
     const done = await act(staff, made.body.id, 'enroll', { classId: cls.id }).expect(201);
     expect(done.body.enrollment.status).toBe('ACTIVE');
     expect(done.body.request.status).toBe('ENROLLED');
+  });
+
+  it('two enrolls at once: one wins, the other leaves no Enrollment and no event behind', async () => {
+    const f = family({ guardianRequired: false });
+    const made = await http()
+      .post('/learning-requests')
+      .set(staff)
+      .send({ studentId: f.studentId, subject: 'Sinh học' })
+      .expect(201);
+    const id = made.body.id as string;
+    await act(staff, id, 'take').expect(200);
+    const p = await act(admin, id, 'matches', {
+      tutors: [{ tutorId: tutorA['x-user-id'], payRate: 170_000 }],
+    }).expect(200);
+    await act(staff, id, 'choose', { matchId: p.body.matches[0].id }).expect(200);
+    const trial = await act(staff, id, 'trial').expect(200);
+    await taught(trial.body.matches[0].trialClassId, tutorA['x-user-id']);
+    await act(tutorA, id, 'assessment', { assessment: 'Ổn', plan: '10 buổi' }).expect(200);
+    const one = await regularClass(tutorA, { subject: 'Sinh học' });
+    const two = await regularClass(tutorA, { subject: 'Sinh học' });
+
+    const results = await Promise.all([
+      act(staff, id, 'enroll', { classId: one.id }),
+      act(staff, id, 'enroll', { classId: two.id }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const regular = await prisma().enrollment.findMany({
+      where: { studentId: f.studentId, class: { kind: 'REGULAR' } },
+    });
+    expect(regular).toHaveLength(1);
+    const final = (await http().get(`/learning-requests/${id}`).set(staff).expect(200)).body;
+    expect(final.enrollmentId).toBe(regular[0].id);
+    // Only the winner's StudentEnrolled (so only one enrollment invoice in billing).
+    const loser = regular[0].classId === one.id ? two.id : one.id;
+    expect(await outbox('StudentEnrolled', loser)).toEqual([]);
   });
 });

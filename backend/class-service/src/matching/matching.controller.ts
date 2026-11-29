@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Res,
 } from '@nestjs/common';
@@ -24,6 +25,7 @@ import {
   ProposeTutors,
   Reason,
   RequestQuery,
+  SetPayRate,
 } from './matching.service';
 
 /** LearningRequests, matching and trials (docs/08 §4.2, C3). */
@@ -70,6 +72,18 @@ export class LearningRequestsController {
     @Body(new ZodBody(ProposeTutors)) body: ProposeTutors,
   ) {
     return this.matching.propose(actor, id, body);
+  }
+
+  /** The pay of a proposal before its trial: Admin only (P0, Staff never touch payroll). */
+  @Roles('ADMIN')
+  @Put(':id/matches/:matchId/pay-rate')
+  setPayRate(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @Body(new ZodBody(SetPayRate)) body: z.infer<typeof SetPayRate>,
+  ) {
+    return this.matching.setPayRate(actor, id, matchId, body.payRate);
   }
 
   /** The primary Parent or the Student from 18; Staff when the family tells them. */

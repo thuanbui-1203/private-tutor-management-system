@@ -364,7 +364,6 @@ export class SessionsService {
     }
   }
 
-  /** BR-SC-05: a Makeup session replaces a CANCELLED / MISSED Session of the same Class, once. */
   /** A trial Class has at most TRIAL_SESSION_LIMIT Sessions that are or were held (C3). */
   private async checkTrialRoom(tx: Tx, classId: string) {
     const held = await tx.session.count({ where: { classId, status: { in: [...BUSY] } } });
@@ -376,6 +375,7 @@ export class SessionsService {
     }
   }
 
+  /** BR-SC-05: a Makeup session replaces a CANCELLED / MISSED Session of the same Class, once. */
   private async checkMakeupTarget(tx: Tx, makeupOf: string, classId: string) {
     const original = await tx.session.findUnique({ where: { id: makeupOf } });
     if (!original || original.classId !== classId) {

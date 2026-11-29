@@ -123,7 +123,10 @@ export interface TrialFeedbackView {
   createdAt: string;
 }
 
-/** A Tutor Staff proposed (docs/08 §4.2). `payRate` only for the centre (C10). */
+/**
+ * A Tutor Staff proposed (docs/08 §4.2). Centre only: `payRate` (C10; null until an Admin sets
+ * it), who set it, and the internal `endReason`.
+ */
 export interface MatchView {
   id: string;
   tutorId: string;
@@ -134,10 +137,11 @@ export interface MatchView {
   assessment: string | null;
   plan: string | null;
   assessedAt: string | null;
-  endReason: string | null;
   createdAt: string;
   feedback: TrialFeedbackView[];
-  payRate?: number;
+  payRate?: number | null;
+  payRateSetBy?: string | null;
+  endReason?: string | null;
 }
 
 export interface RequestStep {
@@ -194,7 +198,8 @@ export interface TutorRequestView {
   match: {
     id: string;
     status: MatchStatus;
-    payRate: number;
+    /** Null until an Admin sets it. */
+    payRate: number | null;
     note: string | null;
     trialClassId: string | null;
     assessment: string | null;

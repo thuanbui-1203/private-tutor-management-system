@@ -198,7 +198,12 @@ export default function ClassDetailPage() {
             </p>
           </Confirm>
 
-          {c.status === 'OPEN' && (
+          {c.status === 'OPEN' && c.kind === 'TRIAL' && (
+            <p className="hint">
+              Lớp học thử đóng theo yêu cầu học (ghi danh chính thức, đổi gia sư hoặc hủy yêu cầu).
+            </p>
+          )}
+          {c.status === 'OPEN' && c.kind !== 'TRIAL' && (
             <>
               <h2>Đóng lớp</h2>
               <button className="btn danger" onClick={() => setClosing(true)}>

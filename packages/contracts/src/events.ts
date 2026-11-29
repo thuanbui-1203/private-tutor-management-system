@@ -123,8 +123,8 @@ export const EVENT_CATALOG = {
         /** Absent on events published before P4: REGULAR. */
         kind: ClassKind.optional(),
         /**
-         * TRIAL only (docs/08 C3): the per-session pay of the match, set by whoever scheduled the
-         * trial; billing makes it the trial Class's PayRate.
+         * TRIAL only (docs/08 C3): the per-session pay of the match and the Admin who set it
+         * (Staff never set pay, P0); billing makes it the trial Class's PayRate.
          */
         trialPay: z.object({ amount: Money.positive(), setBy: Id }).optional(),
       })

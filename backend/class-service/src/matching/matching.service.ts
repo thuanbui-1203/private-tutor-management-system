@@ -2,7 +2,6 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
-  Logger,
   NotFoundException,
   ServiceUnavailableException,
   UnprocessableEntityException,
@@ -86,13 +85,19 @@ export const RequestQuery = z.object({
 });
 export type RequestQuery = z.infer<typeof RequestQuery>;
 
+const PayRateAmount = z.number().int().positive().max(100_000_000);
+export const SetPayRate = z.object({ payRate: PayRateAmount });
+
 export const ProposeTutors = z.object({
   tutors: z
     .array(
       z.object({
         tutorId: z.uuid(),
-        /** VND per session the Tutor is paid for this assignment, the trial included (C3). */
-        payRate: z.number().int().positive().max(100_000_000),
+        /**
+         * VND per session the Tutor is paid for this assignment, the trial included (C3). Only an
+         * Admin may set it (P0: Staff never touch payroll); Staff leave it out.
+         */
+        payRate: PayRateAmount.optional(),
         note: z.string().trim().max(500).optional(),
       }),
     )
@@ -125,6 +130,18 @@ type Full = LearningRequest & {
   steps: LearningRequestStep[];
 };
 type ClassRef = { id: string; name: string; subject: string };
+/** One change to a locked request: what to record as its Change. */
+type Work = (
+  tx: Tx,
+  r: Full,
+) => Promise<{
+  action: string;
+  entityType?: string;
+  entityId?: string;
+  before?: unknown;
+  after: unknown;
+  personal?: string[];
+}>;
 
 const FAMILY: StudentRelation[] = ['self', 'primary-parent', 'secondary-parent'];
 const OPEN_STATES: LearningRequestStatus[] = [
@@ -136,6 +153,8 @@ const OPEN_STATES: LearningRequestStatus[] = [
 ];
 const ENROLLABLE: LearningRequestStatus[] = ['SUBMITTED', 'MATCHING', 'PROPOSED', 'TRIAL_DONE'];
 const LIVE_MATCH = ['PROPOSED', 'CHOSEN'] as const;
+/** A Tutor reads a request only while their own proposal is live (or became the enrollment). */
+const TUTOR_SEES: LearningMatch['status'][] = ['PROPOSED', 'CHOSEN', 'ENROLLED'];
 const PERSONAL = ['studentName', 'note', 'goal', 'tutorWishes', 'cancelReason'];
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -170,7 +189,8 @@ function tutorView(r: LearningRequest, m: LearningMatch) {
 
 /**
  * Staff see everything; the family sees their request, the Tutors proposed and the trial's
- * outcome, never a Tutor's pay (C10) nor who at the centre did what.
+ * outcome, never a Tutor's pay (C10), who at the centre did what, nor the centre's internal
+ * reasons for ending a proposal (a switch of Tutor, a new list): they may judge the Tutor.
  */
 function fullView(r: Full, refs: Map<string, ClassRef>, centre: boolean) {
   return {
@@ -209,7 +229,6 @@ function fullView(r: Full, refs: Map<string, ClassRef>, centre: boolean) {
       assessment: m.assessment,
       plan: m.plan,
       assessedAt: iso(m.assessedAt),
-      endReason: m.endReason,
       createdAt: m.createdAt.toISOString(),
       feedback: m.feedback.map((f) => ({
         role: f.role,
@@ -218,18 +237,27 @@ function fullView(r: Full, refs: Map<string, ClassRef>, centre: boolean) {
         ...(centre && { userId: f.userId }),
         createdAt: f.createdAt.toISOString(),
       })),
-      ...(centre && { payRate: m.payRate, proposedBy: m.proposedBy }),
+      ...(centre && {
+        payRate: m.payRate,
+        payRateSetBy: m.payRateSetBy,
+        proposedBy: m.proposedBy,
+        endReason: m.endReason,
+      }),
     })),
     steps: r.steps.map((s) => ({
       from: s.fromStatus,
       to: s.toStatus,
       actorRole: s.actorRole,
-      note: s.note,
+      note: centre || !isInternalNote(s) ? s.note : null,
       at: s.at.toISOString(),
       ...(centre && { actorId: s.actorId }),
     })),
   };
 }
+
+/** Staff's reason for switching Tutor (TRIAL_DONE → MATCHING) stays inside the centre. */
+const isInternalNote = (s: LearningRequestStep) =>
+  s.fromStatus === 'TRIAL_DONE' && s.toStatus === 'MATCHING';
 
 const INCLUDE = {
   matches: { include: { feedback: true }, orderBy: { createdAt: 'asc' } },
@@ -264,8 +292,6 @@ export async function recordStep(
  */
 @Injectable()
 export class MatchingService {
-  private readonly logger = new Logger(MatchingService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly catalog: CatalogService,
@@ -405,12 +431,13 @@ export class MatchingService {
 
   /**
    * GET /learning-requests: Admin / Staff every request (filters), the family their Student's
-   * (`studentId` required), a Tutor only those they were proposed for (docs/08 §4.2).
+   * (`studentId` required), a Tutor only those they are proposed for, while that proposal is
+   * live (PROPOSED, CHOSEN) or became the enrollment (docs/08 §4.2): not chosen or ended → gone.
    */
   async list(actor: AuthUser, q: RequestQuery) {
     if (actor.role === 'TUTOR') {
       const matches = await this.prisma.learningMatch.findMany({
-        where: { tutorId: actor.id },
+        where: { tutorId: actor.id, status: { in: TUTOR_SEES } },
         include: { request: true },
         orderBy: { createdAt: 'desc' },
         take: 200,
@@ -442,7 +469,7 @@ export class MatchingService {
   async get(actor: AuthUser, id: string) {
     if (actor.role === 'TUTOR') {
       const match = await this.prisma.learningMatch.findFirst({
-        where: { requestId: id, tutorId: actor.id },
+        where: { requestId: id, tutorId: actor.id, status: { in: TUTOR_SEES } },
         include: { request: true },
         orderBy: { createdAt: 'desc' },
       });
@@ -491,10 +518,17 @@ export class MatchingService {
   }
 
   /**
-   * MATCHING → PROPOSED: 1–3 VERIFIED Tutors, each with the pay of the assignment. Before the
-   * family chooses, Staff may send a new list: the old proposals end.
+   * MATCHING → PROPOSED: 1–3 VERIFIED Tutors. An Admin may give each the pay of the assignment
+   * at once; Staff may not (P0: payroll is the Admin's), an Admin sets it later (setPayRate).
+   * Before the family chooses, a new list may be sent: the old proposals end.
    */
   async propose(actor: AuthUser, id: string, body: ProposeTutors) {
+    if (actor.role !== 'ADMIN' && body.tutors.some((t) => t.payRate !== undefined)) {
+      throw new ForbiddenException({
+        message: "only an Admin sets a Tutor's pay rate",
+        code: 'PAY_RATE_ADMIN_ONLY',
+      });
+    }
     for (const t of body.tutors) {
       if (!(await this.catalog.isVerifiedTutor(t.tutorId))) {
         throw new UnprocessableEntityException({
@@ -526,7 +560,8 @@ export class MatchingService {
             data: {
               requestId: id,
               tutorId: t.tutorId,
-              payRate: t.payRate,
+              payRate: t.payRate ?? null,
+              payRateSetBy: t.payRate !== undefined ? actor.id : null,
               note: t.note || null,
               proposedBy: actor.id,
             },
@@ -544,9 +579,43 @@ export class MatchingService {
   }
 
   /**
-   * PROPOSED (a Tutor chosen) → TRIAL_SCHEDULED: the free TRIAL Class with the Student in it.
-   * Its 1–2 Sessions are then planned with schedule-service (POST /sessions), which allows no
-   * more than 2. No primary Parent is needed: it is free (C3, BR-ST-11).
+   * PUT /learning-requests/{id}/matches/{matchId}/pay-rate, ADMIN only (the controller): the pay
+   * of a live proposal before its trial (C3). Once the trial Class exists its PayRate lives in
+   * billing (PUT /billing/payroll/rates), so this is refused.
+   */
+  async setPayRate(actor: AuthUser, id: string, matchId: string, payRate: number) {
+    if (actor.role !== 'ADMIN') {
+      throw new ForbiddenException({
+        message: "only an Admin sets a Tutor's pay rate",
+        code: 'PAY_RATE_ADMIN_ONLY',
+      });
+    }
+    return this.change(actor, id, ['PROPOSED'], async (tx, r) => {
+      const match = r.matches.find(
+        (m) => m.id === matchId && (LIVE_MATCH as readonly string[]).includes(m.status),
+      );
+      if (!match) throw new NotFoundException('proposal not found');
+      if (match.trialClassId)
+        throw new ConflictException('the trial exists; change its rate in payroll');
+      await tx.learningMatch.update({
+        where: { id: matchId },
+        data: { payRate, payRateSetBy: actor.id },
+      });
+      return {
+        action: 'learning-match.pay-rate',
+        entityType: 'LearningMatch',
+        entityId: matchId,
+        before: { payRate: match.payRate, payRateSetBy: match.payRateSetBy },
+        after: { payRate, payRateSetBy: actor.id },
+      };
+    });
+  }
+
+  /**
+   * PROPOSED (a Tutor chosen, their pay set by an Admin) → TRIAL_SCHEDULED: the free TRIAL Class
+   * with the Student in it. Its 1–2 Sessions are then planned with schedule-service
+   * (POST /sessions), which allows no more than 2. No primary Parent is needed: it is free
+   * (C3, BR-ST-11).
    */
   async scheduleTrial(actor: AuthUser, id: string) {
     const current = await this.prisma.learningRequest.findUnique({
@@ -566,11 +635,17 @@ export class MatchingService {
     }
     return this.change(actor, id, ['PROPOSED'], async (tx, r) => {
       const match = this.chosen(r);
-      const cls = await this.classes.createTrial(tx, actor, {
+      if (match.payRate === null || match.payRateSetBy === null) {
+        throw new ConflictException({
+          message: "an Admin must set the chosen Tutor's pay rate before the trial",
+          code: 'PAY_RATE_REQUIRED',
+        });
+      }
+      const cls = await this.classes.createTrial(tx, {
         tutorId: match.tutorId,
         subject: r.subject ?? 'Học thử',
         studentName: student.fullName,
-        payRate: match.payRate,
+        pay: { amount: match.payRate, setBy: match.payRateSetBy },
       });
       await this.enrollments.enrollTrial(tx, cls, r.studentId, student.fullName);
       await tx.learningMatch.update({ where: { id: match.id }, data: { trialClassId: cls.id } });
@@ -605,8 +680,13 @@ export class MatchingService {
 
   /**
    * → ENROLLED: the Student joins a regular Class through the usual enrollment (fees, invoice,
-   * AWAITING_PAYMENT for a Monthly Class, a primary Parent for a minor in a paid Class). After a
-   * trial, the Class must be the chosen Tutor's. The trial Class closes.
+   * AWAITING_PAYMENT for a Monthly Class, a primary Parent for a minor in a paid Class). Once
+   * Tutors are proposed the family must have chosen one, and the Class must be theirs. The trial
+   * Class closes.
+   *
+   * The request changes in the Enrollment's own transaction, locked FOR UPDATE: of two enrolls
+   * (or an enroll and a cancel) at once, the loser gets 409 and leaves no Enrollment, no event,
+   * no invoice behind.
    */
   async enroll(actor: AuthUser, id: string, classId: string) {
     const current = await this.prisma.learningRequest.findUnique({
@@ -614,55 +694,66 @@ export class MatchingService {
       include: { matches: true },
     });
     if (!current) throw new NotFoundException('learning request not found');
-    if (!ENROLLABLE.includes(current.status)) {
-      throw new ConflictException(
-        `a ${current.status} request cannot be enrolled${current.status === 'TRIAL_SCHEDULED' ? ' before the trial is assessed' : ''}`,
-      );
-    }
+    this.mustBeEnrollable(current);
     const cls = await this.prisma.class.findUnique({ where: { id: classId } });
     if (!cls) throw new NotFoundException('class not found');
     if (cls.kind !== 'REGULAR')
       throw new UnprocessableEntityException('enroll into a regular class, not a trial');
-    const pick = current.matches.find((m) => m.status === 'CHOSEN');
-    if (pick && cls.tutorId !== pick.tutorId) {
-      throw new UnprocessableEntityException({
-        message: "the class must be the chosen Tutor's",
-        code: 'NOT_THE_CHOSEN_TUTOR',
-      });
-    }
+    this.mustBeChosenTutors(current, cls.tutorId);
+
+    let view: Awaited<ReturnType<MatchingService['view']>> | undefined;
     const { enrollment, httpStatus } = await this.enrollments.enroll(
       actor,
       classId,
       current.studentId,
+      async (tx, saved) => {
+        view = await this.changeIn(tx, actor, id, ENROLLABLE, async (t, r) => {
+          // Checked again under the lock: the request may have moved since.
+          this.mustBeEnrollable(r);
+          this.mustBeChosenTutors(r, cls.tutorId);
+          const match = r.matches.find((m) => m.status === 'CHOSEN');
+          if (match) {
+            await t.learningMatch.update({ where: { id: match.id }, data: { status: 'ENROLLED' } });
+            await this.closeTrial(t, match.trialClassId);
+          }
+          await t.learningRequest.update({
+            where: { id },
+            data: { status: 'ENROLLED', enrollmentId: saved.id, classId },
+          });
+          await recordStep(t, id, r.status, 'ENROLLED', actor);
+          return {
+            action: 'learning-request.enroll',
+            before: { status: r.status },
+            after: { status: 'ENROLLED', classId, enrollmentId: saved.id },
+          };
+        });
+      },
     );
-    try {
-      const view = await this.change(actor, id, ENROLLABLE, async (tx, r) => {
-        const match = r.matches.find((m) => m.status === 'CHOSEN');
-        if (match) {
-          await tx.learningMatch.update({ where: { id: match.id }, data: { status: 'ENROLLED' } });
-          await this.closeTrial(tx, match.trialClassId);
-        }
-        await tx.learningMatch.updateMany({
-          where: { requestId: id, status: 'PROPOSED' },
-          data: { status: 'NOT_CHOSEN' },
-        });
-        await tx.learningRequest.update({
-          where: { id },
-          data: { status: 'ENROLLED', enrollmentId: enrollment.id, classId },
-        });
-        await recordStep(tx, id, r.status, 'ENROLLED', actor);
-        return {
-          action: 'learning-request.enroll',
-          before: { status: r.status },
-          after: { status: 'ENROLLED', classId, enrollmentId: enrollment.id },
-        };
-      });
-      return { httpStatus, request: view, enrollment };
-    } catch (err) {
-      this.logger.warn(
-        `request ${id}: enrollment ${enrollment.id} made but the request changed meanwhile`,
+    return { httpStatus, request: view!, enrollment };
+  }
+
+  /** SUBMITTED, MATCHING, TRIAL_DONE, or PROPOSED once the family chose a Tutor (409 otherwise). */
+  private mustBeEnrollable(r: LearningRequest & { matches: LearningMatch[] }) {
+    if (!ENROLLABLE.includes(r.status)) {
+      throw new ConflictException(
+        `a ${r.status} request cannot be enrolled${r.status === 'TRIAL_SCHEDULED' ? ' before the trial is assessed' : ''}`,
       );
-      throw err;
+    }
+    if (r.status === 'PROPOSED' && !r.matches.some((m) => m.status === 'CHOSEN')) {
+      throw new ConflictException({
+        message: 'the family has not chosen a Tutor yet',
+        code: 'NOT_CHOSEN_YET',
+      });
+    }
+  }
+
+  private mustBeChosenTutors(r: { matches: LearningMatch[] }, tutorId: string) {
+    const pick = r.matches.find((m) => m.status === 'CHOSEN');
+    if (pick && tutorId !== pick.tutorId) {
+      throw new UnprocessableEntityException({
+        message: "the class must be the chosen Tutor's",
+        code: 'NOT_THE_CHOSEN_TUTOR',
+      });
     }
   }
 
@@ -727,48 +818,41 @@ export class MatchingService {
    * Runs `work` on the request locked FOR UPDATE, if its status is one of `from` (409
    * otherwise), records the Change and returns the caller's view of the request.
    */
-  private change(
+  private change(actor: AuthUser, id: string, from: LearningRequestStatus[], work: Work) {
+    return this.prisma.$transaction((tx) => this.changeIn(tx, actor, id, from, work));
+  }
+
+  /** `change` inside the caller's transaction. */
+  private async changeIn(
+    tx: Tx,
     actor: AuthUser,
     id: string,
     from: LearningRequestStatus[],
-    work: (
-      tx: Tx,
-      r: Full,
-    ) => Promise<{
-      action: string;
-      entityType?: string;
-      entityId?: string;
-      before?: unknown;
-      after: unknown;
-      personal?: string[];
-    }>,
+    work: Work,
   ) {
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe(
-        'SELECT id FROM learning_requests WHERE id = $1::uuid FOR UPDATE',
-        id,
-      );
-      const r = await tx.learningRequest.findUnique({ where: { id }, include: INCLUDE });
-      if (!r) throw new NotFoundException('learning request not found');
-      if (!from.includes(r.status))
-        throw new ConflictException(`not possible while the request is ${r.status}`);
-      const change = await work(tx, r);
-      await recordChange(exec(tx), {
-        action: change.action,
-        entityType: change.entityType ?? 'LearningRequest',
-        entityId: change.entityId ?? id,
-        before: change.before as object | undefined,
-        after: change.after as object,
-        personal: change.personal,
-      });
-      return this.view(tx, id, actor);
+    await tx.$queryRawUnsafe('SELECT id FROM learning_requests WHERE id = $1::uuid FOR UPDATE', id);
+    const r = await tx.learningRequest.findUnique({ where: { id }, include: INCLUDE });
+    if (!r) throw new NotFoundException('learning request not found');
+    if (!from.includes(r.status))
+      throw new ConflictException(`not possible while the request is ${r.status}`);
+    const change = await work(tx, r);
+    await recordChange(exec(tx), {
+      action: change.action,
+      entityType: change.entityType ?? 'LearningRequest',
+      entityId: change.entityId ?? id,
+      before: change.before as object | undefined,
+      after: change.after as object,
+      personal: change.personal,
     });
+    return this.view(tx, id, actor);
   }
 
   private async view(db: Tx | PrismaService, id: string, actor: AuthUser) {
     const r = await db.learningRequest.findUniqueOrThrow({ where: { id }, include: INCLUDE });
     if (actor.role === 'TUTOR') {
-      const mine = r.matches.filter((m) => m.tutorId === actor.id).at(-1);
+      const mine = r.matches
+        .filter((m) => m.tutorId === actor.id && TUTOR_SEES.includes(m.status))
+        .at(-1);
       if (!mine) throw new NotFoundException('learning request not found');
       return tutorView(r, mine);
     }

@@ -5,8 +5,9 @@
  * assesses the Student, the family rates the fit, Staff switch Tutor on the same request, the
  * second trial goes well and Staff enroll the Student in the Tutor's regular Class.
  *
- * Checked on the way: the trial produces no invoice and the Tutor's work item is the match's
- * full rate; a proposed Tutor never sees the family's contact details; the regular enrollment
+ * Checked on the way: Staff cannot set a Tutor's pay (P0), an Admin does before the trial; the
+ * trial produces no invoice and the Tutor's work item is the match's full rate; a proposed Tutor
+ * never sees the family's contact details, and loses the request once not chosen; the regular enrollment
  * goes through the usual flow (Monthly Class → enrollment invoice).
  */
 import { randomUUID } from 'node:crypto';
@@ -39,6 +40,7 @@ describe('End-to-end: learning request, matching, free trial, switch of Tutor (d
   /** Unique to this run, so other suites' Tutors and requests never match. */
   const subject = `Hình học ${randomUUID().slice(0, 6)}`;
   const parentPhone = '0907778899';
+  let admin: Client;
   let staff: Client;
   let tutorA: Client;
   let tutorB: Client;
@@ -50,7 +52,7 @@ describe('End-to-end: learning request, matching, free trial, switch of Tutor (d
   let requestId: string;
 
   beforeAll(async () => {
-    const { client: admin } = await withClaims('ADMIN');
+    admin = (await withClaims('ADMIN')).client;
     staff = (await newStaff(admin)).client;
     tutorA = await newTutor({ verified: false });
     tutorB = await newTutor({ verified: false });
@@ -162,18 +164,20 @@ describe('End-to-end: learning request, matching, free trial, switch of Tutor (d
     const minor = await student.post('/learning-requests', { studentId, subject: 'Văn' });
     expect(minor.status).toBe(422);
 
-    // ---- Staff take it and propose two Tutors, each with the pay of the assignment.
+    // ---- Staff take it and propose two Tutors; pay is the Admin's (P0), never Staff's.
     const queue = ok(await staff.get('/learning-requests?status=SUBMITTED'), 'queue');
     expect(queue.map((r: Json) => r.id)).toContain(requestId);
     expect(ok(await staff.post(`/learning-requests/${requestId}/take`), 'take').status).toBe(
       'MATCHING',
     );
+    const staffPay = await staff.post(`/learning-requests/${requestId}/matches`, {
+      tutors: [{ tutorId: tutorAId, payRate: 100_000_000 }],
+    });
+    expect(staffPay.status).toBe(403);
+    expect(staffPay.body.code).toBe('PAY_RATE_ADMIN_ONLY');
     const proposed = ok(
       await staff.post(`/learning-requests/${requestId}/matches`, {
-        tutors: [
-          { tutorId: tutorAId, payRate: 180_000, note: 'Kinh nghiệm ôn hình học' },
-          { tutorId: tutorBId, payRate: 200_000 },
-        ],
+        tutors: [{ tutorId: tutorAId, note: 'Kinh nghiệm ôn hình học' }, { tutorId: tutorBId }],
       }),
       'propose',
     );
@@ -184,7 +188,7 @@ describe('End-to-end: learning request, matching, free trial, switch of Tutor (d
     expect(seen).toMatchObject({
       studentName: 'Đỗ Khánh Linh',
       grade: 8,
-      match: { payRate: 180_000 },
+      match: { payRate: null },
     });
     const json = JSON.stringify(ok(await tutorA.get('/learning-requests'), 'tutor list'));
     expect(json).toContain(requestId);
@@ -200,6 +204,16 @@ describe('End-to-end: learning request, matching, free trial, switch of Tutor (d
       await parent.post(`/learning-requests/${requestId}/choose`, { matchId: matchA.id }),
       'choose',
     );
+    // Tutor B was not chosen: the request is gone from their view.
+    expect((await tutorB.get(`/learning-requests/${requestId}`)).status).toBe(404);
+
+    // ---- No trial before an Admin sets Tutor A's pay (Staff cannot).
+    const early = await staff.post(`/learning-requests/${requestId}/trial`);
+    expect(early.status).toBe(409);
+    expect(early.body.code).toBe('PAY_RATE_REQUIRED');
+    const payPath = `/learning-requests/${requestId}/matches/${matchA.id}/pay-rate`;
+    expect((await staff.put(payPath, { payRate: 100_000_000 })).status).toBe(403);
+    ok(await admin.put(payPath, { payRate: 180_000 }), 'admin sets pay');
 
     // ---- First trial, with Tutor A: free for the family, the full rate for the Tutor.
     const first = await trialWith(tutorA, tutorAId);
@@ -250,9 +264,9 @@ describe('End-to-end: learning request, matching, free trial, switch of Tutor (d
       expect(sessions.find((s: Json) => s.id === first.laterId).status).toBe('CANCELLED');
     });
 
-    // ---- Second round with Tutor B.
+    // ---- Second round with Tutor B, proposed by an Admin who sets the pay at once.
     const again = ok(
-      await staff.post(`/learning-requests/${requestId}/matches`, {
+      await admin.post(`/learning-requests/${requestId}/matches`, {
         tutors: [{ tutorId: tutorBId, payRate: 200_000 }],
       }),
       'propose again',
@@ -332,6 +346,8 @@ describe('End-to-end: learning request, matching, free trial, switch of Tutor (d
       'TRIAL_DONE',
       'ENROLLED',
     ]);
+    // The centre's reason for the switch stays inside the centre.
+    expect(JSON.stringify(tracker)).not.toContain('Học sinh muốn giảng chậm hơn');
     expect(tracker.matches.map((m: Json) => [m.tutorId, m.status])).toEqual([
       [tutorAId, 'ENDED'],
       [tutorBId, 'NOT_CHOSEN'],

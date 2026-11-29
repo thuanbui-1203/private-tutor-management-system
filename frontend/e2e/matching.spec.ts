@@ -69,7 +69,6 @@ const match = (id: string, tutorId: string, status: string, extra: object = {}) 
   assessment: null,
   plan: null,
   assessedAt: null,
-  endReason: null,
   createdAt: '2026-11-29T03:00:00.000Z',
   feedback: [],
   ...extra,
@@ -198,7 +197,7 @@ test('the primary Parent sends a request with a survey, picks a proposed Tutor a
   await expect(main(page)).not.toContainText('Đơn giá công');
 });
 
-test('Staff work the queue: take, propose with pay, schedule the trial, switch, enroll', async ({
+test('Staff work the queue: take, propose (no pay), schedule the trial, switch, enroll', async ({
   page,
 }) => {
   const user = await createUser('STAFF');
@@ -239,13 +238,11 @@ test('Staff work the queue: take, propose with pay, schedule the trial, switch, 
       return { body: request };
     },
     'POST /learning-requests/:id/matches': (req) => {
-      const tutors = (req.body as { tutors: { tutorId: string; payRate: number }[] }).tutors;
+      const tutors = (req.body as { tutors: { tutorId: string }[] }).tutors;
       request = {
         ...request,
         status: 'PROPOSED',
-        matches: tutors.map((t, i) =>
-          match(`m${i + 1}`, t.tutorId, 'PROPOSED', { payRate: t.payRate }),
-        ),
+        matches: tutors.map((t, i) => match(`m${i + 1}`, t.tutorId, 'PROPOSED', { payRate: null })),
       };
       return { body: request };
     },
@@ -253,8 +250,8 @@ test('Staff work the queue: take, propose with pay, schedule the trial, switch, 
       request = {
         ...request,
         matches: [
-          match('m1', TUTOR_A, 'CHOSEN', { payRate: 180000 }),
-          match('m2', TUTOR_B, 'NOT_CHOSEN', { payRate: 200000 }),
+          match('m1', TUTOR_A, 'CHOSEN', { payRate: null }),
+          match('m2', TUTOR_B, 'NOT_CHOSEN', { payRate: null }),
         ],
       };
       return { body: request };
@@ -338,27 +335,37 @@ test('Staff work the queue: take, propose with pay, schedule the trial, switch, 
   await main(page).getByRole('button', { name: 'Nhận xử lý' }).click();
   await expect(main(page)).toContainText('Đã nhận xử lý yêu cầu.');
 
-  // Propose two Tutors, each with the pay of the assignment.
+  // Propose two Tutors. Staff never set pay (P0): no pay field, no payRate sent.
   const propose = main(page).getByRole('region', { name: 'Đề xuất gia sư' });
   await propose.getByRole('checkbox', { name: /Cô An/ }).check();
   await propose.getByRole('checkbox', { name: /Thầy Bình/ }).check();
-  await propose.getByLabel('Đơn giá công mỗi buổi – Cô An').fill('180000');
+  await expect(propose.getByLabel(/Đơn giá công/)).toHaveCount(0);
   await propose.getByLabel('Ghi chú – Cô An').fill('Kinh nghiệm ôn hình học');
-  await propose.getByLabel('Đơn giá công mỗi buổi – Thầy Bình').fill('200000');
   await propose.getByRole('button', { name: 'Gửi đề xuất' }).click();
   await expect(main(page)).toContainText('Đã gửi đề xuất gia sư cho gia đình.');
   expect(api.find('POST', '/learning-requests/lr1/matches')[0].body).toEqual({
-    tutors: [
-      { tutorId: TUTOR_A, payRate: 180000, note: 'Kinh nghiệm ôn hình học' },
-      { tutorId: TUTOR_B, payRate: 200000 },
-    ],
+    tutors: [{ tutorId: TUTOR_A, note: 'Kinh nghiệm ôn hình học' }, { tutorId: TUTOR_B }],
   });
 
-  // The family told the centre: Staff record the choice, then schedule the free trial.
+  // The family told the centre: Staff record the choice; the trial waits for the Admin's pay.
   await main(page)
     .getByRole('group', { name: 'Đề xuất Cô An' })
     .getByRole('button', { name: 'Ghi nhận gia đình chọn' })
     .click();
+  await expect(main(page)).toContainText('Admin cần đặt đơn giá công');
+  await expect(main(page).getByRole('button', { name: 'Xếp học thử' })).toBeDisabled();
+  await expect(main(page).getByRole('button', { name: 'Lưu đơn giá' })).toHaveCount(0);
+  expect(api.find('PUT', '/learning-requests/lr1/matches/m1/pay-rate')).toEqual([]);
+
+  // An Admin set it: Staff schedule the free trial.
+  request = {
+    ...request,
+    matches: [
+      match('m1', TUTOR_A, 'CHOSEN', { payRate: 180000 }),
+      match('m2', TUTOR_B, 'NOT_CHOSEN', { payRate: null }),
+    ],
+  };
+  await page.reload();
   await main(page).getByRole('button', { name: 'Xếp học thử' }).click();
   await expect(main(page)).toContainText('Đã tạo lớp học thử miễn phí');
   const trial = main(page).getByRole('group', { name: 'Buổi học thử' });
@@ -402,6 +409,47 @@ test('Staff work the queue: take, propose with pay, schedule the trial, switch, 
   await enroll.getByRole('button', { name: 'Ghi danh' }).click();
   await expect(main(page)).toContainText('Đã ghi danh học sinh vào lớp chính thức.');
   expect(api.find('POST', '/learning-requests/lr1/enroll')[0].body).toEqual({ classId: 'rb' });
+});
+
+test('only an Admin sets the pay of a proposal, before the trial', async ({ page }) => {
+  const user = await createUser('ADMIN');
+  let request: Record<string, unknown> = {
+    ...baseRequest,
+    status: 'PROPOSED',
+    matches: [
+      match('m1', TUTOR_A, 'CHOSEN', { payRate: null }),
+      match('m2', TUTOR_B, 'NOT_CHOSEN', { payRate: null }),
+    ],
+  };
+  const api = await stubApi(page, {
+    'GET /users/me': { body: meOf(user) },
+    'GET /learning-requests/:id': () => ({ body: request }),
+    'GET /students/:id/placement-surveys': { body: [] },
+    'GET /tutors/directory': { body: directory },
+    'PUT /learning-requests/:id/matches/:matchId/pay-rate': (req) => {
+      request = {
+        ...request,
+        matches: [
+          match('m1', TUTOR_A, 'CHOSEN', { payRate: (req.body as { payRate: number }).payRate }),
+          match('m2', TUTOR_B, 'NOT_CHOSEN', { payRate: null }),
+        ],
+      };
+      return { body: request };
+    },
+  });
+  await signIn(page, user);
+  await page.goto('/admin/requests/lr1');
+  await expect(main(page).getByRole('button', { name: 'Xếp học thử' })).toBeDisabled();
+  // Only the live (chosen) proposal can be priced.
+  const pay = main(page).getByRole('group', { name: /^Đặt đơn giá công/ });
+  await expect(pay).toHaveCount(1);
+  await pay.getByLabel(/Đơn giá công mỗi buổi/).fill('180000');
+  await pay.getByRole('button', { name: 'Lưu đơn giá' }).click();
+  await expect(main(page)).toContainText('Đã đặt đơn giá công.');
+  expect(api.find('PUT', '/learning-requests/lr1/matches/m1/pay-rate')[0].body).toEqual({
+    payRate: 180000,
+  });
+  await expect(main(page).getByRole('button', { name: 'Xếp học thử' })).toBeEnabled();
 });
 
 test('a proposed Tutor sees the need and their pay, and sends the trial assessment', async ({

@@ -195,7 +195,7 @@ _Tránh dùng_: Proposal (một mình: dễ nhầm với đề xuất gia sư c�
 _Tránh dùng_: Order, booking, đơn hàng, đăng ký lớp (là Enrollment)
 
 **Tutor match** – Đề xuất gia sư (`LearningMatch`):
-Một gia sư `VERIFIED` Giáo vụ đề xuất cho một yêu cầu học, kèm **đơn giá công mỗi buổi** của phân công đó (`payRate`, chỉ gia sư đó và trung tâm thấy, C10). `PROPOSED → CHOSEN` (gia đình chọn; các đề xuất khác `NOT_CHOSEN`) → `ENROLLED`, hoặc `ENDED` khi đổi gia sư / hủy yêu cầu. Gia sư được đề xuất chỉ thấy nhu cầu ở mức phường/xã, không thấy liên lạc của gia đình hay ngân sách.
+Một gia sư `VERIFIED` Giáo vụ đề xuất cho một yêu cầu học, kèm **đơn giá công mỗi buổi** của phân công đó (`payRate`, chỉ gia sư đó và trung tâm thấy, C10). Đơn giá do **Admin** đặt (khi đề xuất, hoặc sau đó trước khi xếp học thử); Giáo vụ không đặt lương. `PROPOSED → CHOSEN` (gia đình chọn; các đề xuất khác `NOT_CHOSEN`) → `ENROLLED`, hoặc `ENDED` khi đổi gia sư / hủy yêu cầu. Gia sư được đề xuất chỉ thấy nhu cầu ở mức phường/xã, không thấy liên lạc của gia đình hay ngân sách, và chỉ khi đề xuất của mình còn hiệu lực (`PROPOSED`, `CHOSEN`, `ENROLLED`).
 _Tránh dùng_: Proposal (một mình: dễ nhầm với đề xuất cho phụ huynh), offer, ứng tuyển
 
 **Trial** – Học thử:

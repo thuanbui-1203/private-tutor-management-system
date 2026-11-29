@@ -200,6 +200,14 @@ export class ClassesService {
   async close(actor: AuthUser, id: string): Promise<Class> {
     const current = await this.owned(actor, id);
     if (current.status === 'CLOSED') throw new ConflictException('the class is already closed');
+    // A trial Class ends with its LearningRequest (enroll, switch Tutor, cancel): closing it on
+    // its own would leave the request TRIAL_SCHEDULED with no way forward but a cancel.
+    if (current.kind === 'TRIAL') {
+      throw new UnprocessableEntityException({
+        message: 'a trial class closes with its learning request (enroll, switch tutor or cancel)',
+        code: 'TRIAL_CLASS',
+      });
+    }
     return this.prisma.$transaction((tx) => this.closeIn(tx, current));
   }
 
@@ -236,12 +244,16 @@ export class ClassesService {
   /**
    * The free TRIAL Class of a LearningRequest match (docs/08 §4.2, C3), inside the caller's
    * transaction: one seat, PER_SESSION at 0 VND (no invoice), ClassCreated carrying the match's
-   * pay so billing pays the Tutor the full rate.
+   * pay (set by an Admin) so billing pays the Tutor the full rate.
    */
   async createTrial(
     tx: Tx,
-    actor: AuthUser,
-    t: { tutorId: string; subject: string; studentName: string; payRate: number },
+    t: {
+      tutorId: string;
+      subject: string;
+      studentName: string;
+      pay: { amount: number; setBy: string };
+    },
   ): Promise<Class> {
     const created = await tx.class.create({
       data: {
@@ -257,7 +269,7 @@ export class ClassesService {
         feeEffectiveFrom: currentPeriod(),
       },
     });
-    await this.publishFee(tx, 'ClassCreated', created, { amount: t.payRate, setBy: actor.id });
+    await this.publishFee(tx, 'ClassCreated', created, t.pay);
     await recordChange(exec(tx), {
       action: 'class.create',
       entityType: 'Class',

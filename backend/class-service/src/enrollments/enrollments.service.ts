@@ -58,8 +58,16 @@ export class EnrollmentsService {
    * POST /classes/{id}/enrollments (docs/diagrams/07-sequence-enrollment-saga.puml).
    * 201 ACTIVE (PER_SESSION) or AWAITING_PAYMENT (MONTHLY); 202 PENDING when
    * student-service cannot answer; 409 full / closed / already enrolled; 422 invalid Student.
+   *
+   * `within` runs in the same transaction once the Enrollment is saved (a LearningRequest
+   * becoming ENROLLED): if it throws, neither the Enrollment nor its events exist.
    */
-  async enroll(actor: AuthUser, classId: string, studentId: string): Promise<EnrollResult> {
+  async enroll(
+    actor: AuthUser,
+    classId: string,
+    studentId: string,
+    within?: (tx: Tx, saved: Enrollment) => Promise<void>,
+  ): Promise<EnrollResult> {
     const cls = await this.classes.owned(actor, classId);
     this.checkOpen(cls);
     if (cls.kind === 'TRIAL') {
@@ -121,6 +129,7 @@ export class EnrollmentsService {
         after: saved,
         personal: PERSONAL,
       });
+      if (within) await within(tx, saved);
       return saved;
     });
     return {
