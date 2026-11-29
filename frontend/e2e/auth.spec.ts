@@ -33,7 +33,7 @@ test('each role lands on its own home', async ({ page }) => {
   for (const [role, path, heading] of [
     ['PARENT', '/parent', 'Lịch học của An'],
     ['STUDENT', '/student', 'Lịch học của An'],
-    ['ADMIN', '/admin', 'Giáo viên'],
+    ['ADMIN', '/admin/overview', 'Tổng quan trung tâm'],
   ] as const) {
     const user = await createUser(role);
     const an = { id: 'st1', fullName: 'An', parents: [], status: 'ACTIVE', dob: '2012-01-01' };

@@ -155,6 +155,16 @@ const ENROLLABLE: LearningRequestStatus[] = ['SUBMITTED', 'MATCHING', 'PROPOSED'
 const LIVE_MATCH = ['PROPOSED', 'CHOSEN'] as const;
 /** A Tutor reads a request only while their own proposal is live (or became the enrollment). */
 const TUTOR_SEES: LearningMatch['status'][] = ['PROPOSED', 'CHOSEN', 'ENROLLED'];
+/** The open steps the centre's console counts (docs/08 P7); ENROLLED and CANCELLED are done. */
+const DASHBOARD_STATUSES = [
+  'SUBMITTED',
+  'MATCHING',
+  'PROPOSED',
+  'TRIAL_SCHEDULED',
+  'TRIAL_DONE',
+] as const satisfies readonly LearningRequestStatus[];
+/** How many of the oldest waiting requests the console lists. */
+const DASHBOARD_ITEMS = 5;
 const PERSONAL = ['studentName', 'note', 'goal', 'tutorWishes', 'cancelReason'];
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -495,6 +505,56 @@ export class MatchingService {
     if (relation === 'primary-parent') return true;
     if (relation === 'self') return !(await this.student(studentId)).minor;
     return false;
+  }
+
+  /**
+   * GET /learning-requests/dashboard (Admin, Staff; docs/08 P7): how many requests wait at each
+   * step of the centre's work, the oldest ones waiting for a Tutor, and the requests whose free
+   * trial is scheduled with their TRIAL Class, so the console can join schedule-service's
+   * upcoming trial Sessions to a request.
+   */
+  async dashboard() {
+    const counted = await Promise.all(
+      DASHBOARD_STATUSES.map((status) => this.prisma.learningRequest.count({ where: { status } })),
+    );
+    const counts = Object.fromEntries(DASHBOARD_STATUSES.map((s, i) => [s, counted[i]])) as Record<
+      (typeof DASHBOARD_STATUSES)[number],
+      number
+    >;
+    const waiting = await this.prisma.learningRequest.findMany({
+      where: { status: { in: ['SUBMITTED', 'MATCHING'] } },
+      orderBy: { createdAt: 'asc' },
+      take: DASHBOARD_ITEMS,
+    });
+    const trials = await this.prisma.learningMatch.findMany({
+      where: {
+        status: 'CHOSEN',
+        trialClassId: { not: null },
+        request: { status: 'TRIAL_SCHEDULED' },
+      },
+      include: { request: true },
+      orderBy: { updatedAt: 'asc' },
+      take: 200,
+    });
+    return {
+      counts,
+      waitingForMatch: counts.SUBMITTED + counts.MATCHING,
+      waiting: waiting.map((r) => ({
+        id: r.id,
+        studentName: r.studentName,
+        subject: r.subject,
+        grade: r.grade,
+        status: r.status,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      trials: trials.map((m) => ({
+        requestId: m.requestId,
+        trialClassId: m.trialClassId!,
+        tutorId: m.tutorId,
+        studentName: m.request.studentName,
+        subject: m.request.subject,
+      })),
+    };
   }
 
   // ---------------------------------------------------------------- Staff

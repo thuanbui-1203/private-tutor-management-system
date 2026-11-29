@@ -213,6 +213,15 @@ test('Staff work the queue: take, propose (no pay), schedule the trial, switch, 
     'GET /users/me': { body: meOf(user) },
     'GET /tutors': { body: [] },
     'GET /billing/invoices': { body: [] },
+    // The Staff home: the centre console counts the request waiting for a Tutor (docs/08 P7).
+    'GET /learning-requests/dashboard': {
+      body: {
+        counts: { SUBMITTED: 1, MATCHING: 0, PROPOSED: 0, TRIAL_SCHEDULED: 0, TRIAL_DONE: 0 },
+        waitingForMatch: 1,
+        waiting: [],
+        trials: [],
+      },
+    },
     'GET /learning-requests': (req) => ({
       body: !req.query.get('status') || req.query.get('status') === request.status ? [request] : [],
     }),
@@ -322,7 +331,9 @@ test('Staff work the queue: take, propose (no pay), schedule the trial, switch, 
     },
   });
   await signIn(page, user);
-  await expect(main(page).getByRole('region', { name: 'Yêu cầu học mới' })).toContainText('1');
+  await expect(
+    main(page).getByRole('region', { name: 'Yêu cầu chờ ghép gia sư' }).locator('.big'),
+  ).toHaveText('1');
   await menu(page).getByRole('link', { name: 'Yêu cầu học' }).click();
   const queue = page.getByRole('table', { name: 'Hàng đợi yêu cầu học' });
   await expect(queue).toContainText('Đỗ Khánh Linh');

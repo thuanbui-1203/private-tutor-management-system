@@ -291,6 +291,12 @@ test('Admin: Tutors list; disabling one with open Classes explains BR-CL-08; dis
         ? { status: 409, body: { message: 'open classes', openClassIds: ['c1', 'c2'] } }
         : { body: { ...tutors[1], status: 'DISABLED' } },
   });
+  // The Admin lands on the centre console (docs/08 P7); the Tutors list is one click away.
+  await expect(page).toHaveURL(/\/admin\/overview$/);
+  await page
+    .getByRole('navigation', { name: 'Menu chính' })
+    .getByRole('link', { name: 'Giáo viên', exact: true })
+    .click();
   await expect(page).toHaveURL(/\/admin$/);
   await expect(main(page).getByRole('cell', { name: 'co.giao@example.com' })).toBeVisible();
   await main(page)

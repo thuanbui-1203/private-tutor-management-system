@@ -77,7 +77,7 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
 
 /** Where each role lands after signing in. */
 export const HOME_OF: Record<Role, string> = {
-  ADMIN: '/admin',
+  ADMIN: '/admin/overview',
   STAFF: '/staff',
   TUTOR: '/tutor',
   PARENT: '/parent',

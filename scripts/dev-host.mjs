@@ -4,7 +4,8 @@
 // emulators (Auth + Realtime Database, project `demo-tms`), every service (from `dist/`) and the
 // frontend (`next dev`) run as processes here. Sign-in is the emulator's fake Google form: no
 // real account is used. `--seed` runs `pnpm seed:demo` once all is up. Ctrl+C stops everything,
-// saves the emulator data to .emulator-data/ and leaves the containers up.
+// saves the emulator data to .emulator-data/ and leaves the containers up. Emulators already
+// running (`pnpm emulators`) are used as they are, and left running.
 // Logs: <tmp>/tms-dev-host/<name>.log
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
@@ -215,7 +216,25 @@ const must = async (code, what) => {
 };
 process.on('SIGINT', () => void finish(0));
 
-for (const port of [9099, 9002, 5173, ...Object.values(APPS).map((a) => a.port)]) {
+// Firebase emulators already running (`pnpm emulators` in another terminal) are used as they are:
+// this script then neither starts them nor saves their data on exit.
+const authEmulator = await fetch(at(9099)).then(
+  async (r) => 'authEmulator' in ((await r.json().catch(() => ({}))) ?? {}),
+  () => false,
+);
+const databaseEmulator = await fetch(at(9002)).then(
+  () => true,
+  () => false,
+);
+const reuseEmulators = authEmulator && databaseEmulator;
+if (reuseEmulators) console.log('Firebase emulators already run on 9099 / 9002: using them.');
+
+const ports = [
+  ...(reuseEmulators ? [] : [9099, 9002]),
+  5173,
+  ...Object.values(APPS).map((a) => a.port),
+];
+for (const port of ports) {
   const busy = await fetch(at(port)).then(
     () => true,
     () => false,
@@ -295,19 +314,21 @@ for (const name of Object.keys(APPS).filter((n) => APPS[n].env.DATABASE_URL)) {
 
 try {
   const saved = existsSync(join(root, '.emulator-data', 'firebase-export-metadata.json'));
-  start(
-    'emulators',
-    'firebase',
-    [
-      'emulators:start',
-      '--only',
-      'auth,database',
-      '--project',
-      'demo-tms',
-      ...(saved ? ['--import', '.emulator-data'] : []),
-    ],
-    { cwd: root, shell: win },
-  );
+  if (!reuseEmulators) {
+    start(
+      'emulators',
+      'firebase',
+      [
+        'emulators:start',
+        '--only',
+        'auth,database',
+        '--project',
+        'demo-tms',
+        ...(saved ? ['--import', '.emulator-data'] : []),
+      ],
+      { cwd: root, shell: win },
+    );
+  }
   await waitFor('Auth emulator', at(9099));
   await waitFor('Database emulator', at(9002));
 

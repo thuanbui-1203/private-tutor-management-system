@@ -34,6 +34,13 @@ export class SessionsController {
     return this.sessions.list(actor, query);
   }
 
+  /** The centre's console (docs/08 P7): open disputes, ratings to moderate, upcoming trials. */
+  @Get('dashboard')
+  @Roles('ADMIN', 'STAFF')
+  dashboard() {
+    return this.sessions.dashboard();
+  }
+
   /** One-off Session or Makeup session (`makeupOf`); 409 on overlap (BR-SC-01). */
   @Post()
   @Roles('TUTOR', 'ADMIN', 'STAFF')

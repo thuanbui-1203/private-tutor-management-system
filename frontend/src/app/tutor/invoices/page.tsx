@@ -1,16 +1,27 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
 import { InvoiceBadge } from '@/components/badges';
-import { DateText, Empty, Field, Loaded, Money, useLoad } from '@/components/ui';
+import { DateText, Empty, Field, Loaded, Loading, Money, useLoad } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatPeriod, todayVn } from '@/lib/format';
 import { INVOICE_KIND_LABEL, INVOICE_STATUS_LABEL } from '@/lib/labels';
 import type { InvoiceView } from '@/lib/types';
 
-export default function InvoicesPage() {
-  const [period, setPeriod] = useState(todayVn().slice(0, 7));
-  const [status, setStatus] = useState('');
+export default function Page() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <InvoicesPage />
+    </Suspense>
+  );
+}
+
+function InvoicesPage() {
+  // `?status=OVERDUE` (from the centre console, docs/08 P7): that status in every period.
+  const initialStatus = useSearchParams().get('status') ?? '';
+  const [period, setPeriod] = useState(initialStatus ? '' : todayVn().slice(0, 7));
+  const [status, setStatus] = useState(initialStatus in INVOICE_STATUS_LABEL ? initialStatus : '');
   const [kind, setKind] = useState('');
   const list = useLoad(
     () => api.get<InvoiceView[]>('/billing/invoices', { period, status, kind }),

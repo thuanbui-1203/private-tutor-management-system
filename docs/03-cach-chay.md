@@ -52,7 +52,7 @@ pnpm --filter @tms/frontend dev
 pnpm migrate:all
 pnpm emulators            # terminal riêng: Firebase Auth Emulator, project offline demo-tms
 pnpm seed                  # tạo tài khoản Admin (xem ghi chú bên dưới)
-pnpm seed:demo             # tài khoản + dữ liệu demo: 2 giáo viên, 7 học sinh, 5 phụ huynh
+pnpm seed:demo             # tài khoản + dữ liệu demo: Giáo vụ, 5 gia sư, 9 học sinh, 6 phụ huynh (khoảng 3 phút)
 ```
 
 **Hai chế độ chạy:**
@@ -61,7 +61,7 @@ pnpm seed:demo             # tài khoản + dữ liệu demo: 2 giáo viên, 7 h
 |---|---|---|---|
 | `docker compose up -d` | Chạy từ stage `build` của Dockerfile, `src/` gắn từ máy host, tự reload khi sửa code (khoảng 5–10 giây) | Không chạy trong Docker; chạy `pnpm --filter @tms/frontend dev` trên máy host | Phát triển hằng ngày |
 | `pnpm compose -f docker-compose.yml up -d --build` | Image production | Image production (cổng 5173) | Kiểm tra bản build, demo, chấm bài |
-| `pnpm dev:host --seed` ([scripts/dev-host.mjs](../scripts/dev-host.mjs)) | Chạy bằng Node trên máy, từ `dist/`; hạ tầng trong compose project riêng `tms-local` (dữ liệu riêng, không đụng project `tms`); emulator Auth + Realtime Database cũng chạy trên máy | `next dev` cổng 5173, đăng nhập qua emulator | Bấm thử cả app mà không build image (nhẹ hơn nhiều). `--seed` chạy `seed:demo`; Ctrl+C dừng và lưu dữ liệu emulator vào `.emulator-data/`; `docker compose -p tms-local down -v` xóa dữ liệu |
+| `pnpm dev:host --seed` ([scripts/dev-host.mjs](../scripts/dev-host.mjs)) | Chạy bằng Node trên máy, từ `dist/`; hạ tầng trong compose project riêng `tms-local` (dữ liệu riêng, không đụng project `tms`); emulator Auth + Realtime Database cũng chạy trên máy | `next dev` cổng 5173, đăng nhập qua emulator | Bấm thử cả app mà không build image (nhẹ hơn nhiều). `--seed` chạy `seed:demo`; Ctrl+C dừng và lưu dữ liệu emulator vào `.emulator-data/` (emulator đã chạy sẵn bằng `pnpm emulators` thì dùng luôn, không khởi động lại, không lưu); `docker compose -p tms-local down -v` xóa dữ liệu |
 
 **Vì sao `pnpm compose` thay cho `docker compose` khi build:** Docker Compose v5 build qua Bake, và trên Windows Bake dừng mọi lần build với lỗi `additional privileges requested: pass "--allow=fs.read=..."`. Lệnh `pnpm compose <tham số>` chạy `docker compose <tham số>` với `COMPOSE_BAKE=false` (builder cổ điển). Biến này chỉ có tác dụng khi đặt trong môi trường shell, không có tác dụng khi ghi trong `.env`. Các lệnh không build (`ps`, `logs`, `down`...) dùng `docker compose` bình thường.
 
@@ -80,11 +80,12 @@ Sau khi chạy xong:
 | http://localhost:3000 | Grafana (`admin` / `admin`), mở sẵn dashboard **TMS – Luồng API** (xem mục 8) |
 | http://localhost:9090 | Prometheus (Status > Targets để xem service nào scrape được) |
 
-**Tài khoản mẫu.** `pnpm seed` tạo Admin; `pnpm seed:demo` ([`scripts/seed-demo.mjs`](../scripts/seed-demo.mjs)) tạo bộ dữ liệu demo qua API Gateway đúng như người dùng thật: giáo viên tự đăng ký, giáo viên thêm học sinh và gửi lời mời, người được mời kích hoạt; rồi lớp, lịch học hằng tuần (từ ngày mai), ghi danh và thanh toán. Cần stack đang chạy và `NODE_ENV` khác `production`. Chạy lại không tạo trùng (thấy `gv.minh@tms.demo` đã có thì chỉ báo và dừng).
+**Tài khoản mẫu.** `pnpm seed` tạo Admin; `pnpm seed:demo` ([`scripts/seed-demo.mjs`](../scripts/seed-demo.mjs)) tạo bộ dữ liệu demo qua API Gateway đúng như người dùng thật, gồm hai phần. **Phần 1** (giáo viên đầu tiên): giáo viên tự đăng ký, thêm học sinh và gửi lời mời, người được mời kích hoạt; rồi lớp, lịch học hằng tuần (từ ngày mai), ghi danh, Giáo vụ ghi nhận thanh toán. **Phần 2** (mô hình trung tâm, [docs/08 P7](08-trung-tam-spec.md)): Admin cấp vai trò Giáo vụ; hai gia sư được xác minh, một hồ sơ chờ duyệt; Linh (15 tuổi) tự đăng ký, mẹ liên kết bằng mã gia đình rồi gửi phiếu yêu cầu học kèm khảo sát đầu vào; Giáo vụ đề xuất 2 gia sư, gia đình chọn cô Hạnh, Admin đặt đơn giá công, Giáo vụ xếp học thử; cô Hạnh dạy buổi học thử, ghi đánh giá đầu vào, gia đình chấm phù hợp; Giáo vụ ghi danh Linh vào lớp chính thức và thu học phí; cô Hạnh mở link phòng học, đăng tài liệu, giao bài, Linh nộp, cô chấm 8,5; Linh xin nghỉ một buổi, mẹ đồng ý; An (20 tuổi) học thầy Dũng một buổi, xác nhận buổi và đánh giá thầy 5 sao (chờ Giáo vụ duyệt), và gửi một yêu cầu học Tiếng Anh đang chờ ghép. Buổi học thử và buổi của An được hẹn 1–2 phút sau lúc chạy, seed chờ tới giờ rồi mới điểm danh (API chỉ xếp buổi ở tương lai), nên cả lần chạy mất khoảng 3 phút; chạy gần nửa đêm thì seed chờ sang ngày mới. Cần stack đang chạy và `NODE_ENV` khác `production`. Chạy lại không tạo trùng: phần nào có tài khoản đầu tiên (`gv.minh@tms.demo`, `gv.hanh@tms.demo`) đăng nhập được với vai trò rồi thì bỏ qua phần đó; một lần chạy dừng giữa chừng để lại phần đó dở dang, muốn tạo lại thì xóa dữ liệu stack. Test e2e `seed-demo.e2e.spec.ts` chạy seed hai lần trên stack mới.
 
 | Vai trò | Email | Đăng nhập | Dùng để demo |
 |---|---|---|---|
-| ADMIN | admin@tms.local | Google (emulator) | Quản lý người dùng, xem mọi giáo viên |
+| ADMIN | admin@tms.local | Google (emulator) | Bảng điều khiển trung tâm (`/admin/overview`), quản lý người dùng, cấp vai trò Giáo vụ, đơn giá công, chi trả |
+| STAFF | giaovu@tms.demo | Google (emulator) | Giáo vụ: bảng điều khiển (`/staff`) có 1 yêu cầu chờ ghép (An, Tiếng Anh), 1 hồ sơ gia sư chờ duyệt (cô Ngọc), 1 đánh giá chờ duyệt; hàng đợi yêu cầu học, phản ánh, hóa đơn, ghi nhận thanh toán |
 | TUTOR | gv.minh@tms.demo | Google (emulator) | Thầy Minh (Toán): lớp **Toán 9 – Ôn thi vào 10** (nhóm, 1.200.000 ₫/tháng, T2 + T5 18:00) và **Toán 7 – Kèm 1-1** (250.000 ₫/buổi, T3 17:30); 4 học sinh |
 | TUTOR | gv.lan@tms.demo | Google (emulator) | Cô Lan (Tiếng Anh): **IELTS Foundation** (nhóm, 1.500.000 ₫/tháng, T2 + T4 19:00) và **Tiếng Anh 6 – Nhóm nhỏ** (200.000 ₫/buổi, CN 09:00); 3 học sinh |
 | PARENT | ph.hoa@tms.demo | Google (emulator) | Phụ huynh có **2 con**: Nguyễn Minh Khoa (Toán 9, đã đóng đủ) và Nguyễn Thu Hà (Toán 7, theo buổi) |
@@ -94,8 +95,14 @@ Sau khi chạy xong:
 | PARENT | ph.mai@tms.demo | Google (emulator) | Con Đặng Bảo Ngọc (Tiếng Anh 6, theo buổi) |
 | STUDENT | hs.khoa@tms.demo | Google (emulator) | Nguyễn Minh Khoa (lớp 9, có phụ huynh): xem lịch học, chuyên cần |
 | STUDENT | hs.quynhanh@tms.demo | Google (emulator) | Phạm Quỳnh Anh (lớp 12, **tự thanh toán**, không có phụ huynh): IELTS đã đóng đủ |
+| TUTOR | gv.hanh@tms.demo | Google (emulator) | Cô Phạm Thu Hạnh (Toán, đã xác minh): được gia đình Linh chọn, dạy buổi học thử và ghi đánh giá đầu vào; lớp **Toán 9 – Nhóm nhỏ ôn thi vào 10** (1.000.000 ₫/tháng, T3 + T6 19:00) có link phòng học, tài liệu, bài tập đã chấm |
+| TUTOR | gv.dung@tms.demo | Google (emulator) | Thầy Lê Quốc Dũng (Toán, đã xác minh): lớp **Toán 12 – Luyện thi THPT** (300.000 ₫/buổi, CN 08:00); buổi hôm chạy seed đã điểm danh, có tóm tắt, An đã xác nhận |
+| TUTOR | gv.ngoc@tms.demo | Google (emulator) | Cô Ngô Bích Ngọc (Tiếng Anh): hồ sơ **đã gửi, chờ duyệt** |
+| STUDENT | hs.linh@tms.demo | Google (emulator) | Đỗ Khánh Linh (15 tuổi, **tự đăng ký**): theo dõi yêu cầu học (đã ghi danh), bài tập đã chấm, tiến trình, đơn xin nghỉ đã được mẹ đồng ý |
+| PARENT | ph.trang@tms.demo | Google (emulator) | Đỗ Thu Trang, phụ huynh chính của Linh (**liên kết bằng mã**): yêu cầu học, học phí đã đóng, xác nhận buổi học thử còn chờ |
+| STUDENT | hs.an@tms.demo | Google (emulator) | Trần Bảo An (20 tuổi, tự đăng ký, tự thanh toán): đã xác nhận buổi và đánh giá thầy Dũng; yêu cầu học Tiếng Anh đang chờ ghép |
 
-Các học sinh Thu Hà, Gia Bảo, Hoàng Phúc, Đức Huy, Bảo Ngọc không có tài khoản riêng (đăng nhập bằng tài khoản phụ huynh). `pnpm seed:demo` **chỉ chạy với emulator**; nó xác minh hai giáo viên mẫu bằng một Admin giả lập `reviewer@tms.demo`, vì lớp của giáo viên chưa xác minh không nhận học sinh (BR-TU-01); đổi gateway bằng `DEMO_GATEWAY`.
+Các học sinh Thu Hà, Gia Bảo, Hoàng Phúc, Đức Huy, Bảo Ngọc không có tài khoản riêng (đăng nhập bằng tài khoản phụ huynh). `pnpm seed:demo` **chỉ chạy với emulator**; nó xác minh các giáo viên mẫu, cấp vai trò Giáo vụ và đặt đơn giá công bằng một Admin giả lập `reviewer@tms.demo`, vì lớp của giáo viên chưa xác minh không nhận học sinh (BR-TU-01); đổi gateway bằng `DEMO_GATEWAY`.
 
 > **Đăng nhập.** Mọi vai trò đăng nhập bằng Google, hoặc bằng email + mật khẩu sau khi đã mở liên kết xác minh Firebase gửi ([ADR-0004](adr/0004-firebase-authentication.md)). Với emulator, thư xác minh không được gửi đi; muốn bỏ qua bước này thì dùng nút Google giả lập.
 >

@@ -50,6 +50,13 @@ export class LearningRequestsController {
     return this.matching.list(actor, query);
   }
 
+  /** The centre's console (docs/08 P7): counts per open step, oldest waiting, trials scheduled. */
+  @Roles('ADMIN', 'STAFF')
+  @Get('dashboard')
+  dashboard() {
+    return this.matching.dashboard();
+  }
+
   @Roles('ADMIN', 'STAFF', 'STUDENT', 'PARENT', 'TUTOR')
   @Get(':id')
   get(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {

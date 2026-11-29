@@ -164,7 +164,7 @@ _Tránh dùng_: Hashing, ẩn danh (Anonymisation là việc khác)
 
 ### Mô hình trung tâm ([docs/08](docs/08-trung-tam-spec.md), [ADR-0010](docs/adr/0010-centre-model.md))
 
-Các thuật ngữ dưới đây được cài đặt dần theo phase P2–P6 của docs/08; tên trong code đã chốt từ bây giờ. P1 (học sinh thuộc trung tâm, "Giáo viên dạy học sinh") đã cài đặt, xem mục Student ở trên. P2 (liên kết gia đình, hồ sơ người học, khảo sát đầu vào, "Xem như con", học sinh tự đăng ký) đã cài đặt. P3 (catalog lớp, danh bạ gia sư, lịch trống thực tế, yêu thích, đề xuất cho phụ huynh, yêu cầu học tạo từ đề xuất) đã cài đặt. P4 (yêu cầu học, đề xuất gia sư, học thử) đã cài đặt. P5 (lớp học trực tuyến: nội dung buổi, tài liệu, bài tập, bài nộp, tiến trình) đã cài đặt.
+Các thuật ngữ dưới đây được cài đặt dần theo phase P2–P7 của docs/08; tên trong code đã chốt từ bây giờ. P1 (học sinh thuộc trung tâm, "Giáo viên dạy học sinh") đã cài đặt, xem mục Student ở trên. P2 (liên kết gia đình, hồ sơ người học, khảo sát đầu vào, "Xem như con", học sinh tự đăng ký) đã cài đặt. P3 (catalog lớp, danh bạ gia sư, lịch trống thực tế, yêu thích, đề xuất cho phụ huynh, yêu cầu học tạo từ đề xuất) đã cài đặt. P4 (yêu cầu học, đề xuất gia sư, học thử) đã cài đặt. P5 (lớp học trực tuyến: nội dung buổi, tài liệu, bài tập, bài nộp, tiến trình) đã cài đặt. P6 (xin nghỉ, xác nhận buổi, phản ánh, đánh giá gia sư) đã cài đặt. P7 (bảng điều khiển trung tâm, dữ liệu mẫu) đã cài đặt.
 
 **Self-registered student** – Học sinh tự đăng ký (`Student.selfRegistered`):
 Học sinh tự tạo tài khoản, chọn vai trò học sinh và khai họ tên, ngày sinh: hệ thống tạo hồ sơ `Student` của trung tâm gắn với đúng tài khoản đó, không gắn với hồ sơ người khác đã nhập cùng email. Dưới 18 tuổi thì chưa ghi danh được lớp có thu phí cho đến khi có phụ huynh chính (BR-ST-11).
@@ -257,3 +257,7 @@ _Tránh dùng_: Absence request, xin phép (không kèm thời hạn)
 **Session confirmation** – Xác nhận buổi học (`SessionConfirmation`):
 Sau khi gia sư điểm danh và ghi nội dung buổi, học sinh từ 18 tuổi hoặc phụ huynh chính xác nhận hoàn thành hoặc gửi phản ánh trong 48 giờ; quá hạn thì tự xác nhận. Buổi đang có phản ánh mở thì công dạy chưa đủ điều kiện chi trả cho đến khi Giáo vụ xử lý. Gia sư đổi trạng thái điểm danh của học sinh sau đó thì gia đình xác nhận lại (hạn 48 giờ mới); học sinh đã bị phản ánh thì chỉ Giáo vụ sửa điểm danh.
 _Tránh dùng_: Sign-off, review (đánh giá gia sư là việc khác), nghiệm thu
+
+**Centre console** – Bảng điều khiển trung tâm:
+Trang chủ của Giáo vụ (`/staff`) và Admin (`/admin/overview`): số yêu cầu học chờ ghép gia sư, buổi học thử sắp tới, phản ánh đang mở, hóa đơn quá hạn (kèm số tiền còn phải thu), hồ sơ gia sư và đánh giá gia sư chờ duyệt, mỗi mục dẫn tới màn xử lý. Mỗi service tự đếm phần của mình; bảng chỉ đếm và dẫn đường (BR-AU-04, docs/08 P7).
+_Tránh dùng_: Dashboard (một mình: dễ nhầm với dashboard Grafana), báo cáo

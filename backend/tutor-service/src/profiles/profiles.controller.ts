@@ -72,6 +72,12 @@ export class ReviewController {
     return this.profiles.list(q);
   }
 
+  /** The centre's console (docs/08 P7): profiles waiting for a review. */
+  @Get('dashboard')
+  dashboard() {
+    return this.profiles.dashboard();
+  }
+
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string) {
     return view(await this.profiles.get(id), true);

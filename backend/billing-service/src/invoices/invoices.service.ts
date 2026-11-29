@@ -4,7 +4,7 @@ import { InvoiceKind, InvoiceStatus, Period } from '@tms/contracts';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import { InvoiceAccess, invoicesOfTutor } from './invoice-access';
-import { invoiceViewFor } from './views';
+import { invoiceView, invoiceViewFor } from './views';
 
 export const InvoiceQuery = z.object({
   period: Period.optional(),
@@ -37,6 +37,46 @@ export class InvoicesService {
       include: { items: true },
     });
     return rows.map((r) => invoiceViewFor(actor, r, false));
+  }
+
+  /**
+   * GET /billing/invoices/dashboard (Admin, Staff; docs/08 P7): overdue Invoices (how many, what
+   * is still owed on them, the oldest five) and how many issued ones are still waiting for money.
+   */
+  async dashboard() {
+    const [owed] = await this.prisma.$queryRaw<{ overdue: number; owed: bigint }[]>`
+      SELECT count(*)::int AS overdue,
+             coalesce(sum(i.total - coalesce(p.paid, 0)), 0)::bigint AS owed
+        FROM invoices i
+        LEFT JOIN (SELECT invoice_id,
+                          sum(CASE WHEN kind = 'PAYMENT' THEN amount ELSE -amount END) AS paid
+                     FROM payments GROUP BY invoice_id) p ON p.invoice_id = i.id
+       WHERE i.status = 'OVERDUE'`;
+    const [awaitingPayment, oldest] = await Promise.all([
+      this.prisma.invoice.count({ where: { status: { in: ['ISSUED', 'PARTIALLY_PAID'] } } }),
+      this.prisma.invoice.findMany({
+        where: { status: 'OVERDUE' },
+        orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
+        take: 5,
+        include: { payments: true },
+      }),
+    ]);
+    return {
+      overdue: owed.overdue,
+      overdueOwed: Number(owed.owed),
+      awaitingPayment,
+      oldestOverdue: oldest.map((i) => {
+        const v = invoiceView(i);
+        return {
+          id: v.id,
+          studentName: v.studentName,
+          period: v.period,
+          total: v.total,
+          outstanding: v.outstanding,
+          dueDate: v.dueDate,
+        };
+      }),
+    };
   }
 
   /** GET /billing/invoices/{id}: with its lines; 404 for anyone but Tutor, Admin and the Payer. */
