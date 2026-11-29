@@ -3,7 +3,7 @@
  * stack, through the gateway like a real user, and a second run changes nothing. The story is then
  * read back the way the demo shows it, including the centre console Staff land on.
  */
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { GATEWAY, signedIn, type Client, type Json } from './support';
 
@@ -12,14 +12,25 @@ const EMULATOR_HOST = (process.env.E2E_EMULATOR ?? 'http://127.0.0.1:29099').rep
   '',
 );
 
-function seed() {
-  const run = spawnSync(process.execPath, [resolve(__dirname, '../../../scripts/seed-demo.mjs')], {
-    env: { ...process.env, DEMO_GATEWAY: GATEWAY, FIREBASE_AUTH_EMULATOR_HOST: EMULATOR_HOST },
-    encoding: 'utf8',
-    timeout: 10 * 60_000,
+/**
+ * Runs the seed as its own process. Not spawnSync: a blocked event loop cannot see the gateway
+ * close this process's idle keep-alive sockets, and the next request would reuse a dead one.
+ */
+function seed(): Promise<string> {
+  return new Promise((done, fail) => {
+    execFile(
+      process.execPath,
+      [resolve(__dirname, '../../../scripts/seed-demo.mjs')],
+      {
+        env: { ...process.env, DEMO_GATEWAY: GATEWAY, FIREBASE_AUTH_EMULATOR_HOST: EMULATOR_HOST },
+        encoding: 'utf8',
+        timeout: 10 * 60_000,
+        maxBuffer: 10 * 1024 * 1024,
+      },
+      (err, stdout, stderr) =>
+        err ? fail(new Error(`seed:demo failed\n${stdout}\n${stderr}`)) : done(stdout),
+    );
   });
-  if (run.status !== 0) throw new Error(`seed:demo failed\n${run.stdout}\n${run.stderr}`);
-  return run.stdout;
 }
 
 const ok = (r: { status: number; body: Json }, what: string) => {
@@ -33,7 +44,7 @@ describe('End-to-end: the demo data (docs/08 P7)', () => {
   test(
     'seed:demo builds the centre story; running it again creates nothing',
     async () => {
-      const first = seed();
+      const first = await seed();
       expect(first).toContain('Done.');
       staff = await signedIn('giaovu@tms.demo');
       expect(ok(await staff.get('/users/me'), 'staff me').role).toBe('STAFF');
@@ -70,7 +81,7 @@ describe('End-to-end: the demo data (docs/08 P7)', () => {
       const ratings = ok(await staff.get('/tutor-ratings?status=PENDING'), 'ratings');
       expect(ratings).toEqual(expect.arrayContaining([expect.objectContaining({ score: 5 })]));
 
-      const again = seed();
+      const again = await seed();
       expect(again).toContain('Part 1 already there');
       expect(again).toContain('Part 2 already there');
       expect(ok(await trang.get(`/learning-requests?studentId=${linh.id}`), 'again')).toHaveLength(
