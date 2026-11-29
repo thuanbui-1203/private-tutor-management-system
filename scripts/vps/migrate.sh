@@ -25,5 +25,8 @@ for svc in "${!URLS[@]}"; do
   docker build -q --target build -f "backend/$svc/Dockerfile" -t "tms-$svc-build" . >/dev/null
   docker run --rm --network "$NETWORK" -e DATABASE_URL="${URLS[$svc]}" "tms-$svc-build" \
     pnpm --filter "@tms/$svc" migrate:deploy
+  # Each build-stage image is about 3.3 GB: keeping all eight filled the 38 GB disk on
+  # 2026-11-29 in the middle of a deploy. Remove it as soon as it has done its job.
+  docker rmi -f "tms-$svc-build" >/dev/null
 done
 echo "All migrations applied."
