@@ -110,11 +110,11 @@ Luồng:
 5. Một payout lỗi không chặn người khác, sửa tài khoản rồi chuyển lại riêng. Không rõ kết quả (timeout) thì gửi lại với **cùng khóa idempotency**, nên không trả hai lần.
 6. Gia sư chưa có tài khoản còn Consent không nằm trong tổng QR, tự vào kỳ sau.
 
-Khi `PAYOUT_MODE` bật, QR học phí chỉ trỏ về tài khoản trung tâm (`BILLING_BANK_*`). `PAYOUT_MODE=sandbox` với `NODE_ENV=production` thì service từ chối khởi động.
+QR học phí **luôn** trỏ về tài khoản trung tâm (`BILLING_BANK_*`), dù `PAYOUT_MODE` bật hay không ([docs/08 C10](08-trung-tam-spec.md), P8); tài khoản gia sư lưu ở `/tutor/bank-account` chỉ để nhận tiền công qua payout. `PAYOUT_MODE=sandbox` với `NODE_ENV=production` thì service từ chối khởi động.
 
 Tiền thật về sau: một lần quét chỉ đưa tiền vào **một** tài khoản; ngân hàng không tự chia. Thêm một `PayoutProvider` gọi API chi hộ (ví dụ payOS) là đủ, phần còn lại giữ nguyên. Sandbox quy ước: tài khoản tận cùng `0000` bị từ chối để thử tình huống lỗi.
 
-Chưa làm: khấu trừ thuế TNCN, tự tạo kỳ theo lịch, chọn ngân hàng từ danh sách (bước 3), bỏ việc giáo viên xem số tài khoản phụ huynh.
+Chưa làm: khấu trừ thuế TNCN, tự tạo kỳ theo lịch, chọn ngân hàng từ danh sách (bước 3). Đã bỏ (P8): giáo viên xem số tài khoản phụ huynh (nay chỉ Admin, vì trung tâm hoàn tiền).
 
 **Ngân hàng:** lưu BIN + số tài khoản + tên, có Consent, mã hóa (ADR-0006). **Không lưu số thẻ.**
 
