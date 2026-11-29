@@ -35,6 +35,7 @@ const APPS = [
   'billing-service',
   'audit-service',
   'tutor-service',
+  'academic-service',
   'api-gateway',
 ];
 const DATABASES = {
@@ -45,6 +46,11 @@ const DATABASES = {
   billing: 'BILLING_DB_URL',
   audit: 'AUDIT_DB_URL',
   tutor: 'TUTOR_DB_URL',
+  academic: 'ACADEMIC_DB_URL',
+};
+/** Services newer than many local .env files: their compose defaults. */
+const DEFAULT_URLS = {
+  ACADEMIC_DB_URL: 'postgresql://academic:academic@postgres:5432/academic_db',
 };
 
 function run(cmd, cmdArgs, extraEnv = {}) {
@@ -84,7 +90,7 @@ must(compose('build', 'firebase-emulator'), 'building the emulator');
 must(compose('up', '-d', '--wait', ...INFRA), 'starting infrastructure');
 
 for (const [service, key] of Object.entries(DATABASES)) {
-  const url = dotenv[key]?.replace('@postgres:5432', '@127.0.0.1:25432');
+  const url = (dotenv[key] ?? DEFAULT_URLS[key])?.replace('@postgres:5432', '@127.0.0.1:25432');
   if (!url) must(1, `${key} missing in .env`);
   must(
     run('pnpm', ['--filter', `@tms/${service}-service`, 'exec', 'prisma', 'migrate', 'deploy'], {

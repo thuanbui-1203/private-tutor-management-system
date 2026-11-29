@@ -2,7 +2,10 @@ import {
   deadLetterQueueName,
   DEAD_LETTER_EXCHANGE,
   EVENTS_EXCHANGE,
+  InternalClassRosterResponse,
+  InternalClassSessionsResponse,
   InternalCreateInvitationRequest,
+  InternalStudentClassesResponse,
   InternalCreateInvitationResponse,
   InternalFamilyInvitationRequest,
   InternalOpenClassesResponse,
@@ -124,6 +127,40 @@ describe('internal API DTOs', () => {
     );
     expect(
       InternalFamilyInvitationRequest.safeParse({ ...mail, direction: 'TUTOR_INVITES' }).success,
+    ).toBe(false);
+  });
+
+  it('class roster and Sessions for academic-service (docs/08 §5.1)', () => {
+    roundTrip(InternalClassRosterResponse, {
+      classId: ids.class,
+      tutorId: ids.tutor,
+      kind: 'REGULAR',
+      open: true,
+      members: [
+        { studentId: ids.student, studentName: 'An', joinedAt: '2026-11-01', leftAt: null },
+      ],
+    });
+    roundTrip(InternalClassSessionsResponse, {
+      classId: ids.class,
+      sessions: [
+        {
+          sessionId: ids.session,
+          startAt: '2026-11-03T11:00:00.000Z',
+          endAt: '2026-11-03T12:30:00.000Z',
+          status: 'COMPLETED',
+        },
+      ],
+      attendance: [
+        { sessionId: ids.session, studentId: ids.student, status: 'LATE', date: '2026-11-03' },
+      ],
+    });
+    roundTrip(InternalStudentClassesResponse, { studentId: ids.student, classIds: [ids.class] });
+    expect(
+      InternalClassSessionsResponse.safeParse({
+        classId: ids.class,
+        sessions: [],
+        attendance: [{ sessionId: ids.session, studentId: ids.student, status: 'GONE' }],
+      }).success,
     ).toBe(false);
   });
 });

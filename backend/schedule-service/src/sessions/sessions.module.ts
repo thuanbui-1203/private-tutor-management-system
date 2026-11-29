@@ -6,7 +6,7 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { SchedulesModule } from '../schedules/schedules.module';
-import { SessionsController } from './sessions.controller';
+import { InternalSessionsController, SessionsController } from './sessions.controller';
 import { SessionsService } from './sessions.service';
 import { StudentClient } from './student.client';
 
@@ -36,7 +36,7 @@ class SessionJobs implements OnApplicationBootstrap, OnApplicationShutdown {
 
 @Module({
   imports: [SchedulesModule],
-  controllers: [SessionsController],
+  controllers: [SessionsController, InternalSessionsController],
   providers: [SessionsService, StudentClient, SessionJobs],
   exports: [SessionsService, StudentClient],
 })

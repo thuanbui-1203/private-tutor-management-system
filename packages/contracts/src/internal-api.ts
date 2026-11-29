@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { Role, StudentStatus } from './enums';
-import { Contact, Id, IsoDateTime } from './primitives';
+import { AttendanceStatus, ClassKind, Role, SessionStatus, StudentStatus } from './enums';
+import { Contact, Id, IsoDate, IsoDateTime } from './primitives';
 
 // Request / response bodies of the synchronous service-to-service calls.
 // `/internal/**` paths are blocked at the API gateway; only services call them.
@@ -147,3 +147,62 @@ export const InternalTutorPayersResponse = z.object({
   userIds: z.array(Id),
 });
 export type InternalTutorPayersResponse = z.infer<typeof InternalTutorPayersResponse>;
+
+/**
+ * class-service `GET /internal/classes/{id}/roster`, called by academic-service the first time it
+ * meets a Class it has no complete copy of (a Class made before academic-service existed, docs/08
+ * §5.1). Events keep the copy up to date afterwards. `members`: every Student who joined the
+ * Class (PENDING and REJECTED Enrollments never did); `leftAt` is set once they withdrew.
+ */
+export const InternalClassRosterResponse = z.object({
+  classId: Id,
+  tutorId: Id,
+  kind: ClassKind,
+  open: z.boolean(),
+  members: z.array(
+    z.object({
+      studentId: Id,
+      studentName: z.string().min(1).max(100),
+      joinedAt: IsoDate,
+      leftAt: IsoDate.nullable(),
+    }),
+  ),
+});
+export type InternalClassRosterResponse = z.infer<typeof InternalClassRosterResponse>;
+
+/**
+ * schedule-service `GET /internal/classes/{id}/sessions`, the other half of academic-service's
+ * first copy of a Class: every Session (its state as SessionChanged carries it) and every
+ * Attendance record, for progress reports (docs/08 §5.1).
+ */
+export const InternalClassSessionsResponse = z.object({
+  classId: Id,
+  sessions: z.array(
+    z.object({
+      sessionId: Id,
+      startAt: IsoDateTime,
+      endAt: IsoDateTime,
+      status: SessionStatus,
+    }),
+  ),
+  attendance: z.array(
+    z.object({
+      sessionId: Id,
+      studentId: Id,
+      status: AttendanceStatus,
+      date: IsoDate,
+    }),
+  ),
+});
+export type InternalClassSessionsResponse = z.infer<typeof InternalClassSessionsResponse>;
+
+/**
+ * class-service `GET /internal/students/{id}/classes`: every Class the Student joined (as in
+ * InternalClassRosterResponse). academic-service copies the ones it has no complete copy of before
+ * listing a Student's work across Classes (docs/08 §5.1).
+ */
+export const InternalStudentClassesResponse = z.object({
+  studentId: Id,
+  classIds: z.array(Id),
+});
+export type InternalStudentClassesResponse = z.infer<typeof InternalStudentClassesResponse>;

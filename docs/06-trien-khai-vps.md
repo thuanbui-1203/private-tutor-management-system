@@ -187,6 +187,15 @@ mkdir -p ~/backups
 (crontab -l 2>/dev/null; echo '0 2 * * * bash /home/deploy/tms/scripts/vps/backup-db.sh >> /home/deploy/backups/backup.log 2>&1') | crontab -
 ```
 
+### 5.8 Nâng cấp lên bản có academic-service (P5 mô hình trung tâm)
+
+Tạo `academic_db` trên volume đã có dữ liệu. Trước khi triển khai, xem dung lượng file của tutor-service: hạn mức mặc định giảm từ 700 MB xuống 200 MB (academic-service lấy 500 MB). Nếu tổng vượt 209715200 byte, mọi lần tải minh chứng mới sẽ bị 507; khi đó đặt `TUTOR_FILE_QUOTA_BYTES` trong `.env` (lớn hơn tổng đang có) trước khi triển khai. tutor-service cũng ghi log lỗi lúc khởi động nếu đã vượt.
+
+```bash
+dc exec -T postgres psql -U tms -d postgres < infra/postgres/add-academic-db.sql
+dc exec -T postgres psql -U tms -d tutor_db -c "SELECT coalesce(sum(size), 0) AS bytes FROM stored_files"
+```
+
 ## 6. Vận hành
 
 | Việc | Lệnh (trên VPS, trong `~/tms`) |

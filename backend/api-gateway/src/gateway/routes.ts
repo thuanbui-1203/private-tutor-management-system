@@ -3,7 +3,7 @@
  * after the `/api` prefix is removed; the downstream service receives the same path.
  */
 export type ServiceKey =
-  'identity' | 'student' | 'class' | 'schedule' | 'billing' | 'audit' | 'tutor';
+  'identity' | 'student' | 'class' | 'schedule' | 'billing' | 'audit' | 'tutor' | 'academic';
 
 export type Access =
   /** No token at all (invitation accept, iCal feed, payment link: each has its own). */
@@ -66,8 +66,8 @@ const BY_PREFIX: Record<string, ServiceKey | 'not-implemented'> = {
   billing: 'billing',
   audit: 'audit', // Admin-only audit trail (ADR-0005)
   tutors: 'tutor', // Tutor profiles, their verification, the public directory (docs/07 §2, docs/08 §4.1)
+  academic: 'academic', // the online classroom: notes, materials, assignments, progress (docs/08 §5.1)
   // Out of MVP scope (BR-SYS-03).
-  academic: 'not-implemented',
   notifications: 'not-implemented',
   webhooks: 'not-implemented',
 };
@@ -96,6 +96,7 @@ export function serviceUrls(env: NodeJS.ProcessEnv = process.env): Record<Servic
     billing: env.BILLING_SERVICE_URL ?? 'http://billing-service:3006',
     audit: env.AUDIT_SERVICE_URL ?? 'http://audit-service:3008',
     tutor: env.TUTOR_SERVICE_URL ?? 'http://tutor-service:3009',
+    academic: env.ACADEMIC_SERVICE_URL ?? 'http://academic-service:3005',
   };
 }
 

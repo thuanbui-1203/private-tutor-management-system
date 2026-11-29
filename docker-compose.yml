@@ -250,6 +250,7 @@ services:
       SCHEDULE_SERVICE_URL: http://schedule-service:3004
       BILLING_SERVICE_URL: http://billing-service:3006
       TUTOR_SERVICE_URL: http://tutor-service:3009
+      ACADEMIC_SERVICE_URL: http://academic-service:3005
     ports: ['3008:3008']
 
   # Tutor profiles and their verification (docs/07 §2). Files go to Firebase Realtime Database
@@ -267,10 +268,33 @@ services:
       FIREBASE_DATABASE_EMULATOR_HOST: ${FIREBASE_DATABASE_EMULATOR_HOST:-}
       # 32 random bytes, base64: encrypts stored files. Empty = no uploads (503).
       FILE_DATA_KEY: ${FILE_DATA_KEY:-}
+      # Bytes of files this service may hold; empty = 200 MB (docs/06 §5.8).
+      FILE_QUOTA_BYTES: ${TUTOR_FILE_QUOTA_BYTES:-}
     ports: ['3009:3009']
 
-  # academic-service (:3005, MongoDB) and notification-service (:3007) are added
-  # only if time allows (BR-SYS-03).
+  # The online classroom (docs/08 §5.1): Session notes, materials, assignments, submissions,
+  # grades and progress. Files go to the same Realtime Database as tutor-service's (docs/07 §5).
+  academic-service:
+    <<: [*backend, *firebase-key]
+    build: { context: ., dockerfile: backend/academic-service/Dockerfile }
+    environment:
+      <<: *common-env
+      PORT: '3005'
+      DATABASE_URL: ${ACADEMIC_DB_URL:-postgresql://academic:academic@postgres:5432/academic_db}
+      # Who may see a Class (BR-AC-03), and the first copy of a Class made before this service.
+      CLASS_SERVICE_URL: http://class-service:3003
+      SCHEDULE_SERVICE_URL: http://schedule-service:3004
+      STUDENT_SERVICE_URL: http://student-service:3002
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      GOOGLE_APPLICATION_CREDENTIALS: ${GOOGLE_APPLICATION_CREDENTIALS}
+      FIREBASE_DATABASE_URL: ${FIREBASE_DATABASE_URL:-}
+      FIREBASE_DATABASE_EMULATOR_HOST: ${FIREBASE_DATABASE_EMULATOR_HOST:-}
+      FILE_DATA_KEY: ${FILE_DATA_KEY:-}
+      # Bytes of files this service may hold; empty = 500 MB.
+      FILE_QUOTA_BYTES: ${ACADEMIC_FILE_QUOTA_BYTES:-}
+    ports: ['3005:3005']
+
+  # notification-service (:3007) is added only if time allows (BR-SYS-03).
 
   frontend:
     build:

@@ -148,7 +148,7 @@ _Tránh dùng_: Hashing, ẩn danh (Anonymisation là việc khác)
 
 ### Mô hình trung tâm ([docs/08](docs/08-trung-tam-spec.md), [ADR-0010](docs/adr/0010-centre-model.md))
 
-Các thuật ngữ dưới đây được cài đặt dần theo phase P2–P6 của docs/08; tên trong code đã chốt từ bây giờ. P1 (học sinh thuộc trung tâm, "Giáo viên dạy học sinh") đã cài đặt, xem mục Student ở trên. P2 (liên kết gia đình, hồ sơ người học, khảo sát đầu vào, "Xem như con", học sinh tự đăng ký) đã cài đặt. P3 (catalog lớp, danh bạ gia sư, lịch trống thực tế, yêu thích, đề xuất cho phụ huynh, yêu cầu học tạo từ đề xuất) đã cài đặt.
+Các thuật ngữ dưới đây được cài đặt dần theo phase P2–P6 của docs/08; tên trong code đã chốt từ bây giờ. P1 (học sinh thuộc trung tâm, "Giáo viên dạy học sinh") đã cài đặt, xem mục Student ở trên. P2 (liên kết gia đình, hồ sơ người học, khảo sát đầu vào, "Xem như con", học sinh tự đăng ký) đã cài đặt. P3 (catalog lớp, danh bạ gia sư, lịch trống thực tế, yêu thích, đề xuất cho phụ huynh, yêu cầu học tạo từ đề xuất) đã cài đặt. P4 (yêu cầu học, đề xuất gia sư, học thử) đã cài đặt. P5 (lớp học trực tuyến: nội dung buổi, tài liệu, bài tập, bài nộp, tiến trình) đã cài đặt.
 
 **Self-registered student** – Học sinh tự đăng ký (`Student.selfRegistered`):
 Học sinh tự tạo tài khoản, chọn vai trò học sinh và khai họ tên, ngày sinh: hệ thống tạo hồ sơ `Student` của trung tâm gắn với đúng tài khoản đó, không gắn với hồ sơ người khác đã nhập cùng email. Dưới 18 tuổi thì chưa ghi danh được lớp có thu phí cho đến khi có phụ huynh chính (BR-ST-11).
@@ -159,7 +159,7 @@ Việc gắn một tài khoản phụ huynh với hồ sơ một học sinh (ho�
 _Tránh dùng_: Guardian binding, kết bạn, ghép tài khoản
 
 **Acting as the child** – Xem như con (`actedBy`):
-Chế độ của phụ huynh có con chưa có tài khoản riêng: phụ huynh dùng các màn học tập của con (hồ sơ người học, khảo sát; về sau tài liệu, nộp bài) thay con. Mọi thao tác ghi `actedBy` là phụ huynh. Khi con có tài khoản (nhập mã), lịch sử giữ nguyên vì gắn với `Student.id`.
+Chế độ của phụ huynh có con chưa có tài khoản riêng: phụ huynh dùng các màn học tập của con (hồ sơ người học, khảo sát, bài tập, tài liệu, tiến trình) thay con, kể cả nộp bài. Mọi thao tác ghi `actedBy` là phụ huynh. Khi con có tài khoản (nhập mã), lịch sử giữ nguyên vì gắn với `Student.id`.
 _Tránh dùng_: Đăng nhập hộ, impersonate
 
 **Learning profile** – Hồ sơ người học (`LearningProfile`):
@@ -205,6 +205,34 @@ _Tránh dùng_: Demo class, buổi dùng thử
 **Session kind** – Loại buổi học (`Session.kind`):
 `REGULAR` (buổi thường), `TRIAL` (buổi học thử) hoặc `MAKEUP` (buổi bù cho buổi đã hủy / bỏ lỡ). Buổi dời giữ loại của buổi gốc.
 _Tránh dùng_: Session type
+
+**Online classroom** – Lớp học trực tuyến (academic-service):
+Phần học tập của một lớp: nội dung từng buổi, link phòng học, tài liệu, bài tập, bài nộp, điểm và tiến trình (docs/08 §5.1). Gia sư của lớp, Giáo vụ và Admin thấy cả lớp; học sinh và phụ huynh chỉ thấy phần của em; người ngoài lớp nhận 404 (BR-AC-03).
+_Tránh dùng_: LMS, Google Classroom, phòng học (là link Meet / Zoom)
+
+**Session note** – Nội dung buổi (`SessionNote`):
+Gia sư ghi cho một buổi: chủ đề, tóm tắt sau buổi, dặn dò, và link phòng học riêng của buổi (ghi đè link của lớp). Là "nội dung buổi" mà xác nhận buổi và tính công ở P6 đòi hỏi.
+_Tránh dùng_: Nhật ký buổi, feedback (là nhận xét bài làm), biên bản
+
+**Meeting link** – Link phòng học (`meetingUrl`):
+Link Google Meet hoặc Zoom (`https`, `meet.google.com`, `zoom.us`, `*.zoom.us`; BR-AC-02) của lớp hoặc của một buổi. Học sinh và phụ huynh nhận link theo từng buổi, từ 15 phút trước giờ học đến hết buổi, và không nhận nữa khi em đã rút khỏi lớp. Bấm link không phải điểm danh.
+_Tránh dùng_: Phòng học (một mình), link học
+
+**Material** – Tài liệu (`Material`):
+Một tệp (tối đa 5 MB, lưu qua `FileStorage`) hoặc một link https (Drive, YouTube...) gia sư đưa cho lớp, gắn với lớp hoặc một buổi.
+_Tránh dùng_: Học liệu, resource
+
+**Assignment** – Bài tập (`Assignment`):
+Việc gia sư giao cho cả lớp: tiêu đề, hướng dẫn, tệp đề, hạn nộp (`dueAt`), có nhận bài muộn không (`allowLate`), thang điểm (`maxScore`, mặc định 10).
+_Tránh dùng_: Homework (chỉ là loại điểm `HOMEWORK`), bài kiểm tra (là `TEST`), dặn dò (là phần của nội dung buổi)
+
+**Submission** – Bài nộp (`Submission`):
+Bài làm của một học sinh cho một bài tập: văn bản và / hoặc tối đa 5 tệp (mỗi tệp tối đa 5 MB). Trạng thái: `NOT_SUBMITTED` (chưa nộp, không có dòng), `SUBMITTED` (nộp đúng hạn), `LATE` (nộp sau hạn, chỉ khi bài nhận nộp muộn hoặc gia sư đã trả lại), `RETURNED` (gia sư trả lại để làm lại), `GRADED` (đã chấm: điểm, nhận xét, tệp chữa). "Nộp đúng hạn" tính theo lần nộp đầu.
+_Tránh dùng_: Bài làm (khi nói về trạng thái), hand-in
+
+**Progress report** – Tiến trình / Báo cáo tháng:
+Trang học sinh và phụ huynh xem (chưa gửi email): tỷ lệ chuyên cần (có mặt + đi muộn trên số buổi đã điểm danh, từ event điểm danh), tỷ lệ nộp đúng hạn, điểm quy về thang 10 và xu hướng so với tháng trước, nội dung các buổi trong tháng. Gia sư chỉ xem được qua các lớp mình dạy.
+_Tránh dùng_: Học bạ, bảng điểm (là file của gia sư ở tutor-service), sổ liên lạc
 
 **Leave request** – Đơn xin nghỉ (`LeaveRequest`):
 Học sinh hoặc phụ huynh báo nghỉ một buổi trước giờ học. Từ 24 giờ trở lên thì điểm danh tự ghi `EXCUSED` (không thu phí, không tính công); dưới 24 giờ thì tính như vắng không phép (`ABSENT`: thu phí theo `chargeAbsent`, gia sư không được công cho học sinh đó). Học sinh dưới 18 tự gửi thì phụ huynh chính phải xác nhận.

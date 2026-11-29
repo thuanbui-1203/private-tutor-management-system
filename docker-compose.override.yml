@@ -74,6 +74,14 @@ services:
       - ./backend/tutor-service/prisma:/repo/backend/tutor-service/prisma
       - /repo/backend/tutor-service/src/generated
 
+  academic-service:
+    <<: *dev-backend
+    command: sh -c "pnpm --filter @tms/academic-service prisma:generate && pnpm --filter @tms/academic-service dev"
+    volumes:
+      - ./backend/academic-service/src:/repo/backend/academic-service/src
+      - ./backend/academic-service/prisma:/repo/backend/academic-service/prisma
+      - /repo/backend/academic-service/src/generated
+
   audit-service:
     <<: *dev-backend
     command: sh -c "pnpm --filter @tms/audit-service prisma:generate && pnpm --filter @tms/audit-service dev"

@@ -272,7 +272,7 @@ describe('API gateway (#8)', () => {
     const auth = { authorization: `Bearer ${idToken}` };
     await http().get('/api/internal/students/1').set(auth).expect(404);
     await http().post('/api/internal/invitations').expect(404);
-    await http().get('/api/academic/grades').set(auth).expect(501);
+    await http().get('/api/notifications/me').set(auth).expect(501);
     await http().get('/api/nope').set(auth).expect(404);
   });
 

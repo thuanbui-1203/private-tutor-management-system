@@ -75,5 +75,13 @@ services:
       FIREBASE_DATABASE_EMULATOR_HOST: firebase-emulator:9002
       FILE_DATA_KEY: 'ZTJlLWZpbGUta2V5LW9ubHktMzItYnl0ZXMtbG9uZyE='
     ports: !override ['127.0.0.1:23009:3009']
+  academic-service:
+    environment:
+      FIREBASE_PROJECT_ID: demo-tms
+      GOOGLE_APPLICATION_CREDENTIALS: ''
+      FIREBASE_DATABASE_URL: http://firebase-emulator:9002?ns=demo-tms-default-rtdb
+      FIREBASE_DATABASE_EMULATOR_HOST: firebase-emulator:9002
+      FILE_DATA_KEY: 'ZTJlLWZpbGUta2V5LW9ubHktMzItYnl0ZXMtbG9uZyE='
+    ports: !override ['127.0.0.1:23005:3005']
   frontend:
     ports: !override ['127.0.0.1:25173:5173']

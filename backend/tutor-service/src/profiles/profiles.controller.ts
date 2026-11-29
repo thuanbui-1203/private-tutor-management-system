@@ -9,22 +9,13 @@ import {
   Post,
   Put,
   Query,
-  StreamableFile,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Roles, ZodBody, type AuthUser } from '@tms/common';
+import { download } from '@tms/files';
 import type { z } from 'zod';
 import { ProfilesService, view } from './profiles.service';
 import { CredentialInput, ListQuery, ProfileInput, ReviewInput } from './schemas';
-
-/** A stored file as a download: never rendered by the browser as a page. */
-function download(file: { name: string; mime: string; sha256: string }, data: Buffer) {
-  return new StreamableFile(data, {
-    type: file.mime,
-    disposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
-    length: data.length,
-  });
-}
 
 /** The Tutor's own profile (docs/07 §2). An Admin who teaches has one too (BR-AU-01). */
 @ApiTags('tutors')

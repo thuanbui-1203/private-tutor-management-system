@@ -58,7 +58,7 @@ if (existsSync(frontendEnv)) {
   }
 }
 
-// Encrypts tutor-service files (docs/07 §5): generated once, never overwritten.
+// Encrypts tutor-service and academic-service files (docs/07 §5): generated once, never overwritten.
 {
   const text = readFileSync(rootEnv, 'utf8');
   if (/^FILE_DATA_KEY=[ \t]*$/m.test(text)) {

@@ -38,5 +38,10 @@ CREATE ROLE tutor LOGIN CREATEDB PASSWORD 'tutor';
 CREATE DATABASE tutor_db OWNER tutor;
 REVOKE CONNECT ON DATABASE tutor_db FROM PUBLIC;
 
+-- academic-service (docs/08 §5.1). On an older data volume run infra/postgres/add-academic-db.sql once.
+CREATE ROLE academic LOGIN CREATEDB PASSWORD 'academic';
+CREATE DATABASE academic_db OWNER academic;
+REVOKE CONNECT ON DATABASE academic_db FROM PUBLIC;
+
 -- The default `postgres` database must not be a back door either.
 REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;

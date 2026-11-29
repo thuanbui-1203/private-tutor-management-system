@@ -88,6 +88,18 @@ export class InternalClassesController {
     return this.classes.openClasses(tutorId);
   }
 
+  /** InternalClassRosterResponse: the Class and who joined it, for academic-service. */
+  @Get('classes/:id/roster')
+  roster(@Param('id', ParseUUIDPipe) classId: string) {
+    return this.classes.rosterOf(classId);
+  }
+
+  /** InternalStudentClassesResponse: every Class this Student joined, for academic-service. */
+  @Get('students/:id/classes')
+  classesOf(@Param('id', ParseUUIDPipe) studentId: string) {
+    return this.classes.classesOf(studentId);
+  }
+
   /** InternalStudentTutorsResponse: who teaches this Student right now (docs/08 P1). */
   @Get('students/:id/tutors')
   currentTutors(@Param('id', ParseUUIDPipe) studentId: string) {

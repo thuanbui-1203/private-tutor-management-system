@@ -103,11 +103,16 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 
 ### 3.5. Học tập (Academic)
 
-- Giao bài tập cho lớp, kèm hạn nộp và file đính kèm.
-- Nhập điểm theo loại `HOMEWORK`, `QUIZ`, `TEST`, thang 0–10.
-- Nhận xét từng học sinh theo buổi, đánh giá 1–5 sao.
-- Báo cáo tiến độ tháng: điểm trung bình, tỉ lệ chuyên cần, các nhận xét nổi bật.
-- BR-AC-01: chỉ được nhận xét buổi `COMPLETED` cho học sinh có mặt (`PRESENT` / `LATE`).
+Đã cài đặt ở academic-service ([docs/08 §5.1](08-trung-tam-spec.md), P5; API ở [docs/02 §7](02-cac-service.md)):
+
+- **Nội dung buổi:** gia sư ghi chủ đề, tóm tắt sau buổi, dặn dò cho từng buổi; link phòng học của lớp, có thể ghi đè từng buổi.
+- **Tài liệu:** tệp (tối đa 5 MB) hoặc link https (Drive, YouTube...), gắn với lớp hoặc một buổi.
+- **Bài tập:** tiêu đề, hướng dẫn, tệp đề, hạn nộp (`dueAt`), có nhận bài muộn hay không (`allowLate`), thang điểm (mặc định 10). Học sinh nộp văn bản và / hoặc tối đa 5 tệp (ảnh, PDF, Word / Excel / PowerPoint, âm thanh; mỗi tệp tối đa 5 MB). Phụ huynh nộp thay con được ("Xem như con"), bài ghi `actedBy`.
+- **Trạng thái bài nộp:** `NOT_SUBMITTED` (chưa nộp), `SUBMITTED` (đúng hạn), `LATE` (sau hạn, chỉ khi bài nhận nộp muộn; không thì bị từ chối), `RETURNED` (gia sư trả lại để làm lại; nộp lại được kể cả sau hạn), `GRADED` (đã chấm, không nộp lại nữa). Gia sư chấm điểm, nhận xét, đính kèm tệp chữa; điểm quy về thang 10 trong event `GradeRecorded` và báo cáo.
+- **Tiến trình và báo cáo tháng:** tỷ lệ chuyên cần (có mặt + đi muộn trên số buổi đã điểm danh, lấy từ event điểm danh), tỷ lệ nộp đúng hạn (bài đã đến hạn trong tháng, tính theo lần nộp đầu), điểm thang 10 và xu hướng so với tháng trước, nội dung các buổi. Học sinh và phụ huynh xem trên trang, có thể in; chưa gửi email.
+- BR-AC-01: chỉ được nhận xét buổi `COMPLETED` cho học sinh có mặt (`PRESENT` / `LATE`). (Đánh giá gia sư sau buổi làm ở P6.)
+- BR-AC-02: link phòng học chỉ nhận `https` trên `meet.google.com`, `zoom.us`, `*.zoom.us`. Chỉ người trong lớp và gia sư thấy link; học sinh / phụ huynh nhận link theo từng buổi, từ 15 phút trước giờ học đến hết buổi (trang lớp không trả link cho gia đình), và không nhận nữa khi em đã rút khỏi lớp. Bấm link **không** phải điểm danh.
+- BR-AC-03: gia sư của lớp, Giáo vụ và Admin thấy cả lớp; chỉ gia sư của lớp và Admin ghi nội dung, giao bài, chấm. Học sinh và phụ huynh chỉ thấy phần của em (bài nộp, điểm của em; không thấy bài của bạn cùng lớp). Người ngoài lớp nhận 404. Học sinh đã rút khỏi lớp vẫn xem bài cũ của mình, không nộp bài mới, và không thấy gì đăng sau lúc rút (buổi học, nội dung buổi, tài liệu, bài tập, tệp; tiến trình cũng chỉ tính phần lúc còn trong lớp).
 
 ### 3.6. Học phí (Billing)
 
@@ -158,7 +163,7 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 
 ### 4.3. Cuối tháng
 1. Ngày 1: Billing chốt hóa đơn, phụ huynh nhận email hóa đơn kèm mã QR chuyển khoản.
-2. Academic tổng hợp báo cáo tiến độ và gửi cho phụ huynh.
+2. Học sinh và phụ huynh xem báo cáo tiến độ tháng trên trang Tiến trình (academic-service, chưa gửi email).
 3. Khi phụ huynh chuyển khoản, giáo viên ghi nhận thủ công, hoặc hệ thống tự đối soát qua webhook ngân hàng nếu đã tích hợp (xem [04-tich-hop-ben-ngoai.md](04-tich-hop-ben-ngoai.md)).
 4. Từ ngày 11, hóa đơn chưa thanh toán chuyển `OVERDUE` và hệ thống gửi nhắc.
 
@@ -175,20 +180,20 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 | `InvitationCreated` | `invitation.created` | Identity | invitationId, userId, email, expiresAt | Notification |
 | `StudentCreated` / `StudentUpdated` | `student.created` / `student.updated` | Student | studentId, fullName, payerContact | Billing, Notification |
 | `StudentStatusChanged` | `student.status-changed` | Student | studentId, from, to | Class, Billing |
-| `ClassCreated` | `class.created` | Class | classId, tutorId, feeType, feeAmount, chargeAbsent, effectiveFrom, kind?, trialPay? | Billing (lớp `TRIAL`: `trialPay` = đơn giá Admin đặt cho đề xuất và người đặt, thành mức công của lớp học thử, docs/08 C3), Schedule (`kind`: buổi của lớp `TRIAL` là buổi học thử) |
-| `ClassUpdated` | `class.updated` | Class | classId, tutorId, feeType, feeAmount, chargeAbsent, effectiveFrom, kind? | Billing, Schedule |
-| `ClassClosed` | `class.closed` | Class | classId | Schedule |
-| `StudentEnrolled` | `enrollment.enrolled` | Class | enrollmentId, classId, tutorId?, studentId, studentName, feeType, status, joinedAt, classKind? | Schedule, Billing (lớp `MONTHLY` → hóa đơn ghi danh), Student (giáo viên của lớp được xem học sinh, docs/08 P1; lớp học thử `TRIAL` thì không) |
+| `ClassCreated` | `class.created` | Class | classId, tutorId, feeType, feeAmount, chargeAbsent, effectiveFrom, kind?, trialPay? | Billing (lớp `TRIAL`: `trialPay` = đơn giá Admin đặt cho đề xuất và người đặt, thành mức công của lớp học thử, docs/08 C3), Schedule (`kind`: buổi của lớp `TRIAL` là buổi học thử), Academic (bản sao lớp: gia sư của lớp, docs/08 §5.1) |
+| `ClassUpdated` | `class.updated` | Class | classId, tutorId, feeType, feeAmount, chargeAbsent, effectiveFrom, kind? | Billing, Schedule, Academic |
+| `ClassClosed` | `class.closed` | Class | classId | Schedule, Academic (lớp đóng: chỉ còn xem, không giao bài, không nộp bài mới) |
+| `StudentEnrolled` | `enrollment.enrolled` | Class | enrollmentId, classId, tutorId?, studentId, studentName, feeType, status, joinedAt, classKind? | Schedule, Billing (lớp `MONTHLY` → hóa đơn ghi danh), Student (giáo viên của lớp được xem học sinh, docs/08 P1; lớp học thử `TRIAL` thì không), Academic (roster: ai được xem tài liệu, bài tập của lớp, BR-AC-03) |
 | `EnrollmentConfirmed` | `enrollment.confirmed` | Schedule | enrollmentId, classId, studentId | Class, Notification (gửi email chào mừng, BR-NO-01) |
 | `EnrollmentSyncFailed` | `enrollment.sync-failed` | Schedule | enrollmentId, classId, studentId, error | Class (bù trừ → `REJECTED`) |
-| `StudentWithdrawn` | `enrollment.withdrawn` | Class | enrollmentId, classId, studentId, reason (`REQUESTED`, `UNPAID`, `CLASS_CLOSED`, `STUDENT_STATUS`, `SYNC_FAILED`) | Schedule, Billing |
+| `StudentWithdrawn` | `enrollment.withdrawn` | Class | enrollmentId, classId, studentId, reason (`REQUESTED`, `UNPAID`, `CLASS_CLOSED`, `STUDENT_STATUS`, `SYNC_FAILED`) | Schedule, Billing, Academic (rời roster: không nộp bài mới, vẫn xem bài cũ của mình) |
 | `SessionScheduled` | `session.scheduled` | Schedule | sessionId, classId, startAt, studentIds | Billing (bản sao `session_calendar` để tính tỉ lệ phí), Notification |
 | `SessionCancelled` | `session.cancelled` | Schedule | sessionId, reason, cancelledBy | Billing, Notification |
 | `SessionRescheduled` | `session.rescheduled` | Schedule | oldSessionId, newSessionId, classId, newStartAt, studentIds | Billing (cập nhật `session_calendar`), Notification (1 thông báo "dời buổi") |
-| `SessionChanged` | `session.changed` | Schedule | sessionId, classId, tutorId, startAt, endAt, status, presentStudentIds | Class (bản sao buổi sắp tới để lọc catalog theo thứ và giờ, docs/08 §4.1), Tutor (lịch trống thực tế và thống kê của danh bạ gia sư) |
-| `AttendanceRecorded` | `attendance.recorded` | Schedule | sessionId, studentId, classId, status, date | Billing, Academic, Notification |
-| `AttendanceCorrected` | `attendance.corrected` | Schedule | sessionId, studentId, classId, date, oldStatus, newStatus | Billing |
-| `GradeRecorded` | `grade.recorded` | Academic | studentId, classId, type, score | Notification |
+| `SessionChanged` | `session.changed` | Schedule | sessionId, classId, tutorId, startAt, endAt, status, presentStudentIds | Class (bản sao buổi sắp tới để lọc catalog theo thứ và giờ, docs/08 §4.1), Tutor (lịch trống thực tế và thống kê của danh bạ gia sư), Academic (danh sách buổi để ghi nội dung buổi, docs/08 §5.1) |
+| `AttendanceRecorded` | `attendance.recorded` | Schedule | sessionId, studentId, classId, status, date | Billing, Academic (tỷ lệ chuyên cần trong tiến trình, docs/08 §5.1), Notification |
+| `AttendanceCorrected` | `attendance.corrected` | Schedule | sessionId, studentId, classId, date, oldStatus, newStatus | Billing, Academic |
+| `GradeRecorded` | `grade.recorded` | Academic | studentId, classId, type, score | Notification (gia sư chấm bài tập: `HOMEWORK`, điểm quy về thang 10) |
 | `InvoiceIssued` | `invoice.issued` | Billing | invoiceId, kind, studentId, enrollmentId?, period, total, dueDate | Notification |
 | `PaymentReceived` | `payment.received` | Billing | invoiceId, invoiceKind, enrollmentId?, amount, method, invoiceStatus | Class (kích hoạt ghi danh `AWAITING_PAYMENT`), Notification |
 | `InvoiceOverdue` | `invoice.overdue` | Billing | invoiceId, daysOverdue | Notification |
@@ -259,4 +264,4 @@ Thuật ngữ chuẩn nằm ở [GLOSSARY.md](../GLOSSARY.md); quyết định k
 | BR-NO-01 | Email chào mừng chỉ gửi sau khi Schedule xác nhận học sinh đã vào roster (event `EnrollmentConfirmed`). |
 | BR-SYS-01 | Một triển khai phục vụ đúng một trung tâm ([ADR-0001](adr/0001-single-tenant-deployment.md)). |
 | BR-SYS-02 | Toàn hệ thống dùng một múi giờ (Asia/Ho_Chi_Minh); thời điểm lưu theo UTC. |
-| BR-SYS-03 | Phạm vi dự án: gateway + Identity, Student, Class, Schedule & Attendance, Billing. Notification và Academic được mô tả nhưng chỉ làm nếu còn thời gian. |
+| BR-SYS-03 | Phạm vi dự án: gateway + Identity, Student, Class, Schedule & Attendance, Billing, Tutor, Audit, và Academic (docs/08 P5). Notification được mô tả nhưng chỉ làm nếu còn thời gian. |

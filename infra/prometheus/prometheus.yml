@@ -41,6 +41,10 @@ scrape_configs:
         labels: { service: billing-service }
       - targets: ['audit-service:3008']
         labels: { service: audit-service }
+      - targets: ['tutor-service:3009']
+        labels: { service: tutor-service }
+      - targets: ['academic-service:3005']
+        labels: { service: academic-service }
 
   # RabbitMQ's built-in Prometheus plugin. /metrics/per-object labels each queue, which is
   # cheap with the handful of queues TMS has (one per consumer + DLQs).

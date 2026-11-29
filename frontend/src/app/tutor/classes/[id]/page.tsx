@@ -56,7 +56,12 @@ export default function ClassDetailPage() {
               {c.name}{' '}
               {c.status === 'OPEN' ? <Badge tone="green">Đang mở</Badge> : <Badge>Đã đóng</Badge>}
             </h1>
-            <Link href="/tutor/classes">← Danh sách lớp</Link>
+            <span className="row">
+              <Link className="btn primary small" href={`/tutor/classes/${c.id}/learning`}>
+                Lớp học trực tuyến
+              </Link>
+              <Link href="/tutor/classes">← Danh sách lớp</Link>
+            </span>
           </div>
           {message && <Notice tone={message.tone}>{message.text}</Notice>}
           <ErrorBox error={error} />

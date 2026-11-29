@@ -10,7 +10,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { CurrentUser, Roles, ZodBody, type AuthUser } from '@tms/common';
+import { CurrentUser, Public, Roles, ZodBody, type AuthUser } from '@tms/common';
+import type { InternalClassSessionsResponse } from '@tms/contracts';
+import { PrismaService } from '../prisma/prisma.service';
+import { dateOnly } from '../schedules/calendar';
 import {
   CancelInput,
   RescheduleInput,
@@ -66,5 +69,45 @@ export class SessionsController {
     @Body(new ZodBody(RescheduleInput)) body: RescheduleInput,
   ) {
     return this.sessions.reschedule(actor, id, body);
+  }
+}
+
+/** Service-to-service; the gateway never routes /internal/**. */
+@ApiTags('internal')
+@Public()
+@Controller('internal/classes')
+export class InternalSessionsController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * InternalClassSessionsResponse: every Session of a Class and its Attendance, for
+   * academic-service's first copy of a Class made before it existed (docs/08 §5.1).
+   */
+  @Get(':id/sessions')
+  async ofClass(
+    @Param('id', ParseUUIDPipe) classId: string,
+  ): Promise<InternalClassSessionsResponse> {
+    const sessions = await this.prisma.session.findMany({
+      where: { classId },
+      include: { attendances: true },
+      orderBy: { startsAt: 'asc' },
+    });
+    return {
+      classId,
+      sessions: sessions.map((s) => ({
+        sessionId: s.id,
+        startAt: s.startsAt.toISOString(),
+        endAt: s.endsAt.toISOString(),
+        status: s.status,
+      })),
+      attendance: sessions.flatMap((s) =>
+        s.attendances.map((a) => ({
+          sessionId: s.id,
+          studentId: a.studentId,
+          status: a.status,
+          date: dateOnly(s.date),
+        })),
+      ),
+    };
   }
 }

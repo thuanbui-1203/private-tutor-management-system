@@ -28,7 +28,10 @@ const dotenv = Object.fromEntries(
     .filter(Boolean)
     .map(([, k, v]) => [k, v]),
 );
-const DEFAULT_DB = { TUTOR_DB_URL: 'postgresql://tutor:tutor@postgres:5432/tutor_db' };
+const DEFAULT_DB = {
+  TUTOR_DB_URL: 'postgresql://tutor:tutor@postgres:5432/tutor_db',
+  ACADEMIC_DB_URL: 'postgresql://academic:academic@postgres:5432/academic_db',
+};
 const db = (key) => (dotenv[key] ?? DEFAULT_DB[key]).replace('@postgres:5432', '@127.0.0.1:5432');
 const at = (port) => `http://127.0.0.1:${port}`;
 const env = (key, fallback = '') => dotenv[key] || fallback;
@@ -102,12 +105,25 @@ const APPS = {
       SCHEDULE_SERVICE_URL: at(3004),
       BILLING_SERVICE_URL: at(3006),
       TUTOR_SERVICE_URL: at(3009),
+      ACADEMIC_SERVICE_URL: at(3005),
     },
   },
   tutor: {
     port: 3009,
     env: {
       DATABASE_URL: db('TUTOR_DB_URL'),
+      FIREBASE_DATABASE_URL: 'http://127.0.0.1:9002?ns=demo-tms-default-rtdb',
+      FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:9002',
+      FILE_DATA_KEY: env('FILE_DATA_KEY'),
+    },
+  },
+  academic: {
+    port: 3005,
+    env: {
+      DATABASE_URL: db('ACADEMIC_DB_URL'),
+      CLASS_SERVICE_URL: at(3003),
+      SCHEDULE_SERVICE_URL: at(3004),
+      STUDENT_SERVICE_URL: at(3002),
       FIREBASE_DATABASE_URL: 'http://127.0.0.1:9002?ns=demo-tms-default-rtdb',
       FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:9002',
       FILE_DATA_KEY: env('FILE_DATA_KEY'),
@@ -127,6 +143,7 @@ const APPS = {
       BILLING_SERVICE_URL: at(3006),
       AUDIT_SERVICE_URL: at(3008),
       TUTOR_SERVICE_URL: at(3009),
+      ACADEMIC_SERVICE_URL: at(3005),
     },
   },
 };
@@ -225,9 +242,43 @@ await must(
   ]),
   'starting infrastructure',
 );
+// A data volume made before academic-service has no academic_db yet (init.sql runs only once).
+await must(
+  spawnSync(
+    'docker',
+    [
+      'compose',
+      '-p',
+      PROJECT,
+      'exec',
+      '-T',
+      'postgres',
+      'psql',
+      '-q',
+      '-U',
+      env('POSTGRES_USER', 'tms'),
+      '-d',
+      'postgres',
+    ],
+    {
+      cwd: root,
+      stdio: ['pipe', 'inherit', 'inherit'],
+      input: readFileSync(join(root, 'infra/postgres/add-academic-db.sql')),
+    },
+  ).status ?? 1,
+  'adding academic_db',
+);
 
 await must(
-  sh('pnpm', ['--filter', '@tms/contracts', '--filter', '@tms/common', 'build']),
+  sh('pnpm', [
+    '--filter',
+    '@tms/contracts',
+    '--filter',
+    '@tms/common',
+    '--filter',
+    '@tms/files',
+    'build',
+  ]),
   'building packages',
 );
 for (const name of Object.keys(APPS)) {

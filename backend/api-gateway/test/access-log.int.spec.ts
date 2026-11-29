@@ -162,7 +162,7 @@ describe('Access records at the gateway (#55)', () => {
     expect((await recordOf(hidden)).status).toBe(404);
 
     const outside = randomUUID();
-    await http().get('/api/academic/grades').set('x-correlation-id', outside).expect(501);
+    await http().get('/api/notifications/me').set('x-correlation-id', outside).expect(501);
     expect((await recordOf(outside)).status).toBe(501);
 
     // 6 per minute per IP (404 and 501 are answered before the limiter): spend the rest.

@@ -138,6 +138,9 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
   const learnerNav: NavItem[] = [
     { href: base, label: 'Lịch học' },
     { href: `${base}/attendance`, label: 'Chuyên cần' },
+    // The online classroom: assignments, notes and materials, progress (docs/08 §5.1).
+    { href: `${base}/learning`, label: 'Bài tập' },
+    { href: `${base}/progress`, label: 'Tiến trình' },
     { href: `${base}/profile`, label: 'Hồ sơ học tập' },
     { href: `${base}/survey`, label: 'Khảo sát đầu vào' },
   ];
