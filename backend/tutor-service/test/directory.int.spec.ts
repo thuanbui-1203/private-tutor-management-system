@@ -178,7 +178,7 @@ describe('Tutor directory (docs/08 P3)', () => {
       .get(`/tutors/directory/${an['x-user-id']}`)
       .set(as('STUDENT'))
       .expect(200);
-    for (const body of [list.body, detail.body]) {
+    for (const body of [list.body.items, detail.body]) {
       const json = JSON.stringify(body);
       for (const secret of Object.values(SECRET)) expect(json).not.toContain(secret);
       for (const key of [
@@ -222,7 +222,9 @@ describe('Tutor directory (docs/08 P3)', () => {
   });
 
   it('lists only VERIFIED Tutors; 404 for others; any signed-in role', async () => {
-    const ids = (await directory().expect(200)).body.map((t: { tutorId: string }) => t.tutorId);
+    const ids = (await directory({ pageSize: 50 }).expect(200)).body.items.map(
+      (t: { tutorId: string }) => t.tutorId,
+    );
     expect(ids).toEqual(expect.arrayContaining([an['x-user-id'], binh['x-user-id']]));
     expect(ids).not.toContain(hidden['x-user-id']);
     await http().get(`/tutors/directory/${hidden['x-user-id']}`).set(as('PARENT')).expect(404);
@@ -236,7 +238,11 @@ describe('Tutor directory (docs/08 P3)', () => {
 
   it('filters by subject, grade, province, online, weekday, name and ids', async () => {
     const ids = async (query: Record<string, string | number>) =>
-      ((await directory(query).expect(200)).body as { tutorId: string }[])
+      (
+        (await directory({ pageSize: 50, ...query }).expect(200)).body.items as {
+          tutorId: string;
+        }[]
+      )
         .map((t) => t.tutorId)
         .filter((id) => id === an['x-user-id'] || id === binh['x-user-id']);
     const [a, b] = [an['x-user-id'], binh['x-user-id']];
@@ -339,6 +345,59 @@ describe('Tutor directory (docs/08 P3)', () => {
     });
     expect(Object.keys(body.ratings[0]).sort()).toEqual(['comment', 'month', 'score']);
     const list = await directory({ ids: tutorId }).expect(200);
-    expect(list.body[0].stats).toMatchObject({ averageRating: 4.3, ratingCount: 3 });
+    expect(list.body.items[0].stats).toMatchObject({ averageRating: 4.3, ratingCount: 3 });
+  });
+
+  it('pages: page + pageSize (default 20, max 50) with the total; filters before paging (docs/08 P8)', async () => {
+    // 53 VERIFIED Tutors of a subject of their own (straight into the database: the review flow
+    // is tested above); every fourth also teaches on Sundays.
+    const subject = `Hóa ${randomUUID().slice(0, 6)}`;
+    const made: string[] = [];
+    const base = Date.parse('2030-01-01T00:00:00Z');
+    for (let i = 0; i < 53; i++) {
+      const tutorId = randomUUID();
+      made.push(tutorId);
+      await app.get(PrismaService).tutorProfile.create({
+        data: {
+          tutorId,
+          kind: 'STUDENT',
+          displayName: `Gia sư ${i}`,
+          status: 'VERIFIED',
+          verifiedAt: new Date(base + i * 60_000),
+          subjects: { create: [{ subject, gradeFrom: 6, gradeTo: 9, status: 'VERIFIED' }] },
+          availability: {
+            create: [{ weekday: i % 4 === 3 ? 7 : 2, startTime: '18:00', endTime: '20:00' }],
+          },
+        },
+      });
+    }
+    const page = (query: Record<string, string | number>) =>
+      directory({ subject, ...query }).expect(200);
+    const first = await page({});
+    expect(first.body).toMatchObject({ total: 53, page: 1, pageSize: 20 });
+    expect(first.body.items).toHaveLength(20);
+    const seen: string[] = [];
+    for (let p = 1; p <= 2; p++) {
+      const { body } = await page({ page: p, pageSize: 50 });
+      expect(body.total).toBe(53);
+      seen.push(...body.items.map((t: { tutorId: string }) => t.tutorId));
+    }
+    // Oldest verified first, the same order on every page, nobody twice.
+    expect(seen).toEqual(made);
+    await directory({ pageSize: 51 }).expect(400);
+
+    const sunday = made.filter((_, i) => i % 4 === 3);
+    expect(sunday).toHaveLength(13);
+    const found: string[] = [];
+    for (let p = 1; p <= 3; p++) {
+      const { body } = await page({ weekday: 7, page: p, pageSize: 6 });
+      expect(body.total).toBe(13);
+      found.push(...body.items.map((t: { tutorId: string }) => t.tutorId));
+    }
+    expect(found).toEqual(sunday);
+    // `ids` without a pageSize: all of them on one page.
+    const many = await directory({ ids: made.slice(0, 30).join(',') }).expect(200);
+    expect(many.body).toMatchObject({ total: 30, pageSize: 50 });
+    expect(many.body.items).toHaveLength(30);
   });
 });

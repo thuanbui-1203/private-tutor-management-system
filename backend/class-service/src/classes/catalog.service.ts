@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import type { SqlExecutor } from '@tms/common';
+import { pageOffset, pageQuery, type Page, type SqlExecutor } from '@tms/common';
 import type { EventEnvelope } from '@tms/contracts';
 import { z } from 'zod';
-import type { Class, Prisma } from '../generated/prisma/client';
+import { Prisma, type Class } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SEAT_HOLDING } from './classes.service';
 
@@ -30,6 +30,7 @@ export const CatalogQuery = z
     /** The listed fee at most this (VND). */
     feeMax: intParam(0, 1_000_000_000).optional(),
     tutorId: z.uuid().optional(),
+    ...pageQuery,
   })
   .refine((q) => !q.from || !q.to || q.from < q.to, {
     message: 'to must be after from',
@@ -67,6 +68,9 @@ export interface CatalogItem {
   available: boolean;
 }
 
+/** `%` and `_` in a search are literal characters, not LIKE wildcards. */
+const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
 /** ISO weekday and HH:MM of an instant in Vietnam. */
 function vnClock(d: Date): { weekday: number; hhmm: string } {
   const local = new Date(d.getTime() + VN_OFFSET);
@@ -81,41 +85,66 @@ function vnClock(d: Date): { weekday: number; hhmm: string } {
 export class CatalogService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async catalog(q: CatalogQuery): Promise<CatalogItem[]> {
-    const verified = await this.verifiedTutors();
-    const where: Prisma.ClassWhereInput = {
-      status: 'OPEN',
+  /**
+   * One page of the catalog. Every filter, the free seat and the weekday / time of an upcoming
+   * Session included, is applied in the database before paging, so `total` and every page are
+   * right (docs/08 P8).
+   */
+  async catalog(q: CatalogQuery): Promise<Page<CatalogItem>> {
+    const now = new Date();
+    const until = new Date(now.getTime() + CATALOG_WINDOW_DAYS * DAY);
+    const seats = Prisma.join(SEAT_HOLDING.map((s) => Prisma.sql`${s}`));
+    const filters: Prisma.Sql[] = [
+      Prisma.sql`c.status = 'OPEN'`,
       // A trial Class belongs to one LearningRequest (docs/08 §4.2): never listed.
-      kind: 'REGULAR',
-      tutorId: q.tutorId
-        ? { in: verified.has(q.tutorId) ? [q.tutorId] : [] }
-        : { in: [...verified] },
-      ...(q.subject && { subject: { contains: q.subject, mode: 'insensitive' } }),
-      ...(q.grade !== undefined && {
-        gradeFrom: { lte: q.grade },
-        gradeTo: { gte: q.grade },
-      }),
-      ...(q.mode && { mode: q.mode }),
-      ...(q.provinceCode !== undefined && { provinceCode: q.provinceCode }),
-      ...(q.wardCode !== undefined && { wardCode: q.wardCode }),
-      ...(q.feeType && { feeType: q.feeType }),
-      ...(q.feeMax !== undefined && { feeAmount: { lte: q.feeMax } }),
+      Prisma.sql`c.kind = 'REGULAR'`,
+      Prisma.sql`EXISTS (SELECT 1 FROM tutor_standings t
+                          WHERE t.tutor_id = c.tutor_id AND t.status = 'VERIFIED')`,
+      Prisma.sql`(SELECT count(*) FROM enrollments e
+                   WHERE e.class_id = c.id AND e.status::text IN (${seats})) < c.max_students`,
+    ];
+    if (q.tutorId) filters.push(Prisma.sql`c.tutor_id = ${q.tutorId}::uuid`);
+    if (q.subject) filters.push(Prisma.sql`c.subject ILIKE ${`%${likeEscape(q.subject)}%`}`);
+    if (q.grade !== undefined)
+      filters.push(Prisma.sql`c.grade_from <= ${q.grade} AND c.grade_to >= ${q.grade}`);
+    if (q.mode) filters.push(Prisma.sql`c.mode::text = ${q.mode}`);
+    if (q.provinceCode !== undefined) filters.push(Prisma.sql`c.province_code = ${q.provinceCode}`);
+    if (q.wardCode !== undefined) filters.push(Prisma.sql`c.ward_code = ${q.wardCode}`);
+    if (q.feeType) filters.push(Prisma.sql`c.fee_type::text = ${q.feeType}`);
+    if (q.feeMax !== undefined) filters.push(Prisma.sql`c.fee_amount <= ${q.feeMax}`);
+    if (q.weekday !== undefined || q.from || q.to) {
+      // The same Sessions (and Vietnam clock) that weeklySlots are read from.
+      const at = (col: Prisma.Sql) => Prisma.sql`(${col} AT TIME ZONE 'Asia/Ho_Chi_Minh')`;
+      const slot: Prisma.Sql[] = [
+        Prisma.sql`s.class_id = c.id`,
+        Prisma.sql`s.status = 'SCHEDULED'`,
+        Prisma.sql`s.starts_at > ${now} AND s.starts_at < ${until}`,
+      ];
+      if (q.weekday !== undefined)
+        slot.push(Prisma.sql`extract(isodow FROM ${at(Prisma.sql`s.starts_at`)}) = ${q.weekday}`);
+      if (q.from)
+        slot.push(Prisma.sql`to_char(${at(Prisma.sql`s.starts_at`)}, 'HH24:MI') >= ${q.from}`);
+      if (q.to) slot.push(Prisma.sql`to_char(${at(Prisma.sql`s.ends_at`)}, 'HH24:MI') <= ${q.to}`);
+      filters.push(
+        Prisma.sql`EXISTS (SELECT 1 FROM class_sessions s WHERE ${Prisma.join(slot, ' AND ')})`,
+      );
+    }
+    const where = Prisma.join(filters, ' AND ');
+    const [{ total }] = await this.prisma.$queryRaw<{ total: number }[]>`
+      SELECT count(*)::int AS total FROM classes c WHERE ${where}`;
+    const ids = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT c.id::text AS id FROM classes c WHERE ${where}
+       ORDER BY c.subject, c.name, c.id
+       LIMIT ${q.pageSize} OFFSET ${pageOffset(q)}`;
+    const rows = await this.prisma.class.findMany({ where: { id: { in: ids.map((r) => r.id) } } });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const classes = ids.map((r) => byId.get(r.id)).filter((c): c is Class => c !== undefined);
+    return {
+      items: await this.describe(classes, await this.verifiedTutors()),
+      total,
+      page: q.page,
+      pageSize: q.pageSize,
     };
-    const classes = await this.prisma.class.findMany({
-      where,
-      orderBy: [{ subject: 'asc' }, { name: 'asc' }],
-      take: 200,
-    });
-    const items = (await this.describe(classes, verified)).filter((c) => c.available);
-    if (q.weekday === undefined && !q.from && !q.to) return items;
-    return items.filter((c) =>
-      c.weeklySlots.some(
-        (s) =>
-          (q.weekday === undefined || s.weekday === q.weekday) &&
-          (!q.from || s.startTime >= q.from) &&
-          (!q.to || s.endTime <= q.to),
-      ),
-    );
   }
 
   /** Catalog entries for these Classes, open or not (favourites show closed ones as such). */

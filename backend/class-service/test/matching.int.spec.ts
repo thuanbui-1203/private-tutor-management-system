@@ -396,7 +396,7 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
     ]);
     // Never in the catalog, never enrolled into by hand, never changed.
     const listed = await http().get('/classes/catalog').set(f.student).expect(200);
-    expect(listed.body.map((c: { id: string }) => c.id)).not.toContain(trialClassId);
+    expect(listed.body.items.map((c: { id: string }) => c.id)).not.toContain(trialClassId);
     const byHand = await http()
       .post(`/classes/${trialClassId}/enrollments`)
       .set(staff)

@@ -16,6 +16,49 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return <p className="empty">{children}</p>;
 }
 
+/** "n kết quả · trang p/q" with previous / next, under a paged list (docs/08 P8). */
+export function Pager({
+  total,
+  page,
+  pageSize,
+  unit,
+  label,
+  onPage,
+}: {
+  total: number;
+  page: number;
+  pageSize: number;
+  /** What is counted: "lớp", "gia sư". */
+  unit: string;
+  label: string;
+  onPage: (page: number) => void;
+}) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  return (
+    <nav className="row" aria-label={label} style={{ marginTop: '0.75rem' }}>
+      <span className="muted">
+        {total} {unit} · trang {page}/{pages}
+      </span>
+      <button
+        type="button"
+        className="btn secondary small"
+        disabled={page <= 1}
+        onClick={() => onPage(page - 1)}
+      >
+        Trang trước
+      </button>
+      <button
+        type="button"
+        className="btn secondary small"
+        disabled={page >= pages}
+        onClick={() => onPage(page + 1)}
+      >
+        Trang sau
+      </button>
+    </nav>
+  );
+}
+
 export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   if (!error) return null;
   const text = typeof error === 'string' ? error : describeError(error);

@@ -8,6 +8,7 @@ export * from './messaging/connection';
 export * from './messaging/consumer';
 export * from './ops';
 export * from './outbox';
+export * from './paging';
 export * from './tms-common.module';
 export * from './zod-body.pipe';
 export * from './periods';
