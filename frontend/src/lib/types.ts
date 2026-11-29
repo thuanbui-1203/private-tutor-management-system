@@ -88,6 +88,8 @@ export interface ClassView {
   /** YYYY-MM: the period the current fee applies from (BR-CL-04). */
   feeEffectiveFrom: string;
   status: 'OPEN' | 'CLOSED';
+  /** TRIAL: the free Class of a learning request's trial (docs/08 §4.2). */
+  kind?: 'REGULAR' | 'TRIAL';
   /** The catalog listing (docs/08 §4.1). */
   gradeFrom: number | null;
   gradeTo: number | null;
@@ -129,6 +131,8 @@ export interface SessionView {
   startsAt: string;
   endsAt: string;
   status: SessionStatus;
+  /** REGULAR, TRIAL (a free trial Session, docs/08 §4.2) or MAKEUP. */
+  kind?: 'REGULAR' | 'TRIAL' | 'MAKEUP';
   makeupOf: string | null;
   cancelReason: string | null;
 }

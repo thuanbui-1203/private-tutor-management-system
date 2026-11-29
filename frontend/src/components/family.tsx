@@ -147,6 +147,8 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
     { href: `${base}/tutors`, label: 'Gia sư' },
     { href: `${base}/favourites`, label: 'Yêu thích' },
     { href: `${base}/proposals`, label: isParent ? 'Đề xuất của con' : 'Đề xuất' },
+    // Learning requests to the centre: matching, free trial (docs/08 §4.2).
+    { href: `${base}/requests`, label: 'Yêu cầu học' },
   ];
   const nav: NavItem[] = family?.actingAsChild
     ? learnerNav

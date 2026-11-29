@@ -69,5 +69,10 @@ export const PlacementSurveyBody = z.object({
   lastScore: z.string().trim().max(20).optional(),
   weakAreas: z.string().trim().max(1000).optional(),
   goal: z.string().trim().max(1000).optional(),
+  /**
+   * The learning request (class-service, docs/08 §4.2) the survey goes with. Not checked here:
+   * the survey is about the family's own Student either way.
+   */
+  learningRequestId: z.uuid().optional(),
 });
 export type PlacementSurveyBody = z.infer<typeof PlacementSurveyBody>;

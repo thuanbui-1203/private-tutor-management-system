@@ -113,17 +113,109 @@ export type LearningRequestStatus =
   | 'ENROLLED'
   | 'CANCELLED';
 
+export type LearningMode = 'OFFLINE' | 'ONLINE' | 'HYBRID';
+export type MatchStatus = 'PROPOSED' | 'CHOSEN' | 'NOT_CHOSEN' | 'ENDED' | 'ENROLLED';
+
+export interface TrialFeedbackView {
+  role: string;
+  fit: number;
+  comment: string | null;
+  createdAt: string;
+}
+
+/** A Tutor Staff proposed (docs/08 §4.2). `payRate` only for the centre (C10). */
+export interface MatchView {
+  id: string;
+  tutorId: string;
+  status: MatchStatus;
+  note: string | null;
+  trialClassId: string | null;
+  trialClass: ClassRef | null;
+  assessment: string | null;
+  plan: string | null;
+  assessedAt: string | null;
+  endReason: string | null;
+  createdAt: string;
+  feedback: TrialFeedbackView[];
+  payRate?: number;
+}
+
+export interface RequestStep {
+  from: LearningRequestStatus | null;
+  to: LearningRequestStatus;
+  actorRole: string;
+  note: string | null;
+  at: string;
+}
+
 export interface LearningRequestView {
   id: string;
   studentId: string;
+  studentName: string | null;
   classId: string | null;
   class: ClassRef | null;
   tutorId: string | null;
   note: string | null;
   status: LearningRequestStatus;
   proposalId: string | null;
+  subject: string | null;
+  grade: number | null;
+  goal: string | null;
+  mode: LearningMode | null;
+  provinceCode: number | null;
+  wardCode: number | null;
+  preferredSlots: WeeklySlot[];
+  enrollmentId: string | null;
+  cancelReason: string | null;
   createdAt: string;
+  matches: MatchView[];
+  steps: RequestStep[];
+  /** The viewer decides for the family: the primary Parent, or the Student from 18. */
+  canDecide?: boolean;
+  /** Centre only. */
+  tutorWishes?: string | null;
+  budget?: number | null;
+  assignedTo?: string | null;
 }
+
+/** What a proposed Tutor sees: the learner's needs at ward level, no family contact. */
+export interface TutorRequestView {
+  id: string;
+  status: LearningRequestStatus;
+  studentName: string | null;
+  subject: string | null;
+  grade: number | null;
+  goal: string | null;
+  mode: LearningMode | null;
+  provinceCode: number | null;
+  wardCode: number | null;
+  preferredSlots: WeeklySlot[];
+  createdAt: string;
+  match: {
+    id: string;
+    status: MatchStatus;
+    payRate: number;
+    note: string | null;
+    trialClassId: string | null;
+    assessment: string | null;
+    plan: string | null;
+    assessedAt: string | null;
+  };
+}
+
+export const LEARNING_MODE_LABEL: Record<LearningMode, string> = {
+  OFFLINE: 'Học trực tiếp',
+  ONLINE: 'Học online',
+  HYBRID: 'Kết hợp',
+};
+
+export const MATCH_STATUS: Record<MatchStatus, [string, string]> = {
+  PROPOSED: ['Đang chờ gia đình chọn', 'amber'],
+  CHOSEN: ['Đã chọn', 'green'],
+  NOT_CHOSEN: ['Không được chọn', 'neutral'],
+  ENDED: ['Đã kết thúc', 'red'],
+  ENROLLED: ['Đã ghi danh', 'green'],
+};
 
 export const MODE_LABEL: Record<ClassMode, string> = {
   OFFLINE: 'Học trực tiếp',

@@ -73,11 +73,26 @@ enum SessionStatus {
 /// scheduling never needs a synchronous call to class-service.
 model ClassView {
   classId   String   @id @map("class_id") @db.Uuid
-  tutorId   String   @map("tutor_id") @db.Uuid
-  open      Boolean  @default(true)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  tutorId   String    @map("tutor_id") @db.Uuid
+  open      Boolean   @default(true)
+  /// TRIAL (docs/08 §4.2): one-off trial Sessions only, at most 2 (TRIAL_SESSION_LIMIT).
+  kind      ClassKind @default(REGULAR)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("class_view")
+}
+
+enum ClassKind {
+  REGULAR
+  TRIAL
+}
+
+/// REGULAR (from a Schedule or one-off), TRIAL (a trial Class's, docs/08 §4.2) or MAKEUP (replaces
+/// a cancelled / missed Session, BR-SC-05). A moved Session keeps the kind of the one it replaces.
+enum SessionKind {
+  REGULAR
+  TRIAL
+  MAKEUP
 }
 
 /// A recurring weekly pattern; immutable (BR-SC-07): to change it, end it and create another.
@@ -116,6 +131,7 @@ model Session {
   startsAt     DateTime      @map("starts_at") @db.Timestamptz(6)
   endsAt       DateTime      @map("ends_at") @db.Timestamptz(6)
   status       SessionStatus @default(SCHEDULED)
+  kind         SessionKind   @default(REGULAR)
   /// Makeup session: the cancelled Session it replaces (#14).
   makeupOf     String?       @map("makeup_of") @db.Uuid
   cancelReason String?       @map("cancel_reason") @db.VarChar(500)

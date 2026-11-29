@@ -101,6 +101,29 @@ describe('cross-field rules', () => {
     expect(() => createEvent('StudentEnrolled', data, meta)).not.toThrow();
   });
 
+  it('accepts a free TRIAL class carrying the match pay (docs/08 C3)', () => {
+    const data = {
+      ...validData.ClassCreated,
+      kind: 'TRIAL',
+      feeAmount: 0,
+      chargeAbsent: false,
+      trialPay: { amount: 180000, setBy: ids.user },
+    } as const;
+    expect(() => createEvent('ClassCreated', data, meta)).not.toThrow();
+  });
+
+  it('rejects a TRIAL class with a fee, and trialPay on a regular class', () => {
+    const trial = { ...validData.ClassCreated, kind: 'TRIAL' } as const;
+    expect(() => createEvent('ClassCreated', trial, meta)).toThrow(/TRIAL class is free/);
+    const regular = { ...validData.ClassCreated, trialPay: { amount: 1, setBy: ids.user } };
+    expect(() => createEvent('ClassCreated', regular, meta)).toThrow(/trialPay/);
+  });
+
+  it('still reads a ClassCreated published before P4 (no kind)', () => {
+    const data = { ...validData.ClassCreated, kind: undefined };
+    expect(() => createEvent('ClassCreated', data, meta)).not.toThrow();
+  });
+
   it('rejects enrollmentId on a MONTHLY invoice', () => {
     const data = { ...validData.InvoiceIssued, kind: 'MONTHLY' } as const;
     expect(() => createEvent('InvoiceIssued', data, meta)).toThrow(/enrollmentId/);

@@ -4,6 +4,7 @@ import { prismaDatabase, TmsCommonModule } from '@tms/common';
 import { ClassesModule } from './classes/classes.module';
 import { DiscoveryModule } from './discovery/discovery.module';
 import { EnrollmentsModule } from './enrollments/enrollments.module';
+import { MatchingModule } from './matching/matching.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { PrismaService } from './prisma/prisma.service';
 
@@ -22,6 +23,7 @@ import { PrismaService } from './prisma/prisma.service';
     ClassesModule,
     EnrollmentsModule,
     DiscoveryModule,
+    MatchingModule,
     // Test-only hooks for the end-to-end suite (#21); off unless E2E_HOOKS=true.
     ...(process.env.E2E_HOOKS === 'true' ? [E2eHooksModule] : []),
   ],

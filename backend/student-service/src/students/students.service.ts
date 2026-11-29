@@ -378,9 +378,12 @@ export class StudentsService {
    * that never existed) is skipped: there is no one to show.
    */
   async onEnrolled(event: EventEnvelope<'StudentEnrolled'>, tx: SqlExecutor): Promise<void> {
-    const { tutorId, studentId } = event.data;
+    const { tutorId, studentId, classKind } = event.data;
     // Events published before P1 carry no tutorId; the migration backfilled those enrollments.
     if (!tutorId) return;
+    // A trial Tutor does not teach the Student yet: no access to the record or the family's
+    // contact details (docs/08 §4.2). A regular enrollment later grants it.
+    if (classKind === 'TRIAL') return;
     await tx.$executeRawUnsafe(
       `INSERT INTO tutor_students (tutor_id, student_id, source, since)
        SELECT $1::uuid, id, 'ENROLLED', $3::timestamptz FROM students WHERE id = $2::uuid

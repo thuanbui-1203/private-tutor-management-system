@@ -7,11 +7,12 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { HttpError, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
-import { isCentreRole, type StudentRelation } from '@tms/contracts';
+import { type StudentRelation } from '@tms/contracts';
 import { z } from 'zod';
 import type { LearningRequest, ParentProposal, Prisma } from '../generated/prisma/client';
 import { CatalogService, type CatalogItem } from '../classes/catalog.service';
 import { StudentClient } from '../enrollments/student.client';
+import { recordStep } from '../matching/matching.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 type Tx = Prisma.TransactionClient;
@@ -38,7 +39,6 @@ export const DeclineProposal = z.object({ reason: z.string().trim().min(1).max(5
 export type DeclineProposal = z.infer<typeof DeclineProposal>;
 
 export const ForStudent = z.object({ studentId: z.uuid() });
-export const LearningRequestQuery = z.object({ studentId: z.uuid().optional() });
 
 const FAMILY: StudentRelation[] = ['self', 'primary-parent', 'secondary-parent'];
 
@@ -213,16 +213,21 @@ export class DiscoveryService {
         data: { status: 'APPROVED', decidedBy: actor.id, decidedAt: new Date() },
       });
       if (moved.count === 0) throw new ConflictException('this proposal was already decided');
+      const subject = proposal.classId
+        ? ((await tx.class.findUnique({ where: { id: proposal.classId } }))?.subject ?? null)
+        : null;
       const request = await tx.learningRequest.create({
         data: {
           studentId: proposal.studentId,
           classId: proposal.classId,
           tutorId: proposal.tutorId,
+          subject,
           note: proposal.message,
           createdBy: actor.id,
           proposalId: id,
         },
       });
+      await recordStep(tx, request.id, null, 'SUBMITTED', actor);
       const after = await tx.parentProposal.findUniqueOrThrow({ where: { id } });
       await recordChange(exec(tx), {
         action: 'proposal.approve',
@@ -270,24 +275,6 @@ export class DiscoveryService {
       });
       return proposalView(after, await this.classRefs([after.classId]));
     });
-  }
-
-  // ---------------------------------------------------------------- learning requests
-
-  /** Admin / Staff see every request; a Student and their Parents see the Student's. */
-  async learningRequests(actor: AuthUser, studentId?: string) {
-    if (!isCentreRole(actor.role)) {
-      if (!studentId) throw new UnprocessableEntityException('studentId is required');
-      const relation = await this.relation(studentId, actor.id);
-      if (!relation || !FAMILY.includes(relation)) throw new NotFoundException('student not found');
-    }
-    const rows = await this.prisma.learningRequest.findMany({
-      where: studentId ? { studentId } : {},
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-    });
-    const refs = await this.classRefs(rows.map((r) => r.classId));
-    return rows.map((r) => requestView(r, refs));
   }
 
   // ---------------------------------------------------------------- helpers

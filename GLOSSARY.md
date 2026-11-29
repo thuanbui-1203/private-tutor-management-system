@@ -191,12 +191,20 @@ Học sinh dưới 18 tuổi gửi một lớp hoặc một gia sư mình thích
 _Tránh dùng_: Proposal (một mình: dễ nhầm với đề xuất gia sư của Giáo vụ ở P4), xin phép, yêu cầu học (là bước sau)
 
 **Learning request** – Yêu cầu học (`LearningRequest`):
-Đề nghị học của một gia đình gửi trung tâm: chọn lớp có sẵn, chỉ định gia sư, hoặc điền phiếu (môn, khối, mục tiêu, lịch, ngân sách). P3 tạo yêu cầu học khi phụ huynh chính đồng ý một đề xuất của con; phiếu và việc ghép làm ở P4. Giáo vụ ghép 1–3 gia sư; trạng thái `SUBMITTED → MATCHING → PROPOSED → TRIAL_SCHEDULED → TRIAL_DONE → ENROLLED`, hoặc `CANCELLED`; đổi gia sư thì quay lại `MATCHING`.
+Đề nghị học của một gia đình gửi trung tâm: chọn lớp có sẵn, chỉ định gia sư, hoặc điền phiếu (môn, khối, mục tiêu, hình thức, phường/xã, lịch mong muốn, yêu cầu về gia sư, ngân sách, kèm khảo sát đầu vào). Phụ huynh chính, học sinh từ 18 tuổi, hoặc Giáo vụ (thay gia đình) gửi; P3 cũng tạo yêu cầu học khi phụ huynh chính đồng ý một đề xuất của con. Giáo vụ nhận xử lý rồi gửi 1–3 đề xuất gia sư; trạng thái `SUBMITTED → MATCHING → PROPOSED → TRIAL_SCHEDULED → TRIAL_DONE → ENROLLED`, hoặc `CANCELLED`; đổi gia sư thì quay lại `MATCHING` trên cùng yêu cầu. Mỗi bước ghi người làm và thời điểm (`LearningRequestStep`).
 _Tránh dùng_: Order, booking, đơn hàng, đăng ký lớp (là Enrollment)
 
+**Tutor match** – Đề xuất gia sư (`LearningMatch`):
+Một gia sư `VERIFIED` Giáo vụ đề xuất cho một yêu cầu học, kèm **đơn giá công mỗi buổi** của phân công đó (`payRate`, chỉ gia sư đó và trung tâm thấy, C10). `PROPOSED → CHOSEN` (gia đình chọn; các đề xuất khác `NOT_CHOSEN`) → `ENROLLED`, hoặc `ENDED` khi đổi gia sư / hủy yêu cầu. Gia sư được đề xuất chỉ thấy nhu cầu ở mức phường/xã, không thấy liên lạc của gia đình hay ngân sách.
+_Tránh dùng_: Proposal (một mình: dễ nhầm với đề xuất cho phụ huynh), offer, ứng tuyển
+
 **Trial** – Học thử:
-Tối đa 2 buổi cho mỗi lần ghép gia sư, trong một lớp tạm `Class.kind = TRIAL` với các buổi `Session.kind = TRIAL`. Miễn phí cho gia đình; trung tâm trả gia sư đủ đơn giá buổi. Sau học thử, gia sư nộp đánh giá đầu vào, gia đình chấm mức phù hợp.
+Tối đa 2 buổi cho mỗi lần ghép gia sư, trong một lớp tạm `Class.kind = TRIAL` (1-1, `PER_SESSION` 0 đồng, không vào catalog) với các buổi `Session.kind = TRIAL`. Miễn phí cho gia đình (không có hóa đơn); trung tâm trả gia sư **đủ** đơn giá công của đề xuất (thành `PayRate` của lớp học thử). Không cần phụ huynh chính. Sau ít nhất một buổi đã điểm danh, gia sư nộp **đánh giá đầu vào và lộ trình**, học sinh và phụ huynh gửi **mức độ phù hợp** 1–5 kèm nhận xét (`TrialFeedback`). Ghi danh chính thức hoặc đổi gia sư thì lớp học thử đóng.
 _Tránh dùng_: Demo class, buổi dùng thử
+
+**Session kind** – Loại buổi học (`Session.kind`):
+`REGULAR` (buổi thường), `TRIAL` (buổi học thử) hoặc `MAKEUP` (buổi bù cho buổi đã hủy / bỏ lỡ). Buổi dời giữ loại của buổi gốc.
+_Tránh dùng_: Session type
 
 **Leave request** – Đơn xin nghỉ (`LeaveRequest`):
 Học sinh hoặc phụ huynh báo nghỉ một buổi trước giờ học. Từ 24 giờ trở lên thì điểm danh tự ghi `EXCUSED` (không thu phí, không tính công); dưới 24 giờ thì tính như vắng không phép (`ABSENT`: thu phí theo `chargeAbsent`, gia sư không được công cho học sinh đó). Học sinh dưới 18 tự gửi thì phụ huynh chính phải xác nhận.

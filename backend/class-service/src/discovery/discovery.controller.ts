@@ -19,7 +19,6 @@ import {
   DiscoveryService,
   FavouriteKindParam,
   ForStudent,
-  LearningRequestQuery,
   NewProposal,
 } from './discovery.service';
 
@@ -91,21 +90,5 @@ export class ProposalsController {
     @Body(new ZodBody(DeclineProposal)) body: DeclineProposal,
   ) {
     return this.discovery.decline(actor, id, body);
-  }
-}
-
-/** LearningRequests (docs/08 §4.2): P3 makes them from approved proposals; P4 works them. */
-@ApiTags('learning-requests')
-@Roles('ADMIN', 'STAFF', 'STUDENT', 'PARENT')
-@Controller('learning-requests')
-export class LearningRequestsController {
-  constructor(private readonly discovery: DiscoveryService) {}
-
-  @Get()
-  list(
-    @CurrentUser() actor: AuthUser,
-    @Query(new ZodBody(LearningRequestQuery)) query: z.infer<typeof LearningRequestQuery>,
-  ) {
-    return this.discovery.learningRequests(actor, query.studentId);
   }
 }

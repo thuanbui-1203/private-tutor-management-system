@@ -18,6 +18,13 @@ export type StudentStatus = z.infer<typeof StudentStatus>;
 export const FeeType = z.enum(['PER_SESSION', 'MONTHLY']);
 export type FeeType = z.infer<typeof FeeType>;
 
+/**
+ * A regular Class, or the temporary free Class of a trial for one LearningRequest match
+ * (docs/08 §4.2, C3): no invoice for the family, the Tutor is paid the match's full rate.
+ */
+export const ClassKind = z.enum(['REGULAR', 'TRIAL']);
+export type ClassKind = z.infer<typeof ClassKind>;
+
 export const EnrollmentStatus = z.enum([
   'PENDING',
   'AWAITING_PAYMENT',

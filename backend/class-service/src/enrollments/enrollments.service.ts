@@ -34,9 +34,10 @@ const PERSONAL = ['studentName'];
 
 /**
  * Whether joining this Class needs a primary Parent for a minor (docs/08 §3.1): every Class with
- * a fee. Hook for P4: a free trial Class (`Class.kind = TRIAL`, C3) will return false here.
+ * a fee. A free trial Class (`Class.kind = TRIAL`, C3) does not.
  */
-export const needsGuardian = (cls: Pick<Class, 'feeAmount'>): boolean => cls.feeAmount > 0;
+export const needsGuardian = (cls: Pick<Class, 'feeAmount' | 'kind'>): boolean =>
+  cls.kind === 'REGULAR' && cls.feeAmount > 0;
 
 export interface EnrollResult {
   httpStatus: HttpStatus.CREATED | HttpStatus.ACCEPTED;
@@ -61,6 +62,12 @@ export class EnrollmentsService {
   async enroll(actor: AuthUser, classId: string, studentId: string): Promise<EnrollResult> {
     const cls = await this.classes.owned(actor, classId);
     this.checkOpen(cls);
+    if (cls.kind === 'TRIAL') {
+      throw new UnprocessableEntityException({
+        message: 'a trial class takes its one Student through the learning request (docs/08 §4.2)',
+        code: 'TRIAL_CLASS',
+      });
+    }
     await this.checkTutorVerified(cls);
     const existing = await this.prisma.enrollment.findUnique({
       where: { classId_studentId: { classId, studentId } },
@@ -169,7 +176,15 @@ export class EnrollmentsService {
       },
       include: {
         class: {
-          select: { id: true, name: true, subject: true, type: true, feeType: true, tutorId: true },
+          select: {
+            id: true,
+            name: true,
+            subject: true,
+            type: true,
+            feeType: true,
+            tutorId: true,
+            kind: true,
+          },
         },
       },
       orderBy: { joinedAt: 'asc' },
@@ -378,8 +393,9 @@ export class EnrollmentsService {
       return 'unavailable';
     }
     if (access?.relation !== 'tutor') return 'no';
+    // A trial (docs/08 §4.2) does not make its Tutor one who teaches the Student.
     const live = await this.prisma.enrollment.findMany({
-      where: { studentId, status: { in: [...LIVE] } },
+      where: { studentId, status: { in: [...LIVE] }, class: { kind: 'REGULAR' } },
       select: { status: true, class: { select: { tutorId: true } } },
     });
     if (live.some((e) => e.class.tutorId !== tutorId)) return 'no';
@@ -437,7 +453,27 @@ export class EnrollmentsService {
       feeType: cls.feeType,
       status: e.status as 'ACTIVE' | 'AWAITING_PAYMENT',
       joinedAt: todayInVietnam(),
+      classKind: cls.kind,
     });
+  }
+
+  /**
+   * The Student joins their match's TRIAL Class (docs/08 §4.2), inside the caller's transaction:
+   * ACTIVE at once, no fee, no primary Parent needed (C3, BR-ST-11).
+   */
+  async enrollTrial(tx: Tx, cls: Class, studentId: string, studentName: string) {
+    const saved = await tx.enrollment.create({
+      data: { classId: cls.id, studentId, studentName, status: 'ACTIVE', paymentDeadline: null },
+    });
+    await this.publishEnrolled(tx, cls, saved);
+    await recordChange(exec(tx), {
+      action: 'enrollment.create',
+      entityType: 'Enrollment',
+      entityId: saved.id,
+      after: saved,
+      personal: PERSONAL,
+    });
+    return saved;
   }
 
   private async withdraw(tx: Tx, e: Enrollment, reason: WithdrawReason) {

@@ -14,7 +14,7 @@ import {
 } from '@tms/common';
 import { isCentreRole } from '@tms/contracts';
 import { z } from 'zod';
-import type { Prisma, Schedule, Session } from '../generated/prisma/client';
+import type { Prisma, Schedule, Session, SessionKind } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { addMonths, dateOnly, plan, type PlannedSession } from './calendar';
 
@@ -25,6 +25,8 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'expected HH:MM');
 export const HORIZON_MONTHS = 3;
 /** Sessions that occupy the Tutor's time (BR-SC-01). */
 export const BUSY = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'MISSED'] as const;
+/** docs/08 §4.2, C3: a trial is 1–2 Sessions per match (each match has its own trial Class). */
+export const TRIAL_SESSION_LIMIT = 2;
 
 export const ScheduleInput = z
   .object({
@@ -75,6 +77,12 @@ export class SchedulesService {
   /** POST /schedules: 409 with the conflicts unless skipConflicts (activity diagram 05). */
   async create(actor: AuthUser, input: ScheduleInput) {
     const cls = await this.ownedClass(actor, input.classId);
+    if (cls.kind === 'TRIAL') {
+      throw new UnprocessableEntityException({
+        message: `a trial class has one-off Sessions only, at most ${TRIAL_SESSION_LIMIT} (docs/08 §4.2)`,
+        code: 'TRIAL_SESSION_LIMIT',
+      });
+    }
     const today = todayInVietnam();
     const candidates = this.window(input, today);
     return this.prisma.$transaction(async (tx) => {
@@ -245,13 +253,21 @@ export class SchedulesService {
     return created;
   }
 
-  /** Inserts one Session without publishing anything (a reschedule publishes its own event). */
-  createSession(
+  /**
+   * Inserts one Session without publishing anything (a reschedule publishes its own event).
+   * Its kind: TRIAL in a trial Class, MAKEUP when it replaces another, else REGULAR; a moved
+   * Session passes the kind of the one it replaces.
+   */
+  async createSession(
     tx: Tx,
     owner: { id?: string | null; classId: string; tutorId: string },
     s: PlannedSession,
     makeupOf?: string,
+    kind?: SessionKind,
   ): Promise<Session> {
+    const cls = kind ? null : await tx.classView.findUnique({ where: { classId: owner.classId } });
+    const resolved: SessionKind =
+      kind ?? (cls?.kind === 'TRIAL' ? 'TRIAL' : makeupOf ? 'MAKEUP' : 'REGULAR');
     return tx.session.create({
       data: {
         scheduleId: owner.id ?? null,
@@ -263,6 +279,7 @@ export class SchedulesService {
         startsAt: s.startsAt,
         endsAt: s.endsAt,
         makeupOf: makeupOf ?? null,
+        kind: resolved,
       },
     });
   }

@@ -15,10 +15,10 @@ import {
 } from '@tms/common';
 import { isCentreRole } from '@tms/contracts';
 import { z } from 'zod';
-import type { Prisma, Session, SessionStatus } from '../generated/prisma/client';
+import type { Prisma, Session, SessionKind, SessionStatus } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, dateOnly, toInstant, type PlannedSession } from '../schedules/calendar';
-import { SchedulesService } from '../schedules/schedules.service';
+import { BUSY, SchedulesService, TRIAL_SESSION_LIMIT } from '../schedules/schedules.service';
 import { StudentClient } from './student.client';
 
 type Tx = Prisma.TransactionClient;
@@ -87,6 +87,7 @@ export interface SessionView {
   startsAt: string;
   endsAt: string;
   status: SessionStatus;
+  kind: SessionKind;
   makeupOf: string | null;
   cancelReason: string | null;
 }
@@ -101,6 +102,7 @@ export const view = (s: Session): SessionView => ({
   startsAt: s.startsAt.toISOString(),
   endsAt: s.endsAt.toISOString(),
   status: s.status,
+  kind: s.kind,
   makeupOf: s.makeupOf,
   cancelReason: s.cancelReason,
 });
@@ -128,6 +130,7 @@ export class SessionsService {
     const slot = this.futureSlot(input, now);
     return this.prisma.$transaction(async (tx) => {
       await this.lockTutor(tx, cls.tutorId);
+      if (cls.kind === 'TRIAL') await this.checkTrialRoom(tx, cls.classId);
       if (input.makeupOf) await this.checkMakeupTarget(tx, input.makeupOf, input.classId);
       await this.refuseConflicts(tx, cls.tutorId, slot);
       const [session] = await this.schedules.insertSessions(
@@ -217,6 +220,7 @@ export class SessionsService {
         { id: s.scheduleId, classId: s.classId, tutorId: s.tutorId },
         slot,
         id,
+        s.kind,
       );
       await enqueueEvent(exec(tx), 'SessionRescheduled', {
         oldSessionId: id,
@@ -361,6 +365,17 @@ export class SessionsService {
   }
 
   /** BR-SC-05: a Makeup session replaces a CANCELLED / MISSED Session of the same Class, once. */
+  /** A trial Class has at most TRIAL_SESSION_LIMIT Sessions that are or were held (C3). */
+  private async checkTrialRoom(tx: Tx, classId: string) {
+    const held = await tx.session.count({ where: { classId, status: { in: [...BUSY] } } });
+    if (held >= TRIAL_SESSION_LIMIT) {
+      throw new UnprocessableEntityException({
+        message: `a trial has at most ${TRIAL_SESSION_LIMIT} Sessions (docs/08 §4.2)`,
+        code: 'TRIAL_SESSION_LIMIT',
+      });
+    }
+  }
+
   private async checkMakeupTarget(tx: Tx, makeupOf: string, classId: string) {
     const original = await tx.session.findUnique({ where: { id: makeupOf } });
     if (!original || original.classId !== classId) {

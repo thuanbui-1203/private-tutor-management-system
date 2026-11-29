@@ -159,6 +159,8 @@ export class ClassesService {
     const current = await this.owned(actor, id);
     if (current.status === 'CLOSED')
       throw new ConflictException('a closed class cannot be changed');
+    if (current.kind === 'TRIAL')
+      throw new UnprocessableEntityException('a trial class is free and fixed (docs/08 C3)');
     const problem = listingProblem({ ...current, ...body });
     if (problem) throw new UnprocessableEntityException(problem);
     if (body.maxStudents !== undefined) {
@@ -198,33 +200,72 @@ export class ClassesService {
   async close(actor: AuthUser, id: string): Promise<Class> {
     const current = await this.owned(actor, id);
     if (current.status === 'CLOSED') throw new ConflictException('the class is already closed');
-    return this.prisma.$transaction(async (tx) => {
-      const live = await tx.enrollment.findMany({
-        where: { classId: id, status: { in: [...LIVE] } },
-      });
-      for (const e of live) {
-        await tx.enrollment.update({
-          where: { id: e.id },
-          data: { status: 'WITHDRAWN', withdrawReason: 'CLASS_CLOSED', leftAt: new Date() },
-        });
-        await enqueueEvent(exec(tx), 'StudentWithdrawn', {
-          enrollmentId: e.id,
-          classId: id,
-          studentId: e.studentId,
-          reason: 'CLASS_CLOSED',
-        });
-      }
-      const closed = await tx.class.update({ where: { id }, data: { status: 'CLOSED' } });
-      await recordChange(exec(tx), {
-        action: 'class.close',
-        entityType: 'Class',
-        entityId: id,
-        before: current,
-        after: { ...closed, withdrawnEnrollmentIds: live.map((e) => e.id) },
-      });
-      await enqueueEvent(exec(tx), 'ClassClosed', { classId: id });
-      return closed;
+    return this.prisma.$transaction((tx) => this.closeIn(tx, current));
+  }
+
+  /** Closes `current` inside the caller's transaction (also ends a trial, docs/08 §4.2). */
+  async closeIn(tx: Tx, current: Class): Promise<Class> {
+    const id = current.id;
+    const live = await tx.enrollment.findMany({
+      where: { classId: id, status: { in: [...LIVE] } },
     });
+    for (const e of live) {
+      await tx.enrollment.update({
+        where: { id: e.id },
+        data: { status: 'WITHDRAWN', withdrawReason: 'CLASS_CLOSED', leftAt: new Date() },
+      });
+      await enqueueEvent(exec(tx), 'StudentWithdrawn', {
+        enrollmentId: e.id,
+        classId: id,
+        studentId: e.studentId,
+        reason: 'CLASS_CLOSED',
+      });
+    }
+    const closed = await tx.class.update({ where: { id }, data: { status: 'CLOSED' } });
+    await recordChange(exec(tx), {
+      action: 'class.close',
+      entityType: 'Class',
+      entityId: id,
+      before: current,
+      after: { ...closed, withdrawnEnrollmentIds: live.map((e) => e.id) },
+    });
+    await enqueueEvent(exec(tx), 'ClassClosed', { classId: id });
+    return closed;
+  }
+
+  /**
+   * The free TRIAL Class of a LearningRequest match (docs/08 §4.2, C3), inside the caller's
+   * transaction: one seat, PER_SESSION at 0 VND (no invoice), ClassCreated carrying the match's
+   * pay so billing pays the Tutor the full rate.
+   */
+  async createTrial(
+    tx: Tx,
+    actor: AuthUser,
+    t: { tutorId: string; subject: string; studentName: string; payRate: number },
+  ): Promise<Class> {
+    const created = await tx.class.create({
+      data: {
+        tutorId: t.tutorId,
+        kind: 'TRIAL',
+        name: `Học thử ${t.subject} – ${t.studentName}`.slice(0, 100),
+        subject: t.subject.slice(0, 50),
+        type: 'ONE_ON_ONE',
+        maxStudents: 1,
+        feeType: 'PER_SESSION',
+        feeAmount: 0,
+        chargeAbsent: false,
+        feeEffectiveFrom: currentPeriod(),
+      },
+    });
+    await this.publishFee(tx, 'ClassCreated', created, { amount: t.payRate, setBy: actor.id });
+    await recordChange(exec(tx), {
+      action: 'class.create',
+      entityType: 'Class',
+      entityId: created.id,
+      after: created,
+      personal: ['name'],
+    });
+    return created;
   }
 
   /** GET /classes/{id}/students: who currently holds a seat or is paused. */
@@ -258,22 +299,35 @@ export class ClassesService {
    * (docs/08 P1): the Tutors of every Class with a live Enrollment of this Student.
    */
   async currentTutorsOf(studentId: string): Promise<InternalStudentTutorsResponse> {
+    // A trial Tutor does not teach the Student yet (docs/08 §4.2).
     const rows = await this.prisma.class.findMany({
-      where: { enrollments: { some: { studentId, status: { in: [...LIVE] } } } },
+      where: {
+        kind: 'REGULAR',
+        enrollments: { some: { studentId, status: { in: [...LIVE] } } },
+      },
       select: { tutorId: true },
       distinct: ['tutorId'],
     });
     return { studentId, tutorIds: rows.map((r) => r.tutorId) };
   }
 
-  private publishFee(tx: Tx, type: 'ClassCreated' | 'ClassUpdated', c: Class) {
-    return enqueueEvent(exec(tx), type, {
+  private publishFee(
+    tx: Tx,
+    type: 'ClassCreated' | 'ClassUpdated',
+    c: Class,
+    trialPay?: { amount: number; setBy: string },
+  ) {
+    const data = {
       classId: c.id,
       tutorId: c.tutorId,
       feeType: c.feeType,
       feeAmount: c.feeAmount,
       chargeAbsent: c.chargeAbsent,
       effectiveFrom: c.feeEffectiveFrom,
-    });
+      kind: c.kind,
+    };
+    return type === 'ClassCreated'
+      ? enqueueEvent(exec(tx), type, { ...data, ...(trialPay && { trialPay }) })
+      : enqueueEvent(exec(tx), type, data);
   }
 }
