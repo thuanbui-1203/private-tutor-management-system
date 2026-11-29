@@ -1,9 +1,10 @@
 // `pnpm seed:demo`: sample accounts and data for demoing the app, created the way real users
 // would create them, through the API gateway. Two parts:
 //
-// 1. The first Tutors and their families (#23): Tutor = Google sign-in → POST /auth/register,
-//    Student / Parent = the Tutor creates the Student (no e-mail) → invites → the invitee accepts,
-//    then Classes, weekly Schedules, Enrollments; the centre's Staff record the Payments.
+// 1. The first Tutors and their families (#23): the Tutors sign up, are verified and open their
+//    Classes with weekly Schedules; the Parents sign up and add their children, a Student with an
+//    e-mail signs up on their own and links to their Parent by a family code; Staff enroll them and
+//    record the Payments (the centre takes the money, docs/08 C10).
 // 2. The centre model (docs/08, P7): a Staff account (Giáo vụ) granted by an Admin, verified Tutors
 //    and one waiting for a review, a Student who signed up on their own and is linked to her Parent
 //    by a family code, a learning request taken from the form through matching, a free trial and
@@ -13,19 +14,45 @@
 //
 // The trial and the confirmed Session must have started before the Tutors record them, and the API
 // only schedules the future: the seed books them a minute or two ahead and waits for that moment.
+// Nothing uses an invitation link or a /internal/test hook, so it also runs against production.
 //
-// The stack must be up with NODE_ENV not "production" (the invitation link is returned only then).
-// Only with the Auth emulator (`pnpm emulators`): the demo addresses are not real Google accounts.
+// Three ways to sign the demo accounts in (docs/09-huong-dan-demo.md):
+//   node scripts/seed-demo.mjs              Google accounts on the Auth emulator (`pnpm emulators`).
+//   node scripts/seed-demo.mjs --password   E-mail + password accounts on the Auth emulator: the
+//                                           same code as --real, for tests (seed-demo.e2e.spec.ts).
+//   node scripts/seed-demo.mjs --real       E-mail + password accounts on the REAL Firebase project
+//                                           (the VPS): DEMO_GATEWAY must name its API, e.g.
+//                                           https://api.timgiasu.date/api, and no emulator is set.
+// With a password, every account is created (or updated) by firebase-admin with the e-mail marked
+// verified, then signs in through the Identity Toolkit REST API with the web API key. One random
+// password (DEMO_PASSWORD, or 24+ random characters) is shared by every demo account; it is written
+// to dumps/demo-passwords.txt (git-ignored; DEMO_PASSWORD_FILE to change) and printed once.
+// The Admin step (verify Tutors, grant STAFF, set pay rates) uses `reviewer@tms.demo` with ADMIN
+// claims; with a password it is disabled again at the end, so no extra Admin stays behind.
+//
 // Env: DEMO_GATEWAY (default http://localhost:8080/api),
-//      FIREBASE_AUTH_EMULATOR_HOST (default 127.0.0.1:9099).
+//      FIREBASE_AUTH_EMULATOR_HOST (default 127.0.0.1:9099; must be unset with --real),
+//      --real only: GOOGLE_APPLICATION_CREDENTIALS (else infra/keys/*.json) and FIREBASE_WEB_API_KEY
+//      (else NEXT_PUBLIC_FIREBASE_API_KEY from frontend/.env.local).
 //
-// Re-running is safe: a part whose first account already exists (in Identity) is skipped. A run
-// that stopped half-way leaves its part half-made; empty the stack to seed it again.
-import { randomUUID } from 'node:crypto';
+// Re-running is safe: a part whose first account already exists (in Identity) is skipped, and each
+// of its accounts is signed up again when its Firebase account is new (a database that outlived
+// its accounts gets them back, with their old data); with a password, a second run only resets the
+// passwords. A run that stopped half-way leaves its part half-made; empty the stack to seed it again.
+import { randomBytes, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
+const ROOT = join(import.meta.dirname, '..');
+const ARGS = new Set(process.argv.slice(2));
+const REAL = ARGS.has('--real');
+/** E-mail + password accounts made by firebase-admin (--real, or --password on the emulator). */
+const PASSWORD_MODE = REAL || ARGS.has('--password');
 const GATEWAY = process.env.DEMO_GATEWAY ?? 'http://localhost:8080/api';
 const EMULATOR = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? '127.0.0.1:9099';
 const IDENTITY_TOOLKIT = `http://${EMULATOR}/identitytoolkit.googleapis.com/v1`;
+const REVIEWER_EMAIL = 'reviewer@tms.demo';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -93,7 +120,8 @@ const TUTORS = [
   },
 ];
 
-// `login`: activate an account for the Student itself (needs `email`) and/or each Parent.
+// `email`: the Student signs up on their own (else their Parent adds them). `tutor`: whose Classes
+// they take (informational). `payer: 'SELF'`: an adult who signs up pays for themselves.
 // `pay`: 'full' | 'partial' | undefined (unpaid) for a MONTHLY Enrollment invoice.
 const STUDENTS = [
   {
@@ -251,8 +279,128 @@ async function firebase(path, body) {
   if (r.status !== 200) throw new Error(`firebase ${path}: ${r.status} ${JSON.stringify(r.body)}`);
   return r.body;
 }
-/** Google sign-in, as the app does it with the emulator. */
+
+// ------------------------------------------------------------------ password mode
+/** Refuses what would touch the wrong project; returns firebase-admin, the key and the password. */
+function passwordSetup() {
+  if (REAL) {
+    if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+      fail('--real is for the real Firebase project: unset FIREBASE_AUTH_EMULATOR_HOST');
+    }
+    if (!process.env.DEMO_GATEWAY) {
+      fail('--real needs DEMO_GATEWAY, the real API (e.g. https://api.timgiasu.date/api)');
+    }
+    if (/\/\/(localhost|127\.0\.0\.1)[:/]/.test(GATEWAY)) {
+      fail(`--real refuses a local gateway (${GATEWAY}): local stacks use the emulator`);
+    }
+  } else {
+    // The emulator by construction: firebase-admin talks to it, never to a real project.
+    process.env.FIREBASE_AUTH_EMULATOR_HOST = EMULATOR;
+  }
+  // firebase-admin is a dependency of identity-service only.
+  const require = createRequire(join(ROOT, 'backend/identity-service/package.json'));
+  const { cert, initializeApp } = require('firebase-admin/app');
+  const { getAuth } = require('firebase-admin/auth');
+  let app;
+  let apiKey = 'demo-key';
+  let signInBase = IDENTITY_TOOLKIT;
+  if (REAL) {
+    const keyFile = process.env.GOOGLE_APPLICATION_CREDENTIALS || firstKeyFile();
+    if (!keyFile) fail('--real needs GOOGLE_APPLICATION_CREDENTIALS or a key in infra/keys/');
+    const key = JSON.parse(readFileSync(keyFile, 'utf8'));
+    if (!key.project_id || key.project_id.startsWith('demo-')) {
+      fail(`the service account key is for "${key.project_id}", not a real project`);
+    }
+    app = initializeApp({ projectId: key.project_id, credential: cert(key) });
+    apiKey = process.env.FIREBASE_WEB_API_KEY || webApiKey();
+    if (!apiKey) {
+      fail(
+        '--real needs FIREBASE_WEB_API_KEY or NEXT_PUBLIC_FIREBASE_API_KEY in frontend/.env.local',
+      );
+    }
+    signInBase = 'https://identitytoolkit.googleapis.com/v1';
+    console.log(`Real Firebase project ${key.project_id}, API ${GATEWAY}`);
+  } else {
+    app = initializeApp({ projectId: 'demo-tms' });
+    console.log(`Password accounts on the Auth emulator ${EMULATOR}, API ${GATEWAY}`);
+  }
+  const password = process.env.DEMO_PASSWORD || randomBytes(24).toString('base64url');
+  if (password.length < 12) fail('DEMO_PASSWORD must have at least 12 characters');
+  savePassword(password);
+  return { auth: getAuth(app), apiKey, signInBase, password };
+}
+
+function fail(message) {
+  console.error(`seed:demo: ${message}`);
+  process.exit(1);
+}
+function firstKeyFile() {
+  const dir = join(ROOT, 'infra/keys');
+  const file = existsSync(dir) && readdirSync(dir).find((f) => f.endsWith('.json'));
+  return file ? join(dir, file) : undefined;
+}
+function webApiKey() {
+  const file = join(ROOT, 'frontend/.env.local');
+  if (!existsSync(file)) return undefined;
+  return readFileSync(file, 'utf8')
+    .match(/^NEXT_PUBLIC_FIREBASE_API_KEY=(.*)$/m)?.[1]
+    ?.trim()
+    .replace(/^["']|["']$/g, '');
+}
+/**
+ * Saved before any account changes, so a failure half-way never loses it. Only the line of the
+ * demo accounts is replaced: rotate-demo-passwords.mjs keeps admin@tms.local's in the same file.
+ */
+function savePassword(password) {
+  const file = process.env.DEMO_PASSWORD_FILE || join(ROOT, 'dumps/demo-passwords.txt');
+  mkdirSync(dirname(file), { recursive: true });
+  const kept = existsSync(file)
+    ? readFileSync(file, 'utf8')
+        .split(/\r?\n/)
+        .filter((l) => l && !l.startsWith('*@tms.demo:'))
+    : [];
+  writeFileSync(file, [...kept, `*@tms.demo: ${password}`, ''].join('\n'), { mode: 0o600 });
+  console.log(`Password of every demo account (also in ${file}): ${password}`);
+}
+
+let pw; // set by main() in password mode
+const accounts = new Map(); // e-mail → Firebase uid, once made ready in this run
+
+/**
+ * The e-mail + password account, ready to sign in: created when missing (a database may have
+ * outlived its Firebase accounts), else given this run's password. Marked verified (C1).
+ */
+async function ensureAccount(email, { enable = false } = {}) {
+  if (accounts.has(email)) return accounts.get(email);
+  let uid;
+  try {
+    uid = (await pw.auth.getUserByEmail(email)).uid;
+    await pw.auth.updateUser(uid, {
+      password: pw.password,
+      emailVerified: true,
+      ...(enable && { disabled: false }),
+    });
+  } catch (err) {
+    if (err?.code !== 'auth/user-not-found') throw err;
+    uid = (await pw.auth.createUser({ email, password: pw.password, emailVerified: true })).uid;
+  }
+  accounts.set(email, uid);
+  return uid;
+}
+
+/** Signs in as the app does: Google on the emulator, or e-mail + password. */
 const signIn = async (email) => {
+  if (PASSWORD_MODE) {
+    await ensureAccount(email);
+    const r = await call(`${pw.signInBase}/accounts:signInWithPassword?key=${pw.apiKey}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: pw.password, returnSecureToken: true }),
+    });
+    if (r.status !== 200)
+      throw new Error(`sign-in ${email}: ${r.status} ${JSON.stringify(r.body)}`);
+    return new Api(r.body.idToken, email);
+  }
   const google = JSON.stringify({ sub: `google-${email}`, email, email_verified: true });
   const { idToken } = await firebase('accounts:signInWithIdp', {
     postBody: `id_token=${encodeURIComponent(google)}&providerId=google.com`,
@@ -359,11 +507,17 @@ async function newTutor(t, admin, review = true) {
 }
 
 /**
- * An Admin for the review: an emulator account given the claims directly (no users row; the
- * gateway and the services only read the claims). Only possible with the emulator.
+ * An Admin for the review: an account given the ADMIN claims directly (no users row; the gateway
+ * and the services only read the claims). With a password it is enabled for this run only:
+ * retireReviewer() disables it again, so no standing extra Admin is left (docs/09).
  */
 async function reviewer() {
-  const email = 'reviewer@tms.demo';
+  const email = REVIEWER_EMAIL;
+  if (PASSWORD_MODE) {
+    const uid = await ensureAccount(email, { enable: true });
+    await pw.auth.setCustomUserClaims(uid, { role: 'ADMIN', userId: randomUUID() });
+    return signIn(email);
+  }
   const { users } = await firebase('accounts:lookup', {
     idToken: (await signIn(email)).token,
   });
@@ -382,6 +536,16 @@ async function reviewer() {
   return signIn(email);
 }
 
+/** Password mode: the reviewer loses its claims and is disabled; its tokens stop working. */
+async function retireReviewer() {
+  if (!PASSWORD_MODE || !accounts.has(REVIEWER_EMAIL)) return;
+  const uid = accounts.get(REVIEWER_EMAIL);
+  await pw.auth.setCustomUserClaims(uid, null);
+  await pw.auth.updateUser(uid, { disabled: true });
+  await pw.auth.revokeRefreshTokens(uid);
+  console.log(`✓ ${REVIEWER_EMAIL} disabled again (no extra Admin left)`);
+}
+
 /**
  * The centre's Staff member (docs/08 C2), the way it really happens: the person signs up (as a
  * Parent: nobody can choose STAFF), then an Admin grants the role. Kept when it is there already.
@@ -398,13 +562,6 @@ async function staffAccount(admin) {
   await sleep(1100);
   console.log(`✓ Staff ${STAFF_EMAIL} (Giáo vụ)`);
   return signIn(STAFF_EMAIL);
-}
-
-async function inviteAndAccept(tutor, email, fullName, role) {
-  const inv = await tutor.ok('POST', '/auth/invitations', { email, fullName, role });
-  const token = inv.acceptUrl?.match(/\/invite\/([A-Za-z0-9_-]+)/)?.[1];
-  if (!token) throw new Error(`no invitation link for ${email} (is NODE_ENV=production?)`);
-  await (await signIn(email)).ok('POST', `/auth/invitations/${token}/accept`, {});
 }
 
 /** A Class's weekly Schedules from tomorrow, once schedule-service knows the Class. */
@@ -438,20 +595,40 @@ async function payEnrollment(staff, enrollmentId, pay) {
 
 /**
  * Was a part seeded already? Its first account signs in with a role, or Identity knows the
- * address: the databases kept their data while the emulator started empty (no `--import`). Then
- * the account is signed up again so it gets its role back, and the part is left as it is.
+ * address: the databases kept their data while the Firebase accounts went (an emulator started
+ * empty, or a real project whose demo accounts were deleted). Then every account of the part
+ * that Identity knows is signed up again, which gives it its role and its data back (Identity
+ * relinks a known, verified address), and the part is left as it is.
  */
-async function seeded(email, admin) {
-  if (roleOf(await signIn(email))) return true;
-  const users = await admin.ok('GET', '/users');
-  if (!users.some((u) => u.email === email)) return false;
-  await register(email, 'TUTOR');
+async function seeded(emails, admin) {
+  const [first] = emails;
+  const signedIn = await signIn(first);
+  // One list per role: each lists its newest 500, and a busy database has more users in all.
+  const known = new Set();
+  for (const role of ['TUTOR', 'PARENT', 'STUDENT', 'STAFF']) {
+    for (const u of await admin.ok('GET', `/users?role=${role}`)) known.add(u.email);
+  }
+  if (!roleOf(signedIn) && !known.has(first)) return false;
+  let restored = 0;
+  for (const email of emails) {
+    if (!known.has(email) || roleOf(await signIn(email))) continue;
+    // The role sent is ignored for a known address: Identity gives back the one it has.
+    await register(email, 'PARENT');
+    restored++;
+  }
+  if (restored) console.log(`  ✓ ${restored} account(s) signed up again, with their data`);
   return true;
 }
 
 // ------------------------------------------------------------------ part 1
+/** Every account of part 1, its first Tutor first. */
+const PART1_EMAILS = [
+  ...TUTORS.map((t) => t.email),
+  ...new Set(STUDENTS.flatMap((s) => [s.email, s.parent?.email]).filter(Boolean)),
+];
+
 async function firstTutors(admin, staff) {
-  if (await seeded(TUTORS[0].email, admin)) {
+  if (await seeded(PART1_EMAILS, admin)) {
     console.log(`Part 1 already there (${TUTORS[0].email} is known): skipped.`);
     return;
   }
@@ -476,44 +653,48 @@ async function firstTutors(admin, staff) {
     }
   }
 
-  const parents = {}; // key → { parentId }
+  // The families sign up themselves (no invitation link: this also runs against production).
+  const parents = {}; // key → the Parent's Api
   for (const s of STUDENTS) {
-    const api = tutors[s.tutor];
-    const parentLinks = [];
-    if (s.parent && parents[s.parent.key]) {
-      parentLinks.push({ parentId: parents[s.parent.key].parentId, isPrimary: true });
-    } else if (s.parent) {
-      const { fullName, phone, email } = s.parent;
-      parentLinks.push({ fullName, phone, email, isPrimary: true });
+    let parent = s.parent && parents[s.parent.key];
+    if (s.parent && !parent) {
+      const { key, fullName, phone, email } = s.parent;
+      parent = await register(email, 'PARENT');
+      await parent.ok('PUT', '/parents/me', { fullName, phone });
+      parents[key] = parent;
+      console.log(`✓ Parent ${email}`);
     }
-    const student = await api.ok('POST', '/students', {
-      fullName: s.fullName,
-      dob: s.dob,
-      grade: s.grade,
-      school: s.school,
-      ...(s.email && { email: s.email }),
-      ...(s.payer && { payer: s.payer }),
-      parents: parentLinks,
-      invite: false,
-    });
-    console.log(`✓ Student ${s.fullName}`);
-
-    if (s.parent && !parents[s.parent.key]) {
-      const detail = await api.ok('GET', `/students/${student.id}`);
-      const parent = (detail.parents ?? []).find((p) => p.email === s.parent.email);
-      parents[s.parent.key] = { parentId: parent.id };
-      await inviteAndAccept(api, s.parent.email, s.parent.fullName, 'PARENT');
-      console.log(`  ✓ Parent account ${s.parent.email}`);
-    }
+    let studentId;
     if (s.email) {
-      await inviteAndAccept(api, s.email, s.fullName, 'STUDENT');
-      console.log(`  ✓ Student account ${s.email}`);
+      // A Student with an e-mail signs up on their own; their Parent links by a family code.
+      const me = await register(s.email, 'STUDENT', { fullName: s.fullName, dob: s.dob });
+      studentId = (await eventually(() => me.ok('GET', '/students/me'))).id;
+      await eventually(() =>
+        staff.ok('PATCH', `/students/${studentId}`, { grade: s.grade, school: s.school }),
+      );
+      if (parent) {
+        const { code } = await me.ok('POST', '/family/codes', { studentId });
+        await parent.ok('POST', '/family/codes/accept', { code });
+      }
+      console.log(`✓ Student ${s.email} (${s.fullName})${parent ? ', linked by family code' : ''}`);
+    } else {
+      // A younger child without an e-mail: added by their Parent, who becomes the primary Parent.
+      studentId = (
+        await parent.ok('POST', '/parents/me/children', {
+          fullName: s.fullName,
+          dob: s.dob,
+          grade: s.grade,
+          school: s.school,
+        })
+      ).id;
+      console.log(`✓ Student ${s.fullName}, added by ${s.parent.email}`);
     }
 
+    // Staff enroll the Student (a Tutor enrolls only Students they already teach, BR-ST-09).
     for (const [classKey, pay] of s.classes) {
       const cls = classes[classKey];
       const enr = await eventually(() =>
-        api.ok('POST', `/classes/${cls.id}/enrollments`, { studentId: student.id }),
+        staff.ok('POST', `/classes/${cls.id}/enrollments`, { studentId }),
       );
       let note = enr.status;
       if (cls.feeType === 'MONTHLY' && pay) {
@@ -526,8 +707,11 @@ async function firstTutors(admin, staff) {
 }
 
 // ------------------------------------------------------------------ part 2
+/** Every account of part 2, its first Tutor first. */
+const PART2_EMAILS = ['hanh', 'dung', 'ngoc', 'linh', 'trang', 'an'].map((k) => CENTRE[k].email);
+
 async function centreStory(admin, staff) {
-  if (await seeded(CENTRE.hanh.email, admin)) {
+  if (await seeded(PART2_EMAILS, admin)) {
     console.log(`Part 2 already there (${CENTRE.hanh.email} is known): skipped.`);
     return;
   }
@@ -771,11 +955,20 @@ async function centreStory(admin, staff) {
 }
 
 async function main() {
-  const admin = await reviewer();
-  const staff = await staffAccount(admin);
-  await firstTutors(admin, staff);
-  await centreStory(admin, staff);
-  console.log('\nDone. Accounts: DEMO-ACCOUNTS.md (Google sign-in on the Auth emulator).');
+  if (PASSWORD_MODE) pw = passwordSetup();
+  try {
+    const admin = await reviewer();
+    const staff = await staffAccount(admin);
+    await firstTutors(admin, staff);
+    await centreStory(admin, staff);
+  } finally {
+    await retireReviewer();
+  }
+  console.log(
+    PASSWORD_MODE
+      ? '\nDone. Accounts: docs/09-huong-dan-demo.md (e-mail + the password above).'
+      : '\nDone. Accounts: DEMO-ACCOUNTS.md (Google sign-in on the Auth emulator).',
+  );
 }
 
 main().catch((err) => {
