@@ -102,6 +102,11 @@ export class Client {
   delete = <T = Json>(path: string) => this.request<T>('DELETE', path);
 }
 
+/** An existing account (one `pnpm seed:demo` made, say), signed in with Google on the emulator. */
+export async function signedIn(email: string) {
+  return new Client((await google(email)).idToken, email);
+}
+
 /** Calls the gateway without a token (what an anonymous client does). */
 export const anonymous = <T = Json>(path: string, headers: Record<string, string> = {}) =>
   call<T>(`${GATEWAY}${path}`, { headers });

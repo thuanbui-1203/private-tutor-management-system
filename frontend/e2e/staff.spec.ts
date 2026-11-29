@@ -28,8 +28,7 @@ test('Staff land on their home; the menu has centre operations only, and payroll
   page,
 }) => {
   await as('STAFF', page, {
-    'GET /tutors': { body: [{ tutorId: 't1' }, { tutorId: 't2' }] },
-    'GET /billing/invoices': { body: [] },
+    'GET /tutors/dashboard': { body: { waitingReview: 2, verified: 5, waiting: [] } },
   });
   await expect(page).toHaveURL(/\/staff$/);
   await expect(page.getByRole('heading', { name: 'Tổng quan giáo vụ' })).toBeVisible();

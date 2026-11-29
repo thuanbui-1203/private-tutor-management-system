@@ -76,6 +76,8 @@ export const SessionQuery = z
 export type SessionQuery = z.infer<typeof SessionQuery>;
 /** The longest window GET /sessions returns (a quarter). */
 const MAX_RANGE_DAYS = 93;
+/** How many upcoming trial Sessions the centre console lists (docs/08 P7). */
+const DASHBOARD_TRIALS = 10;
 
 export interface SessionView {
   id: string;
@@ -262,6 +264,38 @@ export class SessionsService {
       orderBy: [{ startsAt: 'asc' }],
     });
     return rows.map(view);
+  }
+
+  /**
+   * GET /sessions/dashboard (Admin, Staff; docs/08 P7): what waits for the centre after and before
+   * Sessions. Disputes still open, Tutor ratings still to moderate, minors' leave requests still
+   * waiting for the primary Parent, and the free trial Sessions not taught yet (the nearest first).
+   */
+  async dashboard(now = new Date()) {
+    const upcoming: Prisma.SessionWhereInput = {
+      kind: 'TRIAL',
+      status: { in: ['SCHEDULED', 'IN_PROGRESS'] },
+      endsAt: { gt: now },
+    };
+    const [openDisputes, pendingRatings, leaveAwaitingParent, upcomingTrials, nextTrials] =
+      await Promise.all([
+        this.prisma.sessionConfirmation.count({ where: { status: 'DISPUTED' } }),
+        this.prisma.tutorRating.count({ where: { status: 'PENDING' } }),
+        this.prisma.leaveRequest.count({ where: { status: 'PENDING_PARENT' } }),
+        this.prisma.session.count({ where: upcoming }),
+        this.prisma.session.findMany({
+          where: upcoming,
+          orderBy: { startsAt: 'asc' },
+          take: DASHBOARD_TRIALS,
+        }),
+      ]);
+    return {
+      openDisputes,
+      pendingRatings,
+      leaveAwaitingParent,
+      upcomingTrials,
+      nextTrials: nextTrials.map(view),
+    };
   }
 
   /** Hourly (BR-SC-06): SCHEDULED / IN_PROGRESS Sessions 24h past their end without Attendance → MISSED. */

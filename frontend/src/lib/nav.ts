@@ -15,8 +15,12 @@ export const TUTOR_NAV: NavItem[] = [
   { href: '/tutor/pay', label: 'Công dạy' },
   { href: '/tutor/bank-account', label: 'TK nhận tiền' },
 ];
-/** Admin: the Tutors list, then every Tutor screen (they see the whole centre, BR-AU-01). */
+/**
+ * Admin: the centre console (their home, docs/08 P7), the Tutors list, then every Tutor screen
+ * (they see the whole centre, BR-AU-01).
+ */
 export const ADMIN_NAV: NavItem[] = [
+  { href: '/admin/overview', label: 'Tổng quan' },
   { href: '/admin', label: 'Giáo viên' },
   { href: '/admin/users', label: 'Người dùng' },
   { href: '/admin/tutors', label: 'Duyệt gia sư' },

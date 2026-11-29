@@ -125,6 +125,31 @@ export interface Recorded {
 type Reply = { status?: number; body?: unknown } | undefined;
 type Handler = (req: Recorded, route: Route) => Reply | Promise<Reply>;
 
+/** The centre console's calls (docs/08 P7) with nothing waiting. */
+export const EMPTY_CONSOLE: Record<string, Reply> = {
+  'GET /learning-requests/dashboard': {
+    body: {
+      counts: { SUBMITTED: 0, MATCHING: 0, PROPOSED: 0, TRIAL_SCHEDULED: 0, TRIAL_DONE: 0 },
+      waitingForMatch: 0,
+      waiting: [],
+      trials: [],
+    },
+  },
+  'GET /sessions/dashboard': {
+    body: {
+      openDisputes: 0,
+      pendingRatings: 0,
+      leaveAwaitingParent: 0,
+      upcomingTrials: 0,
+      nextTrials: [],
+    },
+  },
+  'GET /billing/invoices/dashboard': {
+    body: { overdue: 0, overdueOwed: 0, awaitingPayment: 0, oldestOverdue: [] },
+  },
+  'GET /tutors/dashboard': { body: { waitingReview: 0, verified: 0, waiting: [] } },
+};
+
 /**
  * Stubs the gateway. Keys are `METHOD /path` (path after `/api`, `:param` segments allowed).
  * Unmatched requests answer 501 and are recorded, so a forgotten stub fails loudly.
@@ -132,7 +157,8 @@ type Handler = (req: Recorded, route: Route) => Reply | Promise<Reply>;
 export async function stubApi(page: Page, handlers: Record<string, Handler | Reply>) {
   const calls: Recorded[] = [];
   const unmatched: string[] = [];
-  const table = Object.entries(handlers).map(([key, h]) => {
+  // The Admin and Staff homes load the centre console: an empty one unless a test says otherwise.
+  const table = Object.entries({ ...EMPTY_CONSOLE, ...handlers }).map(([key, h]) => {
     const [method, pattern] = key.split(' ');
     const re = new RegExp(`^${pattern.replace(/:[^/]+/g, '[^/]+')}$`);
     return { method, re, h };

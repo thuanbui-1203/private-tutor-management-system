@@ -35,6 +35,21 @@ const FULL = {
 } satisfies Prisma.TutorProfileInclude;
 type Full = Prisma.TutorProfileGetPayload<{ include: typeof FULL }>;
 
+/** Profiles waiting for a review: SUBMITTED, or VERIFIED with new items to check. */
+const WAITING = {
+  OR: [
+    { status: 'SUBMITTED' },
+    {
+      status: 'VERIFIED',
+      submittedAt: { not: null },
+      OR: [
+        { credentials: { some: { status: 'PENDING' } } },
+        { subjects: { some: { status: 'PENDING' } } },
+      ],
+    },
+  ],
+} satisfies Prisma.TutorProfileWhereInput;
+
 const day = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`) : null);
 const dateOnly = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
 
@@ -323,23 +338,37 @@ export class ProfilesService {
 
   // ---------------------------------------------------------------- Admin
 
+  /**
+   * GET /tutors/dashboard (Admin, Staff; docs/08 P7): how many profiles wait for a review, the
+   * oldest of them, and how many Tutors are VERIFIED (the pool Staff match from).
+   */
+  async dashboard() {
+    const [waitingReview, verified, oldest] = await Promise.all([
+      this.prisma.tutorProfile.count({ where: WAITING }),
+      this.prisma.tutorProfile.count({ where: { status: 'VERIFIED' } }),
+      this.prisma.tutorProfile.findMany({
+        where: WAITING,
+        orderBy: [{ submittedAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
+        take: 5,
+      }),
+    ]);
+    return {
+      waitingReview,
+      verified,
+      waiting: oldest.map((r) => ({
+        tutorId: r.tutorId,
+        displayName: r.displayName,
+        status: r.status,
+        submittedAt: r.submittedAt?.toISOString() ?? null,
+      })),
+    };
+  }
+
   async list(q: { status?: ProfileStatus; waiting?: 'true' | 'false' }) {
     const rows = await this.prisma.tutorProfile.findMany({
       where: {
         ...(q.status && { status: q.status }),
-        ...(q.waiting === 'true' && {
-          OR: [
-            { status: 'SUBMITTED' },
-            {
-              status: 'VERIFIED',
-              submittedAt: { not: null },
-              OR: [
-                { credentials: { some: { status: 'PENDING' } } },
-                { subjects: { some: { status: 'PENDING' } } },
-              ],
-            },
-          ],
-        }),
+        ...(q.waiting === 'true' && WAITING),
       },
       include: {
         _count: {

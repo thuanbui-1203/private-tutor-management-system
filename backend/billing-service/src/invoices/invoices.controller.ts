@@ -18,6 +18,13 @@ export class InvoicesController {
     return this.invoices.list(actor, query);
   }
 
+  /** The centre's console (docs/08 P7): overdue Invoices and what is still owed on them. */
+  @Get('invoices/dashboard')
+  @Roles('ADMIN', 'STAFF')
+  dashboard() {
+    return this.invoices.dashboard();
+  }
+
   @Get('invoices/:id')
   @Roles('TUTOR', 'ADMIN', 'STAFF', 'PARENT', 'STUDENT')
   get(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
