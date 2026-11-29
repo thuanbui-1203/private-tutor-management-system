@@ -19,7 +19,7 @@
 // Env: DEMO_GATEWAY (default http://localhost:8080/api),
 //      FIREBASE_AUTH_EMULATOR_HOST (default 127.0.0.1:9099).
 //
-// Re-running is safe: a part whose first account already signs in with a role is skipped. A run
+// Re-running is safe: a part whose first account already exists (in Identity) is skipped. A run
 // that stopped half-way leaves its part half-made; empty the stack to seed it again.
 import { randomUUID } from 'node:crypto';
 
@@ -389,7 +389,9 @@ async function reviewer() {
 async function staffAccount(admin) {
   let api = await signIn(STAFF_EMAIL);
   if (roleOf(api) === 'STAFF') return api;
+  // Identity gives a known address its role back on a new emulator account (signInAgain).
   if (!roleOf(api)) api = await register(STAFF_EMAIL, 'PARENT');
+  if (roleOf(api) === 'STAFF') return api;
   const me = await api.ok('GET', '/users/me');
   await admin.ok('PATCH', `/users/${me.id}`, { role: 'STAFF' });
   // The grant revoked the old tokens; revocation is compared in whole seconds.
@@ -434,10 +436,23 @@ async function payEnrollment(staff, enrollmentId, pay) {
   return amount;
 }
 
+/**
+ * Was a part seeded already? Its first account signs in with a role, or Identity knows the
+ * address: the databases kept their data while the emulator started empty (no `--import`). Then
+ * the account is signed up again so it gets its role back, and the part is left as it is.
+ */
+async function seeded(email, admin) {
+  if (roleOf(await signIn(email))) return true;
+  const users = await admin.ok('GET', '/users');
+  if (!users.some((u) => u.email === email)) return false;
+  await register(email, 'TUTOR');
+  return true;
+}
+
 // ------------------------------------------------------------------ part 1
 async function firstTutors(admin, staff) {
-  if (roleOf(await signIn(TUTORS[0].email))) {
-    console.log(`Part 1 already there (${TUTORS[0].email} signs in): skipped.`);
+  if (await seeded(TUTORS[0].email, admin)) {
+    console.log(`Part 1 already there (${TUTORS[0].email} is known): skipped.`);
     return;
   }
   const tutors = {};
@@ -512,8 +527,8 @@ async function firstTutors(admin, staff) {
 
 // ------------------------------------------------------------------ part 2
 async function centreStory(admin, staff) {
-  if (roleOf(await signIn(CENTRE.hanh.email))) {
-    console.log(`Part 2 already there (${CENTRE.hanh.email} signs in): skipped.`);
+  if (await seeded(CENTRE.hanh.email, admin)) {
+    console.log(`Part 2 already there (${CENTRE.hanh.email} is known): skipped.`);
     return;
   }
   // ---- Tutors: two verified for matching, one waiting for a review.
