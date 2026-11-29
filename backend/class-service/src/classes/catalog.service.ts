@@ -85,6 +85,8 @@ export class CatalogService {
     const verified = await this.verifiedTutors();
     const where: Prisma.ClassWhereInput = {
       status: 'OPEN',
+      // A trial Class belongs to one LearningRequest (docs/08 §4.2): never listed.
+      kind: 'REGULAR',
       tutorId: q.tutorId
         ? { in: verified.has(q.tutorId) ? [q.tutorId] : [] }
         : { in: [...verified] },
@@ -221,7 +223,8 @@ export class CatalogService {
           (a, b) => a.weekday - b.weekday || a.startTime.localeCompare(b.startTime),
         ),
         nextSessionAt: nextBy.get(c.id)?.toISOString() ?? null,
-        available: c.status === 'OPEN' && verified.has(c.tutorId) && seatsLeft > 0,
+        available:
+          c.status === 'OPEN' && c.kind === 'REGULAR' && verified.has(c.tutorId) && seatsLeft > 0,
       };
     });
   }

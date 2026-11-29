@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   AttendanceStatus,
+  ClassKind,
   EnrollmentStatus,
   FeeType,
   InvoiceKind,
@@ -111,14 +112,30 @@ export const EVENT_CATALOG = {
     routingKey: 'class.created',
     producer: 'class',
     consumers: ['billing', 'schedule'],
-    data: z.object({
-      classId: Id,
-      tutorId: Id,
-      feeType: FeeType,
-      feeAmount: Money,
-      chargeAbsent: z.boolean(),
-      effectiveFrom: Period,
-    }),
+    data: z
+      .object({
+        classId: Id,
+        tutorId: Id,
+        feeType: FeeType,
+        feeAmount: Money,
+        chargeAbsent: z.boolean(),
+        effectiveFrom: Period,
+        /** Absent on events published before P4: REGULAR. */
+        kind: ClassKind.optional(),
+        /**
+         * TRIAL only (docs/08 C3): the per-session pay of the match and the Admin who set it
+         * (Staff never set pay, P0); billing makes it the trial Class's PayRate.
+         */
+        trialPay: z.object({ amount: Money.positive(), setBy: Id }).optional(),
+      })
+      .refine((d) => d.kind !== 'TRIAL' || (d.feeType === 'PER_SESSION' && d.feeAmount === 0), {
+        message: 'a TRIAL class is free: PER_SESSION with feeAmount 0 (docs/08 C3)',
+        path: ['feeAmount'],
+      })
+      .refine((d) => d.trialPay === undefined || d.kind === 'TRIAL', {
+        message: 'trialPay belongs to a TRIAL class only',
+        path: ['trialPay'],
+      }),
   }),
   ClassUpdated: define({
     routingKey: 'class.updated',
@@ -131,6 +148,8 @@ export const EVENT_CATALOG = {
       feeAmount: Money,
       chargeAbsent: z.boolean(),
       effectiveFrom: Period,
+      /** Absent on events published before P4: REGULAR. */
+      kind: ClassKind.optional(),
     }),
   }),
   ClassClosed: define({
@@ -157,6 +176,11 @@ export const EVENT_CATALOG = {
         feeType: FeeType,
         status: EnrollmentStatus.extract(['ACTIVE', 'AWAITING_PAYMENT']),
         joinedAt: IsoDate,
+        /**
+         * The Class's kind (absent before P4: REGULAR). A TRIAL enrollment does not make the
+         * Tutor one who teaches the Student (no access to the family's details, docs/08 §4.2).
+         */
+        classKind: ClassKind.optional(),
       })
       // BR-CL-07: Monthly-fee Classes start AWAITING_PAYMENT, Per-session Classes ACTIVE.
       .refine((d) => (d.feeType === 'MONTHLY') === (d.status === 'AWAITING_PAYMENT'), {

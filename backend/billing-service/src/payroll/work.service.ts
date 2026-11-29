@@ -10,7 +10,7 @@ import {
 } from '@tms/common';
 import type { AttendanceStatus } from '@tms/contracts';
 import type { Prisma, WorkItem } from '../generated/prisma/client';
-import { CopiesService, NotYetKnownError } from '../copies/copies.service';
+import { CopiesService, NotYetKnownError, RATE_FROM_THE_START } from '../copies/copies.service';
 import { dateOnly, day } from '../invoices/ledger.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -23,7 +23,7 @@ export const lockExclusive = (tx: Tx) =>
   tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(${PAYROLL_LOCK})`);
 
 /** Effective period of a Class's first rate: before any Session. */
-const FROM_THE_START = '2000-01';
+const FROM_THE_START = RATE_FROM_THE_START;
 
 /** Attendance can still be corrected this long after the Session (BR-SC-03). */
 const editWindowHours = () => Number(process.env.ATTENDANCE_EDIT_WINDOW_HOURS || 48);

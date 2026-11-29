@@ -393,7 +393,10 @@ describe('Class: catalog, favourites and proposals to Parents (docs/08 P3)', () 
       const staffView = await http().get('/learning-requests').set(as('STAFF')).expect(200);
       expect(staffView.body.map((r: { id: string }) => r.id)).toContain(row.id);
       await http().get('/learning-requests').query({ studentId }).set(as('PARENT')).expect(404);
-      await http().get('/learning-requests').set(as('TUTOR')).expect(403);
+      // A Tutor sees only the requests they were proposed for (docs/08 §4.2, P4).
+      expect((await http().get('/learning-requests').set(as('TUTOR')).expect(200)).body).toEqual(
+        [],
+      );
 
       // Change records for both.
       const audit = await env.db.query(

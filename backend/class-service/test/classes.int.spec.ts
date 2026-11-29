@@ -69,6 +69,7 @@ describe('Class: Classes and fee policy (#11)', () => {
       feeAmount: 200000,
       chargeAbsent: true,
       effectiveFrom: currentPeriod(),
+      kind: 'REGULAR',
     });
   });
 

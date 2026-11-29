@@ -381,6 +381,17 @@ describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
     expect(rows).toHaveLength(0);
   });
 
+  it("a trial (docs/08 §4.2) gives its Tutor no access to the Student or the family's contacts", async () => {
+    const s = await centreStudent();
+    const trialTutor = as('TUTOR');
+    await enrolled({ studentId: s.id, tutorId: trialTutor['x-user-id'], classKind: 'TRIAL' });
+    await get(s.id, trialTutor).expect(404);
+    expect(await relation(s.id, trialTutor['x-user-id'])).toBeNull();
+    // The regular enrollment after the trial does.
+    await enrolled({ studentId: s.id, tutorId: trialTutor['x-user-id'], classKind: 'REGULAR' });
+    await get(s.id, trialTutor).expect(200);
+  });
+
   // Last: the failed calls may open the client's circuit breaker for a while.
   it("class-service down: a Tutor's change is refused (503); Staff never ask", async () => {
     const creator = as('TUTOR');

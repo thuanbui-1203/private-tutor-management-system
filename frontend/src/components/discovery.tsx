@@ -44,7 +44,7 @@ import { CREDENTIAL_LABEL, KIND_LABEL } from '@/lib/tutors';
 const slotText = (s: WeeklySlot) => `${WEEKDAY_LABEL[s.weekday]} ${s.startTime}–${s.endTime}`;
 
 /** Names of Tutors by id, from the directory (one call for a whole list). */
-function useTutorNames(ids: string[]) {
+export function useTutorNames(ids: string[]) {
   const key = [...new Set(ids)].sort().join(',');
   const list = useLoad(
     () =>

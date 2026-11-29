@@ -564,6 +564,14 @@ describe('Student: family accounts and learner profile (docs/08 P2)', () => {
         .set(parent)
         .send({ ...answer, selfLevel: 6 })
         .expect(400);
+      // Sent with a learning request's form (docs/08 §4.2, P4).
+      const learningRequestId = randomUUID();
+      const withRequest = await http()
+        .post(`/students/${child.id}/placement-surveys`)
+        .set(parent)
+        .send({ ...answer, learningRequestId })
+        .expect(201);
+      expect(withRequest.body.learningRequestId).toBe(learningRequestId);
       await http()
         .get(`/students/${child.id}/placement-surveys`)
         .set(account('STUDENT'))

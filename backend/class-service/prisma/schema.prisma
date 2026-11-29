@@ -104,6 +104,9 @@ model Class {
   /// Billing period (YYYY-MM) from which the current fee applies (BR-CL-04).
   feeEffectiveFrom String       @map("fee_effective_from") @db.Char(7)
   status           ClassStatus  @default(OPEN)
+  /// TRIAL: the free Class of one LearningRequest match (docs/08 §4.2, C3). Never in the catalog;
+  /// a Student joins it only through the trial, never by POST /classes/{id}/enrollments.
+  kind             ClassKind    @default(REGULAR)
   /// Catalog (docs/08 §4.1): the school grades the Class is for (1–12); null = any / not set.
   gradeFrom        Int?         @map("grade_from") @db.SmallInt
   gradeTo          Int?         @map("grade_to") @db.SmallInt
@@ -121,6 +124,11 @@ model Class {
   @@index([tutorId, status])
   @@index([status, subject])
   @@map("classes")
+}
+
+enum ClassKind {
+  REGULAR
+  TRIAL
 }
 
 enum ClassMode {
@@ -240,22 +248,128 @@ enum LearningRequestStatus {
   CANCELLED
 }
 
-/// A family asks the centre for lessons: a chosen Class or Tutor, or (P4) a request form.
+enum LearningMode {
+  OFFLINE
+  ONLINE
+  HYBRID
+}
+
+/// A family asks the centre for lessons (docs/08 §4.2): a chosen Class or Tutor (scenario 1), or
+/// a request form with the subject, goal, place, wished times and budget (scenario 2).
 model LearningRequest {
-  id         String                @id @default(uuid()) @db.Uuid
-  studentId  String                @map("student_id") @db.Uuid
-  classId    String?               @map("class_id") @db.Uuid
-  tutorId    String?               @map("tutor_id") @db.Uuid
-  note       String?               @db.VarChar(500)
-  status     LearningRequestStatus @default(SUBMITTED)
-  /// Who made it: the Parent who approved the proposal, or (P4) whoever filled in the form.
-  createdBy  String                @map("created_by") @db.Uuid
-  proposalId String?               @unique @map("proposal_id") @db.Uuid
-  proposal   ParentProposal?       @relation(fields: [proposalId], references: [id])
-  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id             String                @id @default(uuid()) @db.Uuid
+  studentId      String                @map("student_id") @db.Uuid
+  /// Snapshot from student-service: what Staff and proposed Tutors see. Null on P3 requests
+  /// until Staff take them.
+  studentName    String?               @map("student_name") @db.VarChar(100)
+  classId        String?               @map("class_id") @db.Uuid
+  tutorId        String?               @map("tutor_id") @db.Uuid
+  note           String?               @db.VarChar(500)
+  status         LearningRequestStatus @default(SUBMITTED)
+  /// Who made it: the Parent who approved the proposal, the family, or Staff for them.
+  createdBy      String                @map("created_by") @db.Uuid
+  proposalId     String?               @unique @map("proposal_id") @db.Uuid
+  proposal       ParentProposal?       @relation(fields: [proposalId], references: [id])
+  subject        String?               @db.VarChar(50)
+  /// School grade 1–12.
+  grade          Int?                  @db.SmallInt
+  goal           String?               @db.VarChar(1000)
+  mode           LearningMode?
+  /// Ward level at most: all a proposed Tutor sees of where the family lives.
+  provinceCode   Int?                  @map("province_code")
+  wardCode       Int?                  @map("ward_code")
+  /// [{ weekday 1–7, startTime "HH:MM", endTime "HH:MM" }]: wished weekly times.
+  preferredSlots Json                  @default("[]") @map("preferred_slots")
+  /// What the family wants of the Tutor; Staff only (may hold anything the family typed).
+  tutorWishes    String?               @map("tutor_wishes") @db.VarChar(500)
+  /// VND per session the family can pay; Staff only.
+  budget         Int?
+  /// The Staff member (or Admin) working on it.
+  assignedTo     String?               @map("assigned_to") @db.Uuid
+  /// ENROLLED: the regular Enrollment it ended in.
+  enrollmentId   String?               @map("enrollment_id") @db.Uuid
+  cancelReason   String?               @map("cancel_reason") @db.VarChar(500)
+  matches        LearningMatch[]
+  steps          LearningRequestStep[]
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([studentId, createdAt])
   @@index([status, createdAt])
   @@map("learning_requests")
+}
+
+/// PROPOSED → CHOSEN (the family picked it; the others become NOT_CHOSEN) → ENROLLED, or ENDED
+/// when Staff switch Tutor after the trial or the request is cancelled.
+enum MatchStatus {
+  PROPOSED
+  CHOSEN
+  NOT_CHOSEN
+  ENDED
+  ENROLLED
+}
+
+/// One Tutor Staff propose for a LearningRequest (1–3 at a time, docs/08 §4.2).
+model LearningMatch {
+  id           String          @id @default(uuid()) @db.Uuid
+  requestId    String          @map("request_id") @db.Uuid
+  request      LearningRequest @relation(fields: [requestId], references: [id])
+  tutorId      String          @map("tutor_id") @db.Uuid
+  /// VND per session the Tutor is paid for this assignment, the trial included at the full rate
+  /// (C3). Shown to that Tutor and the centre, never to the family (C10). Pay is an Admin's
+  /// decision (P0: Staff never touch payroll): null until an Admin sets it, and no trial before.
+  payRate      Int?            @map("pay_rate")
+  /// The Admin who set `payRate`; becomes the trial Class's PayRate.setBy in billing.
+  payRateSetBy String?         @map("pay_rate_set_by") @db.Uuid
+  /// Staff's note on why this Tutor; the family and the Tutor read it.
+  note         String?         @db.VarChar(500)
+  status       MatchStatus     @default(PROPOSED)
+  proposedBy   String          @map("proposed_by") @db.Uuid
+  /// The free TRIAL Class, once Staff schedule the trial.
+  trialClassId String?         @unique @map("trial_class_id") @db.Uuid
+  /// The Tutor's placement assessment and proposed plan after the trial.
+  assessment   String?         @db.VarChar(2000)
+  plan         String?         @db.VarChar(2000)
+  assessedAt   DateTime?       @map("assessed_at") @db.Timestamptz(6)
+  endReason    String?         @map("end_reason") @db.VarChar(500)
+  feedback     TrialFeedback[]
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([requestId])
+  @@index([tutorId, createdAt])
+  @@map("learning_matches")
+}
+
+/// How well the trial fitted, from the Student or a Parent: one per person per match.
+model TrialFeedback {
+  matchId   String        @map("match_id") @db.Uuid
+  match     LearningMatch @relation(fields: [matchId], references: [id])
+  userId    String        @map("user_id") @db.Uuid
+  /// STUDENT or PARENT.
+  role      String        @db.VarChar(20)
+  /// 1 (not at all) – 5 (very well).
+  fit       Int           @db.SmallInt
+  comment   String?       @db.VarChar(1000)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@id([matchId, userId])
+  @@map("trial_feedback")
+}
+
+/// Every status change of a LearningRequest: who did it and when (docs/08 §4.2).
+model LearningRequestStep {
+  id         String                 @id @default(uuid()) @db.Uuid
+  requestId  String                 @map("request_id") @db.Uuid
+  request    LearningRequest        @relation(fields: [requestId], references: [id])
+  fromStatus LearningRequestStatus? @map("from_status")
+  toStatus   LearningRequestStatus  @map("to_status")
+  actorId    String                 @map("actor_id") @db.Uuid
+  actorRole  String                 @map("actor_role") @db.VarChar(20)
+  note       String?                @db.VarChar(500)
+  at         DateTime               @default(now()) @db.Timestamptz(6)
+
+  @@index([requestId, at])
+  @@map("learning_request_steps")
 }

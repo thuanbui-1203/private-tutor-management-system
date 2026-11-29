@@ -51,6 +51,7 @@ export const validData: { [K in EventType]: EventData<K> } = {
     feeAmount: 200000,
     chargeAbsent: true,
     effectiveFrom: '2026-11',
+    kind: 'REGULAR',
   },
   ClassUpdated: {
     classId: ids.class,
@@ -59,6 +60,7 @@ export const validData: { [K in EventType]: EventData<K> } = {
     feeAmount: 1500000,
     chargeAbsent: false,
     effectiveFrom: '2026-12',
+    kind: 'REGULAR',
   },
   ClassClosed: { classId: ids.class },
   StudentEnrolled: {
@@ -70,6 +72,7 @@ export const validData: { [K in EventType]: EventData<K> } = {
     feeType: 'MONTHLY',
     status: 'AWAITING_PAYMENT',
     joinedAt: '2026-11-18',
+    classKind: 'REGULAR',
   },
   EnrollmentConfirmed: { enrollmentId: ids.enrollment, classId: ids.class, studentId: ids.student },
   EnrollmentSyncFailed: {

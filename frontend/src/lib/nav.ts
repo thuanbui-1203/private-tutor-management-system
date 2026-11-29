@@ -7,6 +7,8 @@ export const TUTOR_NAV: NavItem[] = [
   { href: '/tutor/students', label: 'Học sinh' },
   { href: '/tutor/classes', label: 'Lớp học' },
   { href: '/tutor/schedule', label: 'Lịch dạy' },
+  // Learning requests the centre proposed this Tutor for, and the trial assessment (docs/08 §4.2).
+  { href: '/tutor/requests', label: 'Yêu cầu học' },
   { href: '/tutor/invoices', label: 'Hóa đơn' },
   { href: '/tutor/revenue', label: 'Doanh thu' },
   { href: '/tutor/payer-accounts', label: 'TK phụ huynh' },
@@ -18,9 +20,11 @@ export const ADMIN_NAV: NavItem[] = [
   { href: '/admin', label: 'Giáo viên' },
   { href: '/admin/users', label: 'Người dùng' },
   { href: '/admin/tutors', label: 'Duyệt gia sư' },
+  { href: '/admin/requests', label: 'Yêu cầu học' },
   { href: '/admin/payroll', label: 'Trả công' },
   { href: '/admin/audit', label: 'Nhật ký' },
-  ...TUTOR_NAV.slice(1),
+  // The Tutor's own view of proposals is not the centre's queue.
+  ...TUTOR_NAV.slice(1).filter((n) => n.href !== '/tutor/requests'),
 ];
 /**
  * Staff (Giáo vụ, docs/08 C2): the centre's daily work. No payroll, no bank account numbers,
@@ -28,6 +32,7 @@ export const ADMIN_NAV: NavItem[] = [
  */
 export const STAFF_NAV: NavItem[] = [
   { href: '/staff', label: 'Tổng quan' },
+  { href: '/admin/requests', label: 'Yêu cầu học' },
   { href: '/admin/tutors', label: 'Duyệt gia sư' },
   { href: '/admin/users', label: 'Người dùng' },
   { href: '/tutor/students', label: 'Học sinh' },

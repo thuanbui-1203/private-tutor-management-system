@@ -31,11 +31,12 @@ export class RosterService implements OnModuleInit {
   }
 
   async onClass(event: EventEnvelope<'ClassCreated' | 'ClassUpdated'>, tx: SqlExecutor) {
-    const { classId, tutorId } = event.data;
+    const { classId, tutorId, kind } = event.data;
+    // A Class never changes kind; events from before P4 carry none (REGULAR).
     await asTx(tx).classView.upsert({
       where: { classId },
-      create: { classId, tutorId },
-      update: { tutorId },
+      create: { classId, tutorId, kind: kind ?? 'REGULAR' },
+      update: { tutorId, ...(kind && { kind }) },
     });
   }
 

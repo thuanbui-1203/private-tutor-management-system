@@ -3,11 +3,7 @@ import { Messaging } from '@tms/common';
 import { CatalogService } from '../classes/catalog.service';
 import { ClassesModule } from '../classes/classes.module';
 import { StudentClient } from '../enrollments/student.client';
-import {
-  FavouritesController,
-  LearningRequestsController,
-  ProposalsController,
-} from './discovery.controller';
+import { FavouritesController, ProposalsController } from './discovery.controller';
 import { DiscoveryService } from './discovery.service';
 
 /** Keeps the catalog's copy of the Sessions (SessionChanged, docs/08 §4.1). */
@@ -27,7 +23,7 @@ class DiscoveryConsumers implements OnModuleInit {
 
 @Module({
   imports: [ClassesModule],
-  controllers: [FavouritesController, ProposalsController, LearningRequestsController],
+  controllers: [FavouritesController, ProposalsController],
   providers: [DiscoveryService, DiscoveryConsumers, StudentClient],
 })
 export class DiscoveryModule {}
