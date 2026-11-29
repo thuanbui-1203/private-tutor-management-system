@@ -251,9 +251,9 @@ Trang học sinh và phụ huynh xem (chưa gửi email): tỷ lệ chuyên cầ
 _Tránh dùng_: Học bạ, bảng điểm (là file của gia sư ở tutor-service), sổ liên lạc
 
 **Leave request** – Đơn xin nghỉ (`LeaveRequest`):
-Học sinh hoặc phụ huynh báo nghỉ một buổi trước giờ học. Từ 24 giờ trở lên thì điểm danh tự ghi `EXCUSED` (không thu phí, không tính công); dưới 24 giờ thì tính như vắng không phép (`ABSENT`: thu phí theo `chargeAbsent`, gia sư không được công cho học sinh đó). Học sinh dưới 18 tự gửi thì phụ huynh chính phải xác nhận.
+Học sinh hoặc phụ huynh báo nghỉ một buổi trước giờ học. Từ 24 giờ trở lên thì điểm danh tự ghi `EXCUSED` (không thu phí, không tính công); dưới 24 giờ thì tính như vắng không phép (`ABSENT`: thu phí theo `chargeAbsent`, gia sư không được công cho học sinh đó). Học sinh dưới 18 tự gửi thì phụ huynh chính phải xác nhận. Rút đơn: người gửi hoặc phụ huynh chính.
 _Tránh dùng_: Absence request, xin phép (không kèm thời hạn)
 
 **Session confirmation** – Xác nhận buổi học (`SessionConfirmation`):
-Sau khi gia sư điểm danh và ghi nội dung buổi, học sinh từ 18 tuổi hoặc phụ huynh chính xác nhận hoàn thành hoặc gửi phản ánh trong 48 giờ; quá hạn thì tự xác nhận. Buổi đang có phản ánh mở thì công dạy chưa đủ điều kiện chi trả cho đến khi Giáo vụ xử lý.
+Sau khi gia sư điểm danh và ghi nội dung buổi, học sinh từ 18 tuổi hoặc phụ huynh chính xác nhận hoàn thành hoặc gửi phản ánh trong 48 giờ; quá hạn thì tự xác nhận. Buổi đang có phản ánh mở thì công dạy chưa đủ điều kiện chi trả cho đến khi Giáo vụ xử lý. Gia sư đổi trạng thái điểm danh của học sinh sau đó thì gia đình xác nhận lại (hạn 48 giờ mới); học sinh đã bị phản ánh thì chỉ Giáo vụ sửa điểm danh.
 _Tránh dùng_: Sign-off, review (đánh giá gia sư là việc khác), nghiệm thu

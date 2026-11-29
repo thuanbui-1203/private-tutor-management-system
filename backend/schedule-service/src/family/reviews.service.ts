@@ -15,6 +15,12 @@ export const confirmWindowHours = () => Number(process.env.SESSION_CONFIRM_WINDO
 /** A confirmation that no longer holds anything up. */
 export const SETTLED: ConfirmationStatus[] = ['CONFIRMED', 'AUTO_CONFIRMED', 'UPHELD', 'DISMISSED'];
 
+/**
+ * A family's dispute is with Staff (or was decided by them): from then on only the centre changes
+ * that Student's Attendance, so the record Staff judge stays put (docs/08 §5.2).
+ */
+export const UNDER_STAFF: ConfirmationStatus[] = ['DISPUTED', 'UPHELD', 'DISMISSED'];
+
 /** The Session's review status from its confirmations: one open dispute holds the pay (C6). */
 export function reviewOf(statuses: ConfirmationStatus[]): SessionReviewStatus {
   if (statuses.includes('DISPUTED')) return 'DISPUTED';
@@ -88,6 +94,36 @@ export class ReviewsService implements OnModuleInit {
       skipDuplicates: true,
     });
     await this.refresh(tx, s);
+  }
+
+  /**
+   * The Tutor corrected these Students' Attendance after the window opened: their family checks
+   * again (C6). A confirmation already answered goes back to PENDING and every one of them gets a
+   * fresh 48 hours, so a change after the family confirmed never reaches the pay unseen. The
+   * caller refreshes the Session's review status (`open`). Returns the Students reopened.
+   */
+  async reopen(tx: Tx, sessionId: string, studentIds: string[], at: Date): Promise<string[]> {
+    if (studentIds.length === 0) return [];
+    const rows = await tx.sessionConfirmation.findMany({
+      where: {
+        sessionId,
+        studentId: { in: studentIds },
+        status: { in: ['PENDING', 'CONFIRMED', 'AUTO_CONFIRMED'] },
+      },
+      select: { studentId: true },
+    });
+    if (rows.length === 0) return [];
+    await tx.sessionConfirmation.updateMany({
+      where: { sessionId, studentId: { in: rows.map((r) => r.studentId) } },
+      data: {
+        status: 'PENDING',
+        openedAt: at,
+        dueAt: new Date(at.getTime() + confirmWindowHours() * HOUR),
+        respondedBy: null,
+        respondedAt: null,
+      },
+    });
+    return rows.map((r) => r.studentId);
   }
 
   /** Recomputes the Session's review status; publishes SessionReviewChanged when it changed. */

@@ -14,6 +14,7 @@ import request from 'supertest';
 import type { AuthUser } from '@tms/common';
 import { createEvent, type EventData, type EventType } from '@tms/contracts';
 import { AttendanceService } from '../src/attendance/attendance.service';
+import { ConfirmationsService } from '../src/family/confirmations.service';
 import { ReviewsService } from '../src/family/reviews.service';
 import { LeaveService } from '../src/family/leave.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -431,6 +432,163 @@ describe('Schedule: leave requests and session confirmation (docs/08 P6)', () =>
       .set(g.parent)
       .send({ reason: 'x' })
       .expect(409);
+  });
+
+  /** A later save of the sheet, inside the 48-hour edit window. */
+  const correct = (f: Setup, status: string, actor = tutor, note?: string) =>
+    app
+      .get(AttendanceService)
+      .record(
+        me(actor),
+        f.sessionId,
+        { records: [{ studentId: f.studentId, status: status as 'PRESENT', note }] },
+        new Date(f.startsAt.getTime() + 3 * HOUR),
+      );
+
+  it('C6: a Tutor correction after the family confirmed goes back to the family with a fresh 48 hours', async () => {
+    const f = await setup(new Date(Date.now() - 2 * HOUR));
+    await record(f, 'ABSENT');
+    await notes(f);
+    const c = await confirmationOf(f);
+    await http().post(`/session-confirmations/${c.id}/confirm`).set(f.parent).send({}).expect(200);
+    expect(
+      (await prisma().session.findUniqueOrThrow({ where: { id: f.sessionId } })).reviewStatus,
+    ).toBe('CLEARED');
+
+    // A note alone changes nothing for the family.
+    await correct(f, 'ABSENT', tutor, 'Báo muộn');
+    expect((await confirmationOf(f)).status).toBe('CONFIRMED');
+
+    const at = new Date(f.startsAt.getTime() + 3 * HOUR);
+    const saved = await correct(f, 'PRESENT');
+    expect(saved).toMatchObject({ corrected: true, records: [{ status: 'PRESENT' }] });
+    const again = await confirmationOf(f);
+    expect(again).toMatchObject({ status: 'PENDING', respondedAt: null, respondedBy: null });
+    expect(again.dueAt.getTime()).toBe(at.getTime() + 48 * HOUR);
+    expect(
+      (await prisma().session.findUniqueOrThrow({ where: { id: f.sessionId } })).reviewStatus,
+    ).toBe('AWAITING');
+    expect((await events('SessionReviewChanged', f.sessionId)).map((e) => e.status)).toEqual([
+      'AWAITING',
+      'CLEARED',
+      'AWAITING',
+    ]);
+    const audit = (
+      await env.db.query(
+        `SELECT changes FROM audit_log WHERE entity_id = $1 AND action = 'attendance.correct' ORDER BY occurred_at DESC, id DESC LIMIT 1`,
+        [f.sessionId],
+      )
+    ).rows[0];
+    expect(audit.changes.confirmationsReopened).toEqual({ to: [f.studentId] });
+
+    // The family checks the change: here they dispute it, and the pay keeps waiting.
+    await app
+      .get(ConfirmationsService)
+      .dispute(me(f.parent), c.id, { reason: 'Con nghỉ buổi đó' }, new Date(at.getTime() + HOUR));
+    expect((await events('SessionReviewChanged', f.sessionId)).at(-1).status).toBe('DISPUTED');
+  });
+
+  it('an auto-confirmed Session also reopens when the Tutor changes a status', async () => {
+    const f = await setup(new Date(Date.now() - 2 * HOUR));
+    await record(f, 'PRESENT');
+    await notes(f, new Date(Date.now() - 49 * HOUR));
+    await app.get(ReviewsService).autoConfirm();
+    expect((await confirmationOf(f)).status).toBe('AUTO_CONFIRMED');
+    await correct(f, 'LATE');
+    expect((await confirmationOf(f)).status).toBe('PENDING');
+  });
+
+  it('while Staff judge a dispute, and after they decide, only the centre changes that Attendance', async () => {
+    const f = await setup(new Date(Date.now() - 2 * HOUR));
+    await record(f, 'PRESENT');
+    await notes(f);
+    const c = await confirmationOf(f);
+    await http()
+      .post(`/session-confirmations/${c.id}/dispute`)
+      .set(f.parent)
+      .send({ reason: 'Con đến muộn 30 phút' })
+      .expect(200);
+    await expect(correct(f, 'LATE')).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'ATTENDANCE_UNDER_REVIEW', studentIds: [f.studentId] },
+    });
+    await expect(correct(f, 'PRESENT', tutor, 'Đổi ghi chú')).rejects.toMatchObject({
+      status: 409,
+    });
+    // Saving the sheet unchanged is fine (other Students on it may change).
+    await expect(correct(f, 'PRESENT')).resolves.toMatchObject({ corrected: true });
+    expect(
+      (await prisma().attendance.findFirstOrThrow({ where: { sessionId: f.sessionId } })).status,
+    ).toBe('PRESENT');
+    expect((await confirmationOf(f)).status).toBe('DISPUTED');
+
+    await http()
+      .post(`/session-confirmations/${c.id}/resolve`)
+      .set(staff)
+      .send({ decision: 'UPHOLD', note: 'Đúng là muộn', attendance: 'LATE' })
+      .expect(200);
+    await expect(correct(f, 'PRESENT')).rejects.toMatchObject({ status: 409 });
+    // The centre still may (it does not reopen the family's confirmation).
+    await expect(correct(f, 'ABSENT', staff)).resolves.toMatchObject({ corrected: true });
+    expect((await confirmationOf(f)).status).toBe('UPHELD');
+  });
+
+  it("the Tutor's sheet shows what a leave or a dispute means, not the family's reasons", async () => {
+    const f = await setup(new Date(Date.now() + 5 * HOUR));
+    await leave(f.parent, f, 'Con đi khám bệnh').expect(201);
+    const asTutor = await http().get(`/sessions/${f.sessionId}/attendance`).set(tutor).expect(200);
+    expect(asTutor.body.students[0].leave).toMatchObject({ late: true, reason: null });
+    const asStaff = await http().get(`/sessions/${f.sessionId}/attendance`).set(staff).expect(200);
+    expect(asStaff.body.students[0].leave.reason).toBe('Con đi khám bệnh');
+
+    const g = await setup(new Date(Date.now() - 2 * HOUR));
+    await record(g, 'PRESENT');
+    await notes(g);
+    const c = await confirmationOf(g);
+    await http()
+      .post(`/session-confirmations/${c.id}/dispute`)
+      .set(g.parent)
+      .send({ reason: 'Gia sư dạy không đủ giờ' })
+      .expect(200);
+    const sheet = await http().get(`/sessions/${g.sessionId}/attendance`).set(tutor).expect(200);
+    expect(sheet.body.students[0].confirmation).toMatchObject({
+      status: 'DISPUTED',
+      disputeReason: null,
+    });
+    expect(JSON.stringify(sheet.body)).not.toContain('Gia sư dạy không đủ giờ');
+    const forStaff = await http().get(`/sessions/${g.sessionId}/attendance`).set(staff).expect(200);
+    expect(forStaff.body.students[0].confirmation.disputeReason).toBe('Gia sư dạy không đủ giờ');
+  });
+
+  it("a secondary Parent or the Student cannot withdraw someone else's leave request; the primary Parent can", async () => {
+    const f = await setup(new Date(Date.now() + 30 * HOUR));
+    const { body } = await leave(f.parent, f).expect(201);
+    const seen = await http()
+      .get('/leave-requests')
+      .query({ studentId: f.studentId })
+      .set(f.second)
+      .expect(200);
+    expect(seen.body[0]).toMatchObject({ id: body.id, canCancel: false });
+    await http().post(`/leave-requests/${body.id}/cancel`).set(f.second).expect(403);
+    await http().post(`/leave-requests/${body.id}/cancel`).set(f.student).expect(403);
+    expect((await prisma().leaveRequest.findUniqueOrThrow({ where: { id: body.id } })).status).toBe(
+      'ACCEPTED',
+    );
+
+    // The secondary Parent withdraws their own; the primary Parent any in the family.
+    await http().post(`/leave-requests/${body.id}/cancel`).set(f.parent).expect(200);
+    const own = await leave(f.second, f).expect(201);
+    await http().post(`/leave-requests/${own.body.id}/cancel`).set(f.second).expect(200);
+    const theirs = await leave(f.second, f).expect(201);
+    const forPrimary = await http()
+      .get('/leave-requests')
+      .query({ studentId: f.studentId })
+      .set(f.parent)
+      .expect(200);
+    expect(forPrimary.body.find((l: { id: string }) => l.id === theirs.body.id)).toMatchObject({
+      canCancel: true,
+    });
+    await http().post(`/leave-requests/${theirs.body.id}/cancel`).set(f.parent).expect(200);
   });
 
   // ---------------------------------------------------------------- ratings (BR-TU-05)

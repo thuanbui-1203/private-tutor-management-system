@@ -18,7 +18,7 @@ import { z } from 'zod';
 import type { Prisma, Session } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { attendanceFor, LeaveService } from '../family/leave.service';
-import { ReviewsService } from '../family/reviews.service';
+import { ReviewsService, UNDER_STAFF } from '../family/reviews.service';
 import { dateOnly } from '../schedules/calendar';
 import { SchedulesService } from '../schedules/schedules.service';
 import { editWindowHours, view } from '../sessions/sessions.service';
@@ -73,6 +73,9 @@ export class AttendanceService {
     const leaveOf = new Map(leaves.map((l) => [l.studentId, l]));
     const confirmationOf = new Map(confirmations.map((c) => [c.studentId, c]));
     const ids = [...new Set([...roster.map((r) => r.studentId), ...byStudent.keys()])];
+    // The family's reasons (leave, dispute) are personal and the dispute is about the Tutor:
+    // the Tutor sees what they mean for the sheet, only the centre reads them (docs/08 §5.2).
+    const centre = isCentreRole(actor.role);
     return {
       session: view(s),
       editableUntil: this.deadline(s).toISOString(),
@@ -93,12 +96,16 @@ export class AttendanceService {
                 id: leave.id,
                 status: leave.status,
                 late: leave.late,
-                reason: leave.reason,
+                reason: centre ? leave.reason : null,
                 attendance: attendanceFor(leave),
               }
             : null,
           confirmation: c
-            ? { status: c.status, dueAt: c.dueAt.toISOString(), disputeReason: c.disputeReason }
+            ? {
+                status: c.status,
+                dueAt: c.dueAt.toISOString(),
+                disputeReason: centre ? c.disputeReason : null,
+              }
             : null,
         };
       }),
@@ -149,6 +156,32 @@ export class AttendanceService {
           : r;
       });
 
+      // docs/08 §5.2: once the family disputed a Student's Session, Staff own that record; the
+      // Tutor cannot change it while they judge it, nor undo what they decided.
+      const tutorSave = !isCentreRole(actor.role);
+      const confirmations = await tx.sessionConfirmation.findMany({
+        where: { sessionId },
+        select: { studentId: true, status: true },
+      });
+      const changed = (r: (typeof records)[number]) => {
+        const before = previous.get(r.studentId);
+        return !!before && (before.status !== r.status || before.note !== (r.note || null));
+      };
+      if (tutorSave) {
+        const withStaff = new Set(
+          confirmations.filter((c) => UNDER_STAFF.includes(c.status)).map((c) => c.studentId),
+        );
+        const blocked = records.filter((r) => withStaff.has(r.studentId) && changed(r));
+        if (blocked.length) {
+          throw new ConflictException({
+            message:
+              "the family disputed this Student's Session: only the centre changes the Attendance now (docs/08 §5.2)",
+            code: 'ATTENDANCE_UNDER_REVIEW',
+            studentIds: blocked.map((r) => r.studentId),
+          });
+        }
+      }
+
       const date = dateOnly(s.date);
       const base = { sessionId, classId: s.classId, date };
       for (const r of records) {
@@ -184,6 +217,21 @@ export class AttendanceService {
           }
         }
       }
+      // C6: a Tutor's change to a Student's status after the window opened goes back to the
+      // family (answered or not) with a fresh 48 hours; the pay waits again meanwhile.
+      const reopened = tutorSave
+        ? await this.reviews.reopen(
+            tx,
+            sessionId,
+            records
+              .filter((r) => {
+                const before = previous.get(r.studentId);
+                return !!before && before.status !== r.status;
+              })
+              .map((r) => r.studentId),
+            now,
+          )
+        : [];
       const done =
         s.status === 'COMPLETED'
           ? s
@@ -211,6 +259,7 @@ export class AttendanceService {
         after: {
           attendance: sheet(records.map((r) => ({ ...r, note: r.note || null }))),
           status: done.status,
+          ...(reopened.length && { confirmationsReopened: reopened }),
         },
         personal: ['note'],
       });

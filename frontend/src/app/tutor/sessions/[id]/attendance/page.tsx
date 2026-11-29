@@ -16,6 +16,10 @@ import type { AttendanceSheet, AttendanceStatus } from '@/lib/types';
 
 const STATUSES: AttendanceStatus[] = ['PRESENT', 'LATE', 'EXCUSED', 'ABSENT'];
 
+/** docs/08 §5.2: once the family disputed, only Staff change this Student's Attendance. */
+const underStaff = (st: AttendanceSheet['students'][number]) =>
+  ['DISPUTED', 'UPHELD', 'DISMISSED'].includes(st.confirmation?.status ?? '');
+
 export default function AttendancePage() {
   const { id } = useParams<{ id: string }>();
   const sheet = useLoad(() => api.get<AttendanceSheet>(`/sessions/${id}/attendance`), [id]);
@@ -70,11 +74,15 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
       onSaved();
     } catch (err) {
       setError(
-        err instanceof ApiError && err.status === 409 && /locked/i.test(err.message)
-          ? 'Điểm danh đã bị khóa vì đã quá 48 giờ sau giờ kết thúc buổi học.'
-          : err instanceof ApiError && err.status === 409 && /not started/i.test(err.message)
-            ? 'Buổi học chưa bắt đầu, chưa điểm danh được.'
-            : describeError(err),
+        err instanceof ApiError &&
+          err.status === 409 &&
+          (err.body as { code?: string } | null)?.code === 'ATTENDANCE_UNDER_REVIEW'
+          ? 'Gia đình đã phản ánh buổi học của học sinh này: chỉ Giáo vụ sửa điểm danh của em.'
+          : err instanceof ApiError && err.status === 409 && /locked/i.test(err.message)
+            ? 'Điểm danh đã bị khóa vì đã quá 48 giờ sau giờ kết thúc buổi học.'
+            : err instanceof ApiError && err.status === 409 && /not started/i.test(err.message)
+              ? 'Buổi học chưa bắt đầu, chưa điểm danh được.'
+              : describeError(err),
       );
     }
   }
@@ -122,7 +130,7 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
                     {st.studentName ?? '(học sinh đã rời lớp)'}
                     {st.leave && (
                       <div className="hint">
-                        Xin nghỉ: {st.leave.reason} ·{' '}
+                        Xin nghỉ{st.leave.reason && <>: {st.leave.reason}</>} ·{' '}
                         {st.leave.status === 'PENDING_PARENT'
                           ? 'chưa được phụ huynh xác nhận'
                           : st.leave.late
@@ -135,6 +143,9 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
                       <div className="hint">
                         Gia đình: {CONFIRMATION_STATUS[st.confirmation.status][0]}
                         {st.confirmation.disputeReason && <> ({st.confirmation.disputeReason})</>}
+                        {underStaff(st)
+                          ? ' · chỉ Giáo vụ sửa điểm danh của em'
+                          : ' · đổi trạng thái thì gia đình xác nhận lại'}
                       </div>
                     )}
                   </td>
@@ -149,7 +160,7 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
                           <input
                             type="radio"
                             name={`att-${st.studentId}`}
-                            disabled={disabled}
+                            disabled={disabled || underStaff(st)}
                             checked={marks[st.studentId]?.status === status}
                             onChange={() =>
                               setMarks((m) => ({
@@ -166,7 +177,7 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
                   <td>
                     <input
                       aria-label={`Ghi chú cho ${st.studentName}`}
-                      disabled={disabled}
+                      disabled={disabled || underStaff(st)}
                       value={marks[st.studentId]?.note ?? ''}
                       onChange={(e) =>
                         setMarks((m) => ({

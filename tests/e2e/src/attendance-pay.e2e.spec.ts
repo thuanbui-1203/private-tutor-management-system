@@ -177,6 +177,12 @@ describe('End-to-end: leave, confirmation and pay (docs/08 P6)', () => {
     await eventually(async () =>
       expect(await workOf(session.id)).toMatchObject({ amount: RATE, status: 'DISPUTED' }),
     );
+    // The record Staff judge stays put: the Tutor cannot change it now.
+    const change = await tutor.put(`/sessions/${session.id}/attendance`, {
+      records: [{ studentId, status: 'LATE' }],
+    });
+    expect(change.status).toBe(409);
+    expect(change.body).toMatchObject({ code: 'ATTENDANCE_UNDER_REVIEW' });
     // Not counted in a payroll at all while disputed (not even as held for a bank account).
     const owed = async () => {
       const p = ok(
@@ -219,5 +225,41 @@ describe('End-to-end: leave, confirmation and pay (docs/08 P6)', () => {
       expect(await workOf(session.id)).toMatchObject({ amount: RATE, status: 'ELIGIBLE' }),
     );
     expect((await owed()).amount).toBe(RATE);
+  });
+
+  test('a Tutor correction after the family confirmed waits for the family again (C6)', async () => {
+    const session = await sessionIn(-MINUTE);
+    await teach(session.id, 'ABSENT');
+    const c = await confirmation(session.id);
+    ok(await student.post(`/session-confirmations/${c.id}/confirm`, {}), 'confirm');
+    await eventually(async () =>
+      expect(await workOf(session.id)).toMatchObject({ amount: 0, status: 'NOT_PAYABLE' }),
+    );
+
+    // The Tutor now says the Student came: worth the rate, but not paid until the family checks.
+    ok(
+      await tutor.put(`/sessions/${session.id}/attendance`, {
+        records: [{ studentId, status: 'PRESENT' }],
+      }),
+      'correct',
+    );
+    const again = await confirmation(session.id);
+    expect(again).toMatchObject({ status: 'PENDING', attendance: 'PRESENT', canRespond: true });
+    await eventually(async () =>
+      expect(await workOf(session.id)).toMatchObject({
+        amount: RATE,
+        status: 'AWAITING_CONFIRMATION',
+      }),
+    );
+    // The family disputes the change: still held.
+    ok(
+      await student.post(`/session-confirmations/${c.id}/dispute`, {
+        reason: 'Em không đi học buổi đó',
+      }),
+      'dispute',
+    );
+    await eventually(async () =>
+      expect(await workOf(session.id)).toMatchObject({ amount: RATE, status: 'DISPUTED' }),
+    );
   });
 });

@@ -170,7 +170,8 @@ export interface AttendanceSheet {
       id: string;
       status: LeaveStatus;
       late: boolean;
-      reason: string;
+      /** Only the centre reads the family's reason (docs/08 §5.2). */
+      reason: string | null;
       attendance: AttendanceStatus | null;
     } | null;
     confirmation?: {

@@ -50,6 +50,15 @@ export function attendanceFor(l: Pick<LeaveRequest, 'status' | 'late'>): Attenda
   return null;
 }
 
+/**
+ * Who in the family withdraws a live request: whoever sent it, or the primary Parent (who answers
+ * for a minor). A secondary Parent or the Student cannot undo someone else's request, which could
+ * turn an EXCUSED absence into a charged one.
+ */
+export function mayCancel(relation: string, submittedBy: string, actorId: string): boolean {
+  return submittedBy === actorId || relation === 'primary-parent';
+}
+
 const view = (l: LeaveRequest, s?: Session | null) => ({
   id: l.id,
   sessionId: l.sessionId,
@@ -178,7 +187,7 @@ export class LeaveService {
         canCancel:
           open &&
           (r.status === 'PENDING_PARENT' || r.status === 'ACCEPTED') &&
-          (relation !== 'self' || r.submittedBy === actor.id),
+          (relation === null || mayCancel(relation, r.submittedBy, actor.id)),
       };
     });
   }
@@ -198,8 +207,11 @@ export class LeaveService {
     const l = await this.find(id);
     if (!isCentreRole(actor.role)) {
       const m = await this.family.member(actor, l.studentId);
-      if (actor.role === 'STUDENT' && (m.relation !== 'self' || l.submittedBy !== actor.id)) {
-        throw new ForbiddenException('a Student withdraws only their own request');
+      if (!mayCancel(m.relation, l.submittedBy, actor.id)) {
+        throw new ForbiddenException({
+          message: 'only who sent the request, or the primary Parent, withdraws it',
+          code: 'NOT_YOUR_REQUEST',
+        });
       }
     }
     return this.transition(actor, l, ['PENDING_PARENT', 'ACCEPTED'], 'CANCELLED', {}, now);
