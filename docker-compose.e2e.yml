@@ -32,8 +32,9 @@ services:
     ports: !override ['127.0.0.1:25672:5672', '127.0.0.1:25673:15672']
   redis:
     ports: !reset []
+  # "Gửi hóa đơn qua email" (docs/10): the e2e suite reads what billing sent from Mailpit's API.
   mailpit:
-    ports: !reset []
+    ports: !override ['127.0.0.1:28025:8025', '127.0.0.1:21025:1025']
 
   api-gateway:
     environment: *emulator-env

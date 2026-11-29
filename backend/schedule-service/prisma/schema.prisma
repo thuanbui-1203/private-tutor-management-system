@@ -221,6 +221,10 @@ model SessionConfirmation {
   resolvedBy     String?            @map("resolved_by") @db.Uuid
   resolvedAt     DateTime?          @map("resolved_at") @db.Timestamptz(6)
   resolutionNote String?            @map("resolution_note") @db.VarChar(1000)
+  /// The status and deadline last published (SessionConfirmationChanged, docs/10): a change of
+  /// either is published once, whichever path made it.
+  announcedStatus ConfirmationStatus? @map("announced_status")
+  announcedDue    DateTime?           @map("announced_due") @db.Timestamptz(6)
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([sessionId, studentId])

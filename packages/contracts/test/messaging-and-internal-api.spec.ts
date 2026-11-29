@@ -174,12 +174,14 @@ describe('student access DTO', () => {
       relation: 'secondary-parent' as const,
       isPayer: false,
       addedRecord: false,
+      minor: false,
     };
     expect(InternalStudentAccessResponse.parse(JSON.parse(JSON.stringify(value)))).toEqual(value);
     // An older student-service without the flags never grants Payer or Tutor rights.
     const withoutFlag = { studentId: value.studentId, userId: value.userId, relation: 'self' };
     expect(InternalStudentAccessResponse.parse(withoutFlag).isPayer).toBe(false);
     expect(InternalStudentAccessResponse.parse(withoutFlag).addedRecord).toBe(false);
+    expect(InternalStudentAccessResponse.parse(withoutFlag).minor).toBe(false);
     expect(InternalStudentAccessResponse.safeParse({ ...value, isPayer: 'yes' }).success).toBe(
       false,
     );

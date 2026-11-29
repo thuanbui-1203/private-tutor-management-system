@@ -25,9 +25,14 @@ describe('gateway route table (docs/02 §2)', () => {
     ['GET', '/tutors/me', 'tutor', 'role'],
     ['POST', '/tutors/1/review', 'tutor', 'role'],
     // Discovery (docs/08 §4.1)
-    ['GET', '/classes/catalog', 'class', 'role'],
-    ['GET', '/tutors/directory', 'tutor', 'role'],
-    ['GET', '/tutors/directory/1', 'tutor', 'role'],
+    // Public search (docs/10): guests may read, a token is still honoured.
+    ['GET', '/classes/catalog', 'class', 'guest'],
+    ['GET', '/tutors/directory', 'tutor', 'guest'],
+    ['GET', '/tutors/directory/1', 'tutor', 'guest'],
+    ['GET', '/price-list', 'class', 'guest'],
+    ['POST', '/price-list', 'class', 'role'],
+    ['PATCH', '/price-list/1', 'class', 'role'],
+    ['GET', '/tutors/directory/1/x', 'tutor', 'role'],
     ['PUT', '/favourites/classes/1', 'class', 'role'],
     ['POST', '/proposals/1/approve', 'class', 'role'],
     ['GET', '/learning-requests', 'class', 'role'],

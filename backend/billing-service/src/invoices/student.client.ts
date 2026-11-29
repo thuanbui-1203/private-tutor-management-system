@@ -18,7 +18,14 @@ export class StudentClient {
       );
     } catch (err) {
       if (err instanceof HttpError && err.status === 404) {
-        return { studentId, userId, relation: null, isPayer: false, addedRecord: false };
+        return {
+          studentId,
+          userId,
+          relation: null,
+          isPayer: false,
+          addedRecord: false,
+          minor: false,
+        };
       }
       throw err;
     }

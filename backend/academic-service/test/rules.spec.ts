@@ -1,6 +1,7 @@
 import { memberFrom, memberUntil } from '../src/access/access.service';
 import { lateness, outOfTen } from '../src/classroom/assignments.service';
 import { isMeetingUrl } from '../src/classroom/schemas';
+import { isReplay } from '../src/activity/projection';
 
 describe('BR-AC-02: meeting links', () => {
   it.each([
@@ -68,5 +69,13 @@ describe('BR-AC-03: when a withdrawn Student stopped being in the Class', () => 
   });
   it('starts at the start of the joining day in Vietnam', () => {
     expect(memberFrom({ joinedAt: leftAt })).toEqual(new Date('2026-11-19T17:00:00Z'));
+  });
+});
+
+describe('docs/10: a replayed past fact is never counted unread', () => {
+  it('flags an event that reports a change made over an hour earlier', () => {
+    expect(isReplay('2026-11-30T10:00:00.000Z', '2026-11-20T08:00:00.000Z')).toBe(true);
+    expect(isReplay('2026-11-30T10:00:00.050Z', '2026-11-30T10:00:00.000Z')).toBe(false);
+    expect(isReplay('2026-11-30T10:30:00.000Z', '2026-11-30T10:00:00.000Z')).toBe(false);
   });
 });

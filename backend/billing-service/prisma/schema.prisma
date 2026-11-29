@@ -98,6 +98,9 @@ model StudentSnapshot {
   /// { name, email?, phone? }
   payerContact Json          @map("payer_contact")
   status       StudentStatus @default(ACTIVE)
+  /// When the copied name / Payer last changed (StudentCreated / StudentUpdated occurredAt): the
+  /// two events travel on separate queues, so an older one arriving late never overwrites.
+  changedAt    DateTime?     @map("changed_at") @db.Timestamptz(6)
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("student_snapshots")
@@ -465,4 +468,16 @@ model Payout {
   @@unique([runId, tutorId])
   @@index([tutorId])
   @@map("payouts")
+}
+
+/// Each time an issued Invoice was e-mailed ("Gửi hóa đơn qua email", docs/10): at most 3 per
+/// Invoice per hour. The address itself is not kept (it is the Payer's, on the Invoice).
+model InvoiceEmail {
+  id        String   @id @default(uuid()) @db.Uuid
+  invoiceId String   @map("invoice_id") @db.Uuid
+  sentBy    String   @map("sent_by") @db.Uuid
+  sentAt    DateTime @default(now()) @map("sent_at") @db.Timestamptz(6)
+
+  @@index([invoiceId, sentAt])
+  @@map("invoice_emails")
 }

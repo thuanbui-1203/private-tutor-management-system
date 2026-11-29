@@ -127,6 +127,39 @@ export const validData: { [K in EventType]: EventData<K> } = {
   },
   SessionNotesRecorded: { sessionId: ids.session, classId: ids.class },
   SessionReviewChanged: { sessionId: ids.session, classId: ids.class, status: 'DISPUTED' },
+  LeaveRequestChanged: {
+    leaveRequestId: ids.invitation,
+    sessionId: ids.session,
+    classId: ids.class,
+    studentId: ids.student,
+    status: 'PENDING_PARENT',
+    late: false,
+    sessionStartAt: '2026-11-20T12:00:00Z',
+    changedAt: '2026-11-18T08:00:00Z',
+  },
+  SessionConfirmationChanged: {
+    confirmationId: ids.invitation,
+    sessionId: ids.session,
+    classId: ids.class,
+    studentId: ids.student,
+    status: 'DISPUTED',
+    dueAt: '2026-11-22T12:00:00Z',
+    changedAt: '2026-11-20T14:00:00Z',
+  },
+  PriceListChanged: {
+    prices: [
+      {
+        id: ids.invitation,
+        subject: 'Toán',
+        gradeFrom: 6,
+        gradeTo: 9,
+        mode: 'OFFLINE',
+        feeType: 'PER_SESSION',
+        amount: 250000,
+        effectiveFrom: '2026-12-01',
+      },
+    ],
+  },
   TutorRatingApproved: {
     ratingId: ids.invitation,
     tutorId: ids.tutor,
@@ -230,6 +263,18 @@ export const invalidData: { [K in EventType]: { reason: string; data: unknown } 
   SessionReviewChanged: {
     reason: 'unknown review status',
     data: { ...validData.SessionReviewChanged, status: 'CONFIRMED' },
+  },
+  LeaveRequestChanged: {
+    reason: 'unknown leave status',
+    data: { ...validData.LeaveRequestChanged, status: 'APPROVED' },
+  },
+  SessionConfirmationChanged: {
+    reason: 'dueAt not an instant',
+    data: { ...validData.SessionConfirmationChanged, dueAt: '2026-11-22' },
+  },
+  PriceListChanged: {
+    reason: 'zero amount',
+    data: { prices: [{ ...validData.PriceListChanged.prices[0], amount: 0 }] },
   },
   TutorRatingApproved: {
     reason: 'score above 5',

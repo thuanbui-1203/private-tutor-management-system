@@ -1,5 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { pageOffset, pageQuery, type Page, type SqlExecutor } from '@tms/common';
+import {
+  pageOffset,
+  pageQuery,
+  scheduleMatchQuery,
+  type FreeWeeklySlot,
+  type Page,
+  type SlotMatch,
+  type SqlExecutor,
+} from '@tms/common';
 import type { EventEnvelope } from '@tms/contracts';
 import { z } from 'zod';
 import { Prisma, type Class } from '../generated/prisma/client';
@@ -30,6 +38,7 @@ export const CatalogQuery = z
     /** The listed fee at most this (VND). */
     feeMax: intParam(0, 1_000_000_000).optional(),
     tutorId: z.uuid().optional(),
+    ...scheduleMatchQuery,
     ...pageQuery,
   })
   .refine((q) => !q.from || !q.to || q.from < q.to, {
@@ -66,6 +75,11 @@ export interface CatalogItem {
   nextSessionAt: string | null;
   /** Open, with a VERIFIED Tutor and a free seat: it takes Students now. */
   available: boolean;
+  /**
+   * How many of the Class's weekly slots fall inside the Student's free slots (docs/10, "Khớp
+   * x/y khung giờ"); null when the request names no free slots.
+   */
+  slotMatch?: SlotMatch | null;
 }
 
 /** `%` and `_` in a search are literal characters, not LIKE wildcards. */
@@ -90,7 +104,10 @@ export class CatalogService {
    * Session included, is applied in the database before paging, so `total` and every page are
    * right (docs/08 P8).
    */
-  async catalog(q: CatalogQuery): Promise<Page<CatalogItem>> {
+  async catalog(
+    q: CatalogQuery,
+    slots: FreeWeeklySlot[] | null = null,
+  ): Promise<Page<CatalogItem>> {
     const now = new Date();
     const until = new Date(now.getTime() + CATALOG_WINDOW_DAYS * DAY);
     const seats = Prisma.join(SEAT_HOLDING.map((s) => Prisma.sql`${s}`));
@@ -132,18 +149,55 @@ export class CatalogService {
     const where = Prisma.join(filters, ' AND ');
     const [{ total }] = await this.prisma.$queryRaw<{ total: number }[]>`
       SELECT count(*)::int AS total FROM classes c WHERE ${where}`;
-    const ids = await this.prisma.$queryRaw<{ id: string }[]>`
-      SELECT c.id::text AS id FROM classes c WHERE ${where}
-       ORDER BY c.subject, c.name, c.id
+    // The schedule match (docs/10) is computed in the same query, so sorting by it is right on
+    // every page: the Class's distinct weekly slots (the Sessions weeklySlots come from) that fit
+    // in one of the Student's free slots, out of all of them.
+    const match = slots ? this.matchSql(slots, now, until) : null;
+    const ids = await this.prisma.$queryRaw<{ id: string; matched: number; slots: number }[]>`
+      SELECT c.id::text AS id,
+             ${match ? match.matched : Prisma.sql`0`}::int AS matched,
+             ${match ? match.total : Prisma.sql`0`}::int AS slots
+        FROM classes c WHERE ${where}
+       ORDER BY ${
+         match && q.sort === 'match'
+           ? Prisma.sql`(${match.matched})::float / NULLIF(${match.total}, 0) DESC NULLS LAST,
+                        ${match.matched} DESC,`
+           : Prisma.empty
+       } c.subject, c.name, c.id
        LIMIT ${q.pageSize} OFFSET ${pageOffset(q)}`;
     const rows = await this.prisma.class.findMany({ where: { id: { in: ids.map((r) => r.id) } } });
     const byId = new Map(rows.map((r) => [r.id, r]));
     const classes = ids.map((r) => byId.get(r.id)).filter((c): c is Class => c !== undefined);
+    const matchOf = new Map(ids.map((r) => [r.id, { matched: r.matched, total: r.slots }]));
+    const items = await this.describe(classes, await this.verifiedTutors());
     return {
-      items: await this.describe(classes, await this.verifiedTutors()),
+      items: items.map((i) => ({ ...i, slotMatch: match ? matchOf.get(i.id)! : null })),
       total,
       page: q.page,
       pageSize: q.pageSize,
+    };
+  }
+
+  /** SQL for the matched and total weekly slots of Class `c` against the Student's free slots. */
+  private matchSql(slots: FreeWeeklySlot[], now: Date, until: Date) {
+    const at = (col: Prisma.Sql) => Prisma.sql`(${col} AT TIME ZONE 'Asia/Ho_Chi_Minh')`;
+    const weekly = Prisma.sql`(SELECT DISTINCT
+             extract(isodow FROM ${at(Prisma.sql`s.starts_at`)})::int AS wd,
+             to_char(${at(Prisma.sql`s.starts_at`)}, 'HH24:MI') AS st,
+             to_char(${at(Prisma.sql`s.ends_at`)}, 'HH24:MI') AS et
+        FROM class_sessions s
+       WHERE s.class_id = c.id AND s.status = 'SCHEDULED'
+         AND s.starts_at > ${now} AND s.starts_at < ${until})`;
+    const free =
+      slots.length === 0
+        ? Prisma.sql`SELECT NULL::int AS weekday, NULL::text AS st, NULL::text AS et WHERE false`
+        : Prisma.sql`SELECT * FROM (VALUES ${Prisma.join(
+            slots.map((f) => Prisma.sql`(${f.weekday}::int, ${f.start}::text, ${f.end}::text)`),
+          )}) AS v(weekday, st, et)`;
+    return {
+      total: Prisma.sql`(SELECT count(*) FROM ${weekly} w)`,
+      matched: Prisma.sql`(SELECT count(*) FROM ${weekly} w WHERE EXISTS (
+          SELECT 1 FROM (${free}) f WHERE f.weekday = w.wd AND f.st <= w.st AND f.et >= w.et))`,
     };
   }
 

@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestj
 import { Messaging, type SqlExecutor } from '@tms/common';
 import type { EventEnvelope } from '@tms/contracts';
 import type { AcademicClass } from '../generated/prisma/client';
+import { recordActivity } from '../activity/projection';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClassClient, ScheduleClient } from './clients';
 
@@ -112,6 +113,28 @@ export class CopiesService implements OnModuleInit {
       status,
       date: d.date,
       at: event.occurredAt,
+    });
+    // The timeline (docs/10): the Session was held, with this Student's Attendance as it stands
+    // now (an older correction arriving late does not win: the copy above is guarded).
+    const [row] = await sql.$queryRawUnsafe<{ status: string; starts_at: Date | null }[]>(
+      `SELECT a.status, s.starts_at FROM attendance_records a
+         LEFT JOIN class_sessions s ON s.session_id = a.session_id
+        WHERE a.session_id = $1::uuid AND a.student_id = $2::uuid`,
+      d.sessionId,
+      d.studentId,
+    );
+    await recordActivity(sql, {
+      key: `held:${d.sessionId}:${d.studentId}`,
+      classId: d.classId,
+      studentId: d.studentId,
+      kind: 'SESSION_HELD',
+      refId: d.sessionId,
+      occurredAt: event.occurredAt,
+      data: {
+        sessionId: d.sessionId,
+        attendance: row?.status ?? status,
+        startsAt: row?.starts_at ? new Date(row.starts_at).toISOString() : null,
+      },
     });
   }
 

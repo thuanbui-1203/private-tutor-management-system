@@ -46,7 +46,16 @@ export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
 /** Skips authentication: health, metrics, docs, and `/internal/**` service-to-service calls. */
 export const Public = () => SetMetadata(PUBLIC_KEY, true);
 
-/** Injects the AuthUser into a handler parameter. */
+const GUEST_KEY = 'tms:guest';
+
+/**
+ * Also open to visitors who are not signed in (docs/10, public search): the gateway forwards a
+ * guest request without any X-User-* header, and the handler gets `undefined` as CurrentUser.
+ * A signed-in caller is still checked against @Roles. The handler must return public fields only.
+ */
+export const GuestAllowed = () => SetMetadata(GUEST_KEY, true);
+
+/** Injects the AuthUser into a handler parameter (undefined for a guest, see GuestAllowed). */
 export const CurrentUser = createParamDecorator(
   (_: unknown, ctx: ExecutionContext): AuthUser =>
     ctx.switchToHttp().getRequest<Request & { user: AuthUser }>().user,
@@ -66,6 +75,13 @@ export class AuthGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, targets)) return true;
 
     const req = context.switchToHttp().getRequest<Request & { user?: AuthUser }>();
+    if (
+      this.reflector.getAllAndOverride<boolean>(GUEST_KEY, targets) &&
+      req.header('x-user-id') === undefined &&
+      req.header('x-user-role') === undefined
+    ) {
+      return true;
+    }
     const id = Id.safeParse(req.header('x-user-id'));
     const role = Role.safeParse(req.header('x-user-role'));
     if (!id.success || !role.success) {

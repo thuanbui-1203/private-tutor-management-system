@@ -67,6 +67,16 @@ export class PayrollController {
     return this.work.list(actor, q);
   }
 
+  /** This period's pay at a glance, for the Tutor's home (docs/10). */
+  @Get('work/summary')
+  @Roles('TUTOR', 'ADMIN')
+  workSummary(
+    @CurrentUser() actor: AuthUser,
+    @Query(new ZodBody(WorkQuery)) q: z.infer<typeof WorkQuery>,
+  ) {
+    return this.work.summary(actor, q);
+  }
+
   @Get('payouts')
   @Roles('TUTOR', 'ADMIN')
   payouts(@CurrentUser() actor: AuthUser) {

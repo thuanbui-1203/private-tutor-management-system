@@ -287,4 +287,33 @@ export class WorkService {
       status: workStatus(i, i.payout?.status, locked, reviews.get(i.sessionId)),
     }));
   }
+
+  /**
+   * GET /billing/payroll/work/summary (docs/10, the Tutor's home): this period's pay at a glance,
+   * from the same lines as `list`: sessions counted, amount by state (paid, in a run, payable,
+   * still waiting for the lock, the family or Staff), and lines without a rate yet.
+   */
+  async summary(actor: AuthUser, q: { period: string; tutorId?: string }, now = new Date()) {
+    const items = await this.list(actor, q, now);
+    const sum = (states: WorkStatus[]) =>
+      items.filter((i) => states.includes(i.status)).reduce((n, i) => n + (i.amount ?? 0), 0);
+    return {
+      period: q.period,
+      sessions: items.filter((i) => i.kind === 'WORK').length,
+      total: sum([
+        'PAID',
+        'IN_RUN',
+        'ELIGIBLE',
+        'WAITING_LOCK',
+        'AWAITING_CONFIRMATION',
+        'DISPUTED',
+      ]),
+      paid: sum(['PAID']),
+      inRun: sum(['IN_RUN']),
+      payable: sum(['ELIGIBLE']),
+      waiting: sum(['WAITING_LOCK', 'AWAITING_CONFIRMATION']),
+      disputed: sum(['DISPUTED']),
+      withoutRate: items.filter((i) => i.status === 'NO_RATE').length,
+    };
+  }
 }

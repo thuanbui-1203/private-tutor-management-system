@@ -5,6 +5,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { enqueueEvent, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
+import { recordActivity, removeActivity } from '../activity/projection';
 import type { Assignment, Prisma, Submission } from '../generated/prisma/client';
 import { AccessService, memberUntil, type ClassAccess } from '../access/access.service';
 import { FilesService, type FileView } from '../files/files.service';
@@ -97,6 +98,20 @@ export class AssignmentsService {
         classId,
         parentId: created.id,
       });
+      await recordActivity(exec(tx), {
+        key: `assignment:${created.id}`,
+        classId,
+        studentId: null,
+        kind: 'ASSIGNMENT',
+        refId: created.id,
+        occurredAt: created.createdAt,
+        data: {
+          assignmentId: created.id,
+          title: created.title,
+          dueAt: created.dueAt.toISOString(),
+          sessionId: created.sessionId,
+        },
+      });
       await recordChange(exec(tx), {
         action: 'assignment.create',
         entityType: 'Assignment',
@@ -158,6 +173,7 @@ export class AssignmentsService {
         data: { purpose: null, parentId: null, classId: null },
       });
       await tx.assignment.delete({ where: { id } });
+      await removeActivity(exec(tx), id);
       await recordChange(exec(tx), {
         action: 'assignment.delete',
         entityType: 'Assignment',
@@ -290,6 +306,22 @@ export class AssignmentsService {
         classId: assignment.classId,
         parentId: submissionId,
         studentId: submission.studentId,
+      });
+      const graded = input.action === 'GRADE';
+      await recordActivity(exec(tx), {
+        key: `${graded ? 'graded' : 'returned'}:${submissionId}:${after.gradedAt!.getTime()}`,
+        classId: assignment.classId,
+        studentId: submission.studentId,
+        kind: graded ? 'GRADED' : 'RETURNED',
+        refId: submissionId,
+        occurredAt: after.gradedAt!,
+        data: {
+          assignmentId: assignment.id,
+          submissionId,
+          title: assignment.title,
+          score: graded ? input.score : null,
+          maxScore: assignment.maxScore,
+        },
       });
       await recordChange(exec(tx), {
         action: input.action === 'GRADE' ? 'submission.grade' : 'submission.return',

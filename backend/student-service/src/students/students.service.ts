@@ -423,7 +423,9 @@ export class StudentsService {
       (relation === 'self' && student.payer === 'SELF');
     // Who teaches the Student now is class-service's to say; it combines the two (docs/08 P1).
     const addedRecord = taught?.source === 'CREATED' || taught?.source === 'LEGACY';
-    return { studentId: id, userId, relation, isPayer, addedRecord };
+    // A minor Student reads their own Invoices without paying them (docs/10).
+    const minor = isMinor(dateOnly(student.dob));
+    return { studentId: id, userId, relation, isPayer, addedRecord, minor };
   }
 
   /** billing-service: the accounts of whoever pays for the Students this Tutor teaches (BR-ST-05). */

@@ -21,6 +21,7 @@ export class RateLimiter {
     private readonly prefix: string,
     private readonly perIpPerMinute: number,
     private readonly perUserPerMinute: number,
+    private readonly perGuestPerMinute = 60,
   ) {
     if (redisUrl) {
       // Queue commands while (re)connecting, but give up after 200 ms so a Redis outage
@@ -32,6 +33,11 @@ export class RateLimiter {
 
   forIp(ip: string): Promise<RateDecision> {
     return this.hit(`ip:${ip}`, this.perIpPerMinute);
+  }
+
+  /** Requests without a token to the public search (docs/10), per IP, on top of forIp. */
+  forGuest(ip: string): Promise<RateDecision> {
+    return this.hit(`guest:${ip}`, this.perGuestPerMinute);
   }
 
   forUser(userId: string): Promise<RateDecision> {

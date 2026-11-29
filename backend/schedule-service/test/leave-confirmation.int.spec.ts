@@ -36,9 +36,32 @@ describe('Schedule: leave requests and session confirmation (docs/08 P6)', () =>
   const tutor = as('TUTOR');
   const staff = as('STAFF');
   const legacySession = randomUUID();
+  /** A leave request and a confirmation made before the activity events (docs/10). */
+  const old = { leave: randomUUID(), confirmation: randomUUID(), session: randomUUID() };
 
   beforeAll(async () => {
     env = await createTestDb('schedule_p6_it', {
+      // docs/10: existing leave requests and confirmations are published once by the migration.
+      '20261130100000_activity_events': async (db) => {
+        await db.query(
+          `INSERT INTO sessions (id, class_id, tutor_id, date, start_time, end_time, starts_at, ends_at, status, updated_at)
+           VALUES ($1, $2, $3, '2026-11-02', '18:00', '19:30', '2026-11-02T11:00:00Z', '2026-11-02T12:30:00Z', 'COMPLETED', now())`,
+          [old.session, randomUUID(), randomUUID()],
+        );
+        const studentId = randomUUID();
+        await db.query(
+          `INSERT INTO leave_requests (id, session_id, class_id, student_id, reason, status, late, submitted_by, submitted_role, submitted_at, updated_at)
+           SELECT $1, id, class_id, $2, 'Ốm', 'ACCEPTED', false, $3, 'PARENT', '2026-10-30T02:00:00Z', now()
+             FROM sessions WHERE id = $4`,
+          [old.leave, studentId, randomUUID(), old.session],
+        );
+        await db.query(
+          `INSERT INTO session_confirmations (id, session_id, class_id, tutor_id, student_id, status, opened_at, due_at, updated_at)
+           SELECT $1, id, class_id, tutor_id, $2, 'DISPUTED', '2026-11-02T13:00:00Z', '2026-11-04T13:00:00Z', now()
+             FROM sessions WHERE id = $3`,
+          [old.confirmation, studentId, old.session],
+        );
+      },
       // A Session taught before P6: CLEARED by the migration, with an event for billing.
       '20261129400000_leave_confirmation': async (db) => {
         await db.query(
@@ -800,5 +823,93 @@ describe('Schedule: leave requests and session confirmation (docs/08 P6)', () =>
     expect(await prisma().sessionConfirmation.count({ where: { sessionId: legacySession } })).toBe(
       0,
     );
+  });
+  // ---------------------------------------------------------------- activity events (docs/10)
+
+  it('publishes every leave request change, without the reason (LeaveRequestChanged)', async () => {
+    const f = await setup(new Date(Date.now() + 72 * HOUR));
+    const sent = await leave(f.student, f, 'Đi khám răng').expect(201);
+    await http().post(`/leave-requests/${sent.body.id}/approve`).set(f.parent).send({}).expect(200);
+    await http().post(`/leave-requests/${sent.body.id}/cancel`).set(f.parent).send({}).expect(200);
+    const changes = await events('LeaveRequestChanged', f.sessionId);
+    expect(changes.map((e) => e.status)).toEqual(['PENDING_PARENT', 'ACCEPTED', 'CANCELLED']);
+    expect(changes[0]).toEqual({
+      leaveRequestId: sent.body.id,
+      sessionId: f.sessionId,
+      classId: f.classId,
+      studentId: f.studentId,
+      status: 'PENDING_PARENT',
+      late: false,
+      sessionStartAt: f.startsAt.toISOString(),
+      changedAt: expect.any(String),
+    });
+    expect(JSON.stringify(changes)).not.toContain('Đi khám răng');
+  });
+
+  it('publishes each confirmation once per status or deadline change (SessionConfirmationChanged)', async () => {
+    const f = await setup(new Date(Date.now() - 2 * HOUR));
+    await record(f, 'PRESENT');
+    await notes(f);
+    const c = await confirmationOf(f);
+    await http()
+      .post(`/session-confirmations/${c.id}/dispute`)
+      .set(f.parent)
+      .send({ reason: 'Lý do riêng của gia đình' })
+      .expect(200);
+    await http()
+      .post(`/session-confirmations/${c.id}/resolve`)
+      .set(staff)
+      .send({ decision: 'DISMISS', note: 'Đã kiểm tra' })
+      .expect(200);
+    const changes = await events('SessionConfirmationChanged', f.sessionId);
+    expect(changes.map((e) => e.status)).toEqual(['PENDING', 'DISPUTED', 'DISMISSED']);
+    expect(changes[0]).toMatchObject({
+      confirmationId: c.id,
+      classId: f.classId,
+      studentId: f.studentId,
+      dueAt: c.dueAt.toISOString(),
+    });
+    expect(JSON.stringify(changes)).not.toContain('Lý do riêng');
+
+    // A Tutor's correction reopens it with a new deadline: published again.
+    const g = await setup(new Date(Date.now() - 2 * HOUR));
+    await record(g, 'PRESENT');
+    await notes(g);
+    await record(g, 'LATE');
+    const again = await events('SessionConfirmationChanged', g.sessionId);
+    expect(again.map((e) => e.status)).toEqual(['PENDING', 'PENDING']);
+    expect(again[1].dueAt).not.toBe(again[0].dueAt);
+  });
+
+  it('the migration published the leave requests and confirmations already there', async () => {
+    const rows = (
+      await env.db.query(
+        `SELECT event_type, payload, created_at > now() AS later FROM outbox_events
+          WHERE payload->'data'->>'sessionId' = $1 ORDER BY event_type`,
+        [old.session],
+      )
+    ).rows;
+    expect(rows.map((r) => r.event_type)).toEqual([
+      'LeaveRequestChanged',
+      'SessionConfirmationChanged',
+    ]);
+    expect(rows.every((r) => r.later)).toBe(true);
+    expect(rows[0].payload.data).toMatchObject({
+      leaveRequestId: old.leave,
+      status: 'ACCEPTED',
+      changedAt: '2026-10-30T02:00:00.000Z',
+    });
+    expect(rows[1].payload.data).toMatchObject({
+      confirmationId: old.confirmation,
+      status: 'DISPUTED',
+      changedAt: '2026-11-02T13:00:00.000Z',
+    });
+    const { parseEvent } = await import('@tms/contracts');
+    for (const r of rows) expect(() => parseEvent(r.payload)).not.toThrow();
+    // Counted as announced: the next change publishes only what changed.
+    const c = await prisma().sessionConfirmation.findUniqueOrThrow({
+      where: { id: old.confirmation },
+    });
+    expect(c.announcedStatus).toBe('DISPUTED');
   });
 });

@@ -5,6 +5,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { enqueueEvent, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
+import { recordActivity, removeActivity } from '../activity/projection';
 import type { Prisma } from '../generated/prisma/client';
 import { AccessService, memberFrom, memberUntil, type ClassAccess } from '../access/access.service';
 import { FilesService, type FileView } from '../files/files.service';
@@ -167,6 +168,18 @@ export class ClassroomService {
           classId: session.classId,
         });
       }
+      // The timeline (docs/10): the Session's notes, once they have a summary.
+      if (after.summary) {
+        await recordActivity(exec(tx), {
+          key: `note:${sessionId}`,
+          classId: session.classId,
+          studentId: null,
+          kind: 'SESSION_NOTE',
+          refId: sessionId,
+          occurredAt: before?.summary ? before.updatedAt : after.updatedAt,
+          data: { sessionId, topic: after.topic, startsAt: session.startsAt.toISOString() },
+        });
+      }
       await recordChange(exec(tx), {
         action: before ? 'session-note.update' : 'session-note.create',
         entityType: 'SessionNote',
@@ -214,6 +227,15 @@ export class ClassroomService {
           parentId: m.id,
         });
       }
+      await recordActivity(exec(tx), {
+        key: `material:${m.id}`,
+        classId,
+        studentId: null,
+        kind: 'MATERIAL',
+        refId: m.id,
+        occurredAt: m.createdAt,
+        data: { materialId: m.id, title: m.title, materialKind: m.kind, sessionId: m.sessionId },
+      });
       await recordChange(exec(tx), {
         action: 'material.create',
         entityType: 'Material',
@@ -245,6 +267,7 @@ export class ClassroomService {
         data: { purpose: null, parentId: null, classId: null },
       });
       await tx.material.delete({ where: { id } });
+      await removeActivity(exec(tx), id);
       await recordChange(exec(tx), {
         action: 'material.delete',
         entityType: 'Material',

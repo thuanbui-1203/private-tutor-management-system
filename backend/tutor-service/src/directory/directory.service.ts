@@ -4,7 +4,11 @@ import {
   PAGE_SIZE_MAX,
   pageOffset,
   pageQuery,
+  scheduleMatchQuery,
   todayInVietnam,
+  toMinutes as minutesOf,
+  type FreeWeeklySlot,
+  type SlotMatch,
   type SqlExecutor,
 } from '@tms/common';
 import type { EventEnvelope } from '@tms/contracts';
@@ -24,28 +28,45 @@ const BUSY = ['SCHEDULED', 'IN_PROGRESS'];
 
 const intParam = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
 
-export const DirectoryQuery = z.object({
-  /** Part of an approved subject, any case. */
-  subject: z.string().trim().min(1).max(50).optional(),
-  grade: intParam(1, 12).optional(),
-  /** Teaches in this province (a LOCAL area). */
-  provinceCode: intParam(1, 1_000_000).optional(),
-  /** Teaches online. */
-  online: z.enum(['true']).optional(),
-  /** Has teaching hours on this ISO weekday (1 = Monday). */
-  weekday: intParam(1, 7).optional(),
-  /** Part of the display name, any case. */
-  q: z.string().trim().min(1).max(100).optional(),
-  /** These Tutors only (comma-separated ids), e.g. a family's favourites: one page holds them. */
-  ids: z
-    .string()
-    .transform((s) => s.split(',').filter(Boolean))
-    .pipe(z.array(z.uuid()).max(PAGE_SIZE_MAX))
-    .optional(),
-  page: pageQuery.page,
-  /** Default 20, or 50 with `ids` (all of them on one page); at most 50 (docs/08 P8). */
-  pageSize: pageQuery.pageSize.unwrap().optional(),
-});
+export const DirectoryQuery = z
+  .object({
+    /** Part of an approved subject, any case. */
+    subject: z.string().trim().min(1).max(50).optional(),
+    grade: intParam(1, 12).optional(),
+    /** Teaches in this province (a LOCAL area). */
+    provinceCode: intParam(1, 1_000_000).optional(),
+    /** Teaches in this ward of `provinceCode` (or in the whole province). */
+    wardCode: intParam(1, 10_000_000).optional(),
+    /** The mode the estimated fee is for (docs/10); default ONLINE with `online`, else OFFLINE. */
+    mode: z.enum(['OFFLINE', 'ONLINE']).optional(),
+    /** The estimated fee per session ("Học phí dự kiến", from the listed price list), VND. */
+    feeMin: intParam(0, 1_000_000_000).optional(),
+    feeMax: intParam(0, 1_000_000_000).optional(),
+    ...scheduleMatchQuery,
+    /** Teaches online. */
+    online: z.enum(['true']).optional(),
+    /** Has teaching hours on this ISO weekday (1 = Monday). */
+    weekday: intParam(1, 7).optional(),
+    /** Part of the display name, any case. */
+    q: z.string().trim().min(1).max(100).optional(),
+    /** These Tutors only (comma-separated ids), e.g. a family's favourites: one page holds them. */
+    ids: z
+      .string()
+      .transform((s) => s.split(',').filter(Boolean))
+      .pipe(z.array(z.uuid()).max(PAGE_SIZE_MAX))
+      .optional(),
+    page: pageQuery.page,
+    /** Default 20, or 50 with `ids` (all of them on one page); at most 50 (docs/08 P8). */
+    pageSize: pageQuery.pageSize.unwrap().optional(),
+  })
+  .refine((q) => q.wardCode === undefined || q.provinceCode !== undefined, {
+    message: 'wardCode needs provinceCode',
+    path: ['wardCode'],
+  })
+  .refine((q) => q.feeMin === undefined || q.feeMax === undefined || q.feeMin <= q.feeMax, {
+    message: 'feeMax must not be below feeMin',
+    path: ['feeMax'],
+  });
 export type DirectoryQuery = z.infer<typeof DirectoryQuery>;
 
 /**
@@ -195,14 +216,123 @@ export function freeSlots(
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
 }
 
+/** "Học phí dự kiến" of one approved subject, from the centre's listed price list (docs/10). */
+export interface EstimatedFee {
+  amount: number;
+  feeType: 'PER_SESSION';
+  mode: 'OFFLINE' | 'ONLINE';
+}
+
+/** The rows of the copied price list in force today: per key, the latest start on or before it. */
+const CURRENT_PRICES = `
+  SELECT DISTINCT ON (lower(subject), grade_from, grade_to, mode, fee_type)
+         subject, grade_from, grade_to, mode, fee_type, amount
+    FROM listed_prices WHERE effective_from <= $1::date
+   ORDER BY lower(subject), grade_from, grade_to, mode, fee_type, effective_from DESC`;
+
+/**
+ * How an approved subject (and the requested grade, if any) meets a price row: the same subject
+ * (any case), a per-session price in the mode asked, and grades in common (the grade itself when
+ * asked). `ts` is the Tutor's subject, `p` the price row; `$2` mode, `$3` grade or null.
+ */
+const PRICE_FITS = `
+  lower(p.subject) = lower(ts.subject) AND p.mode = $2 AND p.fee_type = 'PER_SESSION'
+  AND (CASE WHEN $3::int IS NULL
+            THEN ts.grade_from IS NULL OR (p.grade_from <= ts.grade_to AND p.grade_to >= ts.grade_from)
+            ELSE p.grade_from <= $3::int AND p.grade_to >= $3::int
+                 AND (ts.grade_from IS NULL OR (ts.grade_from <= $3::int AND ts.grade_to >= $3::int))
+       END)`;
+
+/** Offset (ms) of a time zone from UTC at an instant. */
+function zoneOffset(at: number, timeZone: string): number {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(at)
+      .map((x) => [x.type, x.value]),
+  );
+  const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+  return asUtc - Math.floor(at / 1000) * 1000;
+}
+
+/** The instant of a local date and time in a time zone. */
+function zonedInstant(date: string, hhmm: string, timeZone: string): number {
+  const guess = Date.parse(`${date}T${hhmm}:00Z`);
+  return guess - zoneOffset(guess - zoneOffset(guess, timeZone), timeZone);
+}
+
+/**
+ * "Khớp x/y khung giờ" of a Tutor (docs/10): of the Student's free weekly slots (Vietnam time),
+ * how many meet one of the Tutor's real free slots of the next 4 weeks on that weekday for at
+ * least an hour (or the whole slot, when it is shorter).
+ */
+export function tutorSlotMatch(student: FreeWeeklySlot[], free: FreeSlot[]): SlotMatch {
+  // The Tutor's free intervals as Vietnam weekday + minutes (they may be in another zone).
+  const vn = free.flatMap((f) => {
+    const start = zonedInstant(f.date, f.startTime, f.timezone) + VN_OFFSET_MS;
+    const end = zonedInstant(f.date, f.endTime, f.timezone) + VN_OFFSET_MS;
+    const day = Math.floor(start / DAY);
+    const weekday = new Date(day * DAY).getUTCDay() || 7;
+    const from = Math.round((start - day * DAY) / 60_000);
+    const to = Math.min(24 * 60, Math.round((end - day * DAY) / 60_000));
+    return to > from ? [{ weekday, from, to }] : [];
+  });
+  let matched = 0;
+  for (const s of student) {
+    const from = minutesOf(s.start);
+    const to = minutesOf(s.end);
+    const need = Math.min(60, to - from);
+    const fits = vn.some(
+      (f) => f.weekday === s.weekday && Math.min(f.to, to) - Math.max(f.from, from) >= need,
+    );
+    if (fits) matched++;
+  }
+  return { matched, total: student.length };
+}
+
+const VN_OFFSET_MS = 7 * 3_600_000;
+
+const subjectKey = (tutorId: string, subject: string, from: number | null, to: number | null) =>
+  `${tutorId}|${subject}|${from ?? ''}|${to ?? ''}`;
+
 /** The public directory of VERIFIED Tutors (docs/08 §4.1). */
 @Injectable()
 export class DirectoryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** One page of the directory; every filter is in the query, so `total` counts them all. */
-  async list(q: DirectoryQuery) {
+  /**
+   * One page of the directory; every filter is in the query, so `total` counts them all. The
+   * estimated fee (docs/10) comes from the copy of the centre's price list; with the Student's
+   * free slots each Tutor says how they fit, and `sort=match` orders the whole result by it before
+   * paging, so every page is right.
+   */
+  async list(q: DirectoryQuery, slots: FreeWeeklySlot[] | null = null) {
     const pageSize = q.pageSize ?? (q.ids ? PAGE_SIZE_MAX : PAGE_SIZE_DEFAULT);
+    const feeMode = q.mode ?? (q.online ? 'ONLINE' : 'OFFLINE');
+    const and: Prisma.TutorProfileWhereInput[] = [];
+    if (q.provinceCode !== undefined) {
+      and.push({
+        areas: {
+          some: {
+            kind: 'LOCAL',
+            provinceCode: q.provinceCode,
+            ...(q.wardCode !== undefined && { OR: [{ wardCode: null }, { wardCode: q.wardCode }] }),
+          },
+        },
+      });
+    }
+    if (q.online) and.push({ areas: { some: { kind: 'ONLINE' } } });
+    if (q.feeMin !== undefined || q.feeMax !== undefined) {
+      and.push({ tutorId: { in: await this.pricedWithin(q, feeMode) } });
+    }
     const where: Prisma.TutorProfileWhereInput = {
       status: 'VERIFIED',
       ...(q.ids && { tutorId: { in: q.ids } }),
@@ -218,29 +348,70 @@ export class DirectoryService {
           },
         },
       }),
-      ...((q.provinceCode !== undefined || q.online) && {
-        AND: [
-          ...(q.provinceCode !== undefined
-            ? [{ areas: { some: { kind: 'LOCAL' as const, provinceCode: q.provinceCode } } }]
-            : []),
-          ...(q.online ? [{ areas: { some: { kind: 'ONLINE' as const } } }] : []),
-        ],
-      }),
+      ...(and.length > 0 && { AND: and }),
       ...(q.weekday !== undefined && { availability: { some: { weekday: q.weekday } } }),
     };
-    const [total, rows] = await Promise.all([
-      this.prisma.tutorProfile.count({ where }),
-      this.prisma.tutorProfile.findMany({
+    const order: Prisma.TutorProfileOrderByWithRelationInput[] = [
+      { verifiedAt: 'asc' },
+      { tutorId: 'asc' },
+    ];
+    const now = new Date();
+    const skip = pageOffset({ page: q.page, pageSize });
+    let total: number;
+    let rows: PublicRow[];
+    let matches = new Map<string, SlotMatch>();
+    if (slots && q.sort === 'match') {
+      // Every Tutor that passes the filters, ranked by the match, then the page of them.
+      const all = await this.prisma.tutorProfile.findMany({
         where,
+        select: { tutorId: true, availability: PUBLIC.availability },
+        orderBy: order,
+      });
+      total = all.length;
+      matches = await this.matchesOf(all, slots, now);
+      const rank = (id: string) => {
+        const m = matches.get(id)!;
+        return m.total === 0 ? 0 : m.matched / m.total;
+      };
+      const ranked = all
+        .map((t, i) => ({ id: t.tutorId, i }))
+        .sort(
+          (a, b) =>
+            rank(b.id) - rank(a.id) ||
+            matches.get(b.id)!.matched - matches.get(a.id)!.matched ||
+            a.i - b.i,
+        )
+        .slice(skip, skip + pageSize)
+        .map((t) => t.id);
+      const found = await this.prisma.tutorProfile.findMany({
+        where: { tutorId: { in: ranked } },
         select: PUBLIC,
-        orderBy: [{ verifiedAt: 'asc' }, { tutorId: 'asc' }],
-        skip: pageOffset({ page: q.page, pageSize }),
-        take: pageSize,
-      }),
+      });
+      const byId = new Map(found.map((r) => [r.tutorId, r]));
+      rows = ranked.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+    } else {
+      [total, rows] = await Promise.all([
+        this.prisma.tutorProfile.count({ where }),
+        this.prisma.tutorProfile.findMany({
+          where,
+          select: PUBLIC,
+          orderBy: order,
+          skip,
+          take: pageSize,
+        }),
+      ]);
+      if (slots) matches = await this.matchesOf(rows, slots, now);
+    }
+    const ids = rows.map((r) => r.tutorId);
+    const [stats, fees] = await Promise.all([
+      this.stats(ids),
+      this.estimates(ids, feeMode, q.grade ?? null),
     ]);
-    const stats = await this.stats(rows.map((r) => r.tutorId));
     return {
-      items: rows.map((r) => this.card(r, stats.get(r.tutorId)!)),
+      items: rows.map((r) => ({
+        ...this.card(r, stats.get(r.tutorId)!, fees),
+        slotMatch: slots ? matches.get(r.tutorId)! : null,
+      })),
       total,
       page: q.page,
       pageSize,
@@ -248,14 +419,18 @@ export class DirectoryService {
   }
 
   /** One Tutor's public profile, with real free slots; 404 unless VERIFIED. */
-  async get(tutorId: string) {
+  async get(
+    tutorId: string,
+    opts: { slots?: FreeWeeklySlot[] | null; mode?: 'OFFLINE' | 'ONLINE'; grade?: number } = {},
+  ) {
     const row = await this.prisma.tutorProfile.findFirst({
       where: { tutorId, status: 'VERIFIED' },
       select: PUBLIC,
     });
     if (!row) throw new NotFoundException('tutor not found');
     const now = new Date();
-    const [stats, ratings, busy] = await Promise.all([
+    const mode = opts.mode ?? (row.areas.some((a) => a.kind === 'LOCAL') ? 'OFFLINE' : 'ONLINE');
+    const [stats, ratings, busy, fees] = await Promise.all([
       this.stats([tutorId]),
       // The latest approved ratings: score, comment, month; never who wrote them.
       this.prisma.tutorRating.findMany({
@@ -264,22 +439,108 @@ export class DirectoryService {
         orderBy: { approvedAt: 'desc' },
         take: RATINGS_SHOWN,
       }),
-      this.prisma.tutorSession.findMany({
-        where: {
-          tutorId,
-          status: { in: BUSY },
-          endsAt: { gt: now },
-          startsAt: { lt: new Date(now.getTime() + (FREE_SLOT_DAYS + 1) * DAY) },
-        },
-        select: { startsAt: true, endsAt: true },
-      }),
+      this.busyOf([tutorId], now),
+      this.estimates([tutorId], mode, opts.grade ?? null),
     ]);
+    const free = freeSlots(row.availability, busy.get(tutorId) ?? [], now);
     return {
-      ...this.card(row, stats.get(tutorId)!),
+      ...this.card(row, stats.get(tutorId)!, fees),
       weeklyHours: row.availability,
-      freeSlots: freeSlots(row.availability, busy, now),
+      freeSlots: free,
+      slotMatch: opts.slots ? tutorSlotMatch(opts.slots, free) : null,
       ratings,
     };
+  }
+
+  /** Tutors with an approved subject whose estimated fee lies in [feeMin, feeMax] (in the DB). */
+  private async pricedWithin(q: DirectoryQuery, mode: string): Promise<string[]> {
+    const rows = await this.prisma.$queryRawUnsafe<{ tutor_id: string }[]>(
+      `WITH p AS (${CURRENT_PRICES})
+       SELECT DISTINCT ts.tutor_id::text AS tutor_id
+         FROM tutor_subjects ts JOIN p ON ${PRICE_FITS}
+        WHERE ts.status = 'VERIFIED'
+          AND ($4::text IS NULL OR strpos(lower(ts.subject), lower($4::text)) > 0)
+          AND ($5::int IS NULL OR p.amount >= $5::int)
+          AND ($6::int IS NULL OR p.amount <= $6::int)`,
+      todayInVietnam(),
+      mode,
+      q.grade ?? null,
+      q.subject ?? null,
+      q.feeMin ?? null,
+      q.feeMax ?? null,
+    );
+    return rows.map((r) => r.tutor_id);
+  }
+
+  /** The lowest listed per-session fee of each approved subject of these Tutors. */
+  private async estimates(
+    tutorIds: string[],
+    mode: 'OFFLINE' | 'ONLINE',
+    grade: number | null,
+  ): Promise<Map<string, EstimatedFee>> {
+    const out = new Map<string, EstimatedFee>();
+    if (tutorIds.length === 0) return out;
+    const rows = await this.prisma.$queryRawUnsafe<
+      {
+        tutor_id: string;
+        subject: string;
+        grade_from: number | null;
+        grade_to: number | null;
+        amount: number;
+      }[]
+    >(
+      `WITH p AS (${CURRENT_PRICES})
+       SELECT ts.tutor_id::text AS tutor_id, ts.subject, ts.grade_from, ts.grade_to,
+              min(p.amount)::int AS amount
+         FROM tutor_subjects ts JOIN p ON ${PRICE_FITS}
+        WHERE ts.status = 'VERIFIED' AND ts.tutor_id = ANY($4::uuid[])
+        GROUP BY ts.tutor_id, ts.subject, ts.grade_from, ts.grade_to`,
+      todayInVietnam(),
+      mode,
+      grade,
+      tutorIds,
+    );
+    for (const r of rows) {
+      out.set(subjectKey(r.tutor_id, r.subject, r.grade_from, r.grade_to), {
+        amount: r.amount,
+        feeType: 'PER_SESSION',
+        mode,
+      });
+    }
+    return out;
+  }
+
+  /** The Sessions that take these Tutors' time in the coming weeks. */
+  private async busyOf(tutorIds: string[], now: Date) {
+    const rows = await this.prisma.tutorSession.findMany({
+      where: {
+        tutorId: { in: tutorIds },
+        status: { in: BUSY },
+        endsAt: { gt: now },
+        startsAt: { lt: new Date(now.getTime() + (FREE_SLOT_DAYS + 1) * DAY) },
+      },
+      select: { tutorId: true, startsAt: true, endsAt: true },
+    });
+    const out = new Map<string, { startsAt: Date; endsAt: Date }[]>();
+    for (const r of rows) out.set(r.tutorId, [...(out.get(r.tutorId) ?? []), r]);
+    return out;
+  }
+
+  private async matchesOf(
+    tutors: { tutorId: string; availability: PublicRow['availability'] }[],
+    slots: FreeWeeklySlot[],
+    now: Date,
+  ): Promise<Map<string, SlotMatch>> {
+    const busy = await this.busyOf(
+      tutors.map((t) => t.tutorId),
+      now,
+    );
+    return new Map(
+      tutors.map((t) => [
+        t.tutorId,
+        tutorSlotMatch(slots, freeSlots(t.availability, busy.get(t.tutorId) ?? [], now)),
+      ]),
+    );
   }
 
   /**
@@ -308,15 +569,22 @@ export class DirectoryService {
     );
   }
 
-  private card(r: PublicRow, stats: Stats) {
+  private card(r: PublicRow, stats: Stats, fees: Map<string, EstimatedFee> = new Map()) {
     const today = todayInVietnam();
+    const subjects = r.subjects.map((x) => ({
+      ...x,
+      estimatedFee: fees.get(subjectKey(r.tutorId, x.subject, x.gradeFrom, x.gradeTo)) ?? null,
+    }));
+    const amounts = subjects.flatMap((x) => (x.estimatedFee ? [x.estimatedFee.amount] : []));
     return {
       tutorId: r.tutorId,
       displayName: r.displayName,
       kind: r.kind,
       school: r.school,
       schoolCountry: r.schoolCountry,
-      subjects: r.subjects,
+      subjects,
+      /** The lowest "Học phí dự kiến" of the Tutor's subjects (docs/10), or null. */
+      estimatedFeeFrom: amounts.length ? Math.min(...amounts) : null,
       areas: r.areas,
       // BR-TU-06: an expired certificate is no longer shown as verified.
       certificates: r.credentials
@@ -375,6 +643,35 @@ export class DirectoryService {
       });
     }
     return out;
+  }
+
+  /**
+   * PriceListChanged (docs/10): replace the copy of the centre's price list with the list the
+   * event carries, unless a newer list is already here.
+   */
+  async onPriceList(event: EventEnvelope<'PriceListChanged'>, sql: SqlExecutor): Promise<void> {
+    const newer = await sql.$executeRawUnsafe(
+      `UPDATE listed_price_versions SET changed_at = $1::timestamptz
+        WHERE id = 1 AND changed_at <= $1::timestamptz`,
+      event.occurredAt,
+    );
+    if (newer === 0) return;
+    await sql.$executeRawUnsafe(`DELETE FROM listed_prices`);
+    for (const p of event.data.prices) {
+      await sql.$executeRawUnsafe(
+        `INSERT INTO listed_prices
+           (id, subject, grade_from, grade_to, mode, fee_type, amount, effective_from)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8::date)`,
+        p.id,
+        p.subject,
+        p.gradeFrom,
+        p.gradeTo,
+        p.mode,
+        p.feeType,
+        p.amount,
+        p.effectiveFrom,
+      );
+    }
   }
 
   /**

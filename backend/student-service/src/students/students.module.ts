@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { FamilyController, ParentSelfController } from '../family/family.controller';
 import { FamilyService } from '../family/family.service';
-import { LearnerController } from '../learner/learner.controller';
+import { InternalLearnerController, LearnerController } from '../learner/learner.controller';
 import { LearnerService } from '../learner/learner.service';
 import { ClassServiceCurrentTutors, CurrentTutors } from './class.client';
 import { EnrollmentLinker } from './enrollment-linker';
@@ -24,6 +24,7 @@ import { UserLinker } from './user-linker';
     ParentsController,
     FamilyController,
     LearnerController,
+    InternalLearnerController,
     InternalStudentsController,
     InternalTutorPayersController,
   ],

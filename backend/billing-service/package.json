@@ -26,6 +26,8 @@
     "@prisma/client": "catalog:",
     "@tms/common": "workspace:*",
     "@tms/contracts": "workspace:*",
+    "nodemailer": "catalog:",
+    "qrcode": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",
     "zod": "catalog:"
@@ -37,6 +39,7 @@
     "@types/jest": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
+    "@types/qrcode": "catalog:",
     "@types/supertest": "catalog:",
     "dotenv": "catalog:",
     "jest": "catalog:",

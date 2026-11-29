@@ -12,6 +12,8 @@ import request from 'supertest';
 import { createEvent, type EventData } from '@tms/contracts';
 import { DirectoryService } from '../src/directory/directory.service';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { as, createTestDb, type TestDb } from './support';
 
 const RTDB = process.env.TEST_RTDB ?? '127.0.0.1:9002';
@@ -45,10 +47,22 @@ function nextVn(weekday: number, hhmm: string): Date {
 describe('Tutor directory (docs/08 P3)', () => {
   let env: TestDb;
   let app: INestApplication;
+  let fakeStudents: Server;
+  /** `${userId}|${studentId ?? 'mine'}` → free slots, as student-service would answer. */
+  const learnerSlots = new Map<string, { studentId: string; slots: object[] }>();
   const admin = as('ADMIN');
 
   beforeAll(async () => {
     env = await createTestDb('tutor_dir_it');
+    fakeStudents = createServer((req, res) => {
+      const url = new URL(req.url!, 'http://x');
+      const key = `${url.searchParams.get('userId')}|${url.searchParams.get('studentId') ?? 'mine'}`;
+      const found = url.pathname === '/internal/learners/free-slots' && learnerSlots.get(key);
+      res.writeHead(found ? 200 : 404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(found || {}));
+    });
+    await new Promise<void>((r) => fakeStudents.listen(0, '127.0.0.1', r));
+    process.env.STUDENT_SERVICE_URL = `http://127.0.0.1:${(fakeStudents.address() as AddressInfo).port}`;
     process.env.FIREBASE_PROJECT_ID = 'demo-tms';
     process.env.FIREBASE_DATABASE_EMULATOR_HOST = RTDB;
     process.env.FIREBASE_DATABASE_URL = `http://${RTDB}?ns=${NS}`;
@@ -62,6 +76,7 @@ describe('Tutor directory (docs/08 P3)', () => {
 
   afterAll(async () => {
     await app?.close();
+    await new Promise((r) => fakeStudents?.close(r));
     await env?.close();
     await fetch(`http://${RTDB}/.json?ns=${NS}`, {
       method: 'DELETE',
@@ -231,7 +246,9 @@ describe('Tutor directory (docs/08 P3)', () => {
     await http().get(`/tutors/directory/${randomUUID()}`).set(as('PARENT')).expect(404);
     for (const role of ['STUDENT', 'TUTOR', 'STAFF', 'ADMIN'])
       await directory({}, as(role)).expect(200);
-    await http().get('/tutors/directory').expect(401);
+    // Guests read it too (docs/10: public search); a half identity does not pass.
+    await http().get('/tutors/directory').expect(200);
+    await http().get('/tutors/directory').set('x-user-role', 'PARENT').expect(401);
     // The Admin review screen keeps its own routes.
     await http().get(`/tutors/${an['x-user-id']}`).set(as('PARENT')).expect(403);
   });
@@ -399,5 +416,201 @@ describe('Tutor directory (docs/08 P3)', () => {
     const many = await directory({ ids: made.slice(0, 30).join(',') }).expect(200);
     expect(many.body).toMatchObject({ total: 30, pageSize: 50 });
     expect(many.body.items).toHaveLength(30);
+  });
+  describe('TimGiaSu (docs/10): guests, the listed price, the ward and the schedule match', () => {
+    const priceList = async (prices: object[], occurredAt = new Date()) => {
+      const event = createEvent('PriceListChanged', { prices } as EventData<'PriceListChanged'>, {
+        correlationId: randomUUID(),
+        occurredAt,
+      });
+      const directory = app.get(DirectoryService);
+      await app
+        .get(PrismaService)
+        .$transaction((tx) => directory.onPriceList(event as never, tx as never));
+    };
+    const price = (over: object) => ({
+      id: randomUUID(),
+      subject: 'Toán',
+      gradeFrom: 6,
+      gradeTo: 9,
+      mode: 'OFFLINE',
+      feeType: 'PER_SESSION',
+      amount: 250_000,
+      effectiveFrom: '2026-01-01',
+      ...over,
+    });
+    const pick = async (query: Record<string, string | number>, keep: string[]) =>
+      (
+        (await directory({ pageSize: 50, ...query }).expect(200)).body.items as {
+          tutorId: string;
+        }[]
+      )
+        .map((t) => t.tutorId)
+        .filter((id) => keep.includes(id));
+
+    it('a guest gets public fields only: the same no-leak rules as a signed-in family', async () => {
+      const list = await http().get('/tutors/directory').query({ pageSize: 50 }).expect(200);
+      const detail = await http().get(`/tutors/directory/${an['x-user-id']}`).expect(200);
+      for (const body of [list.body, detail.body]) {
+        const json = JSON.stringify(body);
+        for (const secret of Object.values(SECRET)) expect(json).not.toContain(secret);
+        for (const key of ['email', 'phone', 'file', 'number', 'bio', 'gpa', 'suggestedFee']) {
+          expect(json).not.toContain(`"${key}"`);
+        }
+      }
+      // A guest may not use a learning profile ("mine" needs an account).
+      await http().get('/tutors/directory').query({ slotsOf: 'mine' }).expect(401);
+    });
+
+    it('estimated fee from the copied price list; a price range filtered in the database', async () => {
+      const [a, b] = [an['x-user-id'], binh['x-user-id']];
+      const before = await http().get(`/tutors/directory/${a}`).expect(200);
+      expect(before.body.subjects[0].estimatedFee).toBeNull();
+      expect(before.body.estimatedFeeFrom).toBeNull();
+
+      await priceList([
+        price({ amount: 250_000 }),
+        // A newer price for the same key, already in force: it wins.
+        price({ amount: 270_000, effectiveFrom: '2026-06-01' }),
+        // Announced for later: not used yet.
+        price({ amount: 999_000, effectiveFrom: '2099-01-01' }),
+        price({ mode: 'ONLINE', amount: 200_000 }),
+        price({
+          subject: 'tiếng anh',
+          gradeFrom: 10,
+          gradeTo: 12,
+          mode: 'ONLINE',
+          amount: 320_000,
+        }),
+        price({
+          subject: 'Tiếng Anh',
+          gradeFrom: 10,
+          gradeTo: 12,
+          feeType: 'MONTHLY',
+          amount: 2_000_000,
+        }),
+      ]);
+      const detail = (await http().get(`/tutors/directory/${a}`).expect(200)).body;
+      expect(detail.subjects[0].estimatedFee).toEqual({
+        amount: 270_000,
+        feeType: 'PER_SESSION',
+        mode: 'OFFLINE',
+      });
+      expect(detail.estimatedFeeFrom).toBe(270_000);
+      const online = (await http().get(`/tutors/directory/${a}?mode=ONLINE`).expect(200)).body;
+      expect(online.subjects[0].estimatedFee.amount).toBe(200_000);
+      // Bình teaches online only: the online price, whatever the case of the subject.
+      const binhCard = (await directory({ ids: b }).expect(200)).body.items[0];
+      expect(binhCard.subjects[0].estimatedFee).toBeNull(); // OFFLINE asked by default
+      const binhOnline = (await directory({ ids: b, online: 'true' }).expect(200)).body.items[0];
+      expect(binhOnline.subjects[0].estimatedFee.amount).toBe(320_000);
+
+      expect(await pick({ feeMax: 280_000 }, [a, b])).toEqual([a]);
+      expect(await pick({ feeMin: 280_000 }, [a, b])).toEqual([]);
+      expect(await pick({ feeMin: 300_000, online: 'true' }, [a, b])).toEqual([b]);
+      expect(await pick({ feeMax: 210_000, mode: 'ONLINE' }, [a, b])).toEqual([a]);
+      expect(await pick({ feeMax: 280_000, grade: 11 }, [a, b])).toEqual([]);
+      await directory({ feeMin: 5, feeMax: 1 }).expect(400);
+
+      // An older list arriving late changes nothing; a newer one replaces the whole copy.
+      await priceList([price({ amount: 1 })], new Date(Date.now() - 3_600_000));
+      const still = await http().get(`/tutors/directory/${a}`).expect(200);
+      expect(still.body.estimatedFeeFrom).toBe(270_000);
+      await priceList([price({ amount: 240_000 })]);
+      const replaced = await http().get(`/tutors/directory/${a}`).expect(200);
+      expect(replaced.body.estimatedFeeFrom).toBe(240_000);
+    });
+
+    it('filters by ward: a Tutor of that ward or of the whole province', async () => {
+      const a = an['x-user-id'];
+      const whole = (
+        await tutor({
+          displayName: 'Cả tỉnh',
+          areas: [{ kind: 'LOCAL', provinceCode: 79, wardCode: null }],
+        })
+      )['x-user-id'];
+      expect((await pick({ provinceCode: 79, wardCode: 26740 }, [a, whole])).sort()).toEqual(
+        [a, whole].sort(),
+      );
+      expect(await pick({ provinceCode: 79, wardCode: 26734 }, [a, whole])).toEqual([whole]);
+      await directory({ wardCode: 26740 }).expect(400);
+    });
+
+    it('schedule match with the real free slots, sorted across pages', async () => {
+      // 12 Tutors of their own subject: every third is free Thursday evening, the others Monday.
+      const subject = `Sinh ${randomUUID().slice(0, 6)}`;
+      const made: string[] = [];
+      const base = Date.parse('2031-01-01T00:00:00Z');
+      for (let i = 0; i < 12; i++) {
+        const tutorId = randomUUID();
+        made.push(tutorId);
+        await app.get(PrismaService).tutorProfile.create({
+          data: {
+            tutorId,
+            kind: 'STUDENT',
+            displayName: `Gia sư Sinh ${i}`,
+            status: 'VERIFIED',
+            verifiedAt: new Date(base + i * 60_000),
+            subjects: { create: [{ subject, gradeFrom: 6, gradeTo: 9, status: 'VERIFIED' }] },
+            availability: {
+              create: [
+                i % 3 === 2
+                  ? { weekday: 4, startTime: '18:00', endTime: '21:00' }
+                  : { weekday: 1, startTime: '08:00', endTime: '10:00' },
+              ],
+            },
+          },
+        });
+      }
+      // One of the Thursday Tutors is busy every Thursday evening: no longer free then.
+      const busyOne = made[2];
+      for (let w = 0; w < 6; w++) {
+        const start = new Date(nextVn(4, '18:00').getTime() + (w - 1) * 7 * DAY);
+        await sessionChanged({
+          sessionId: randomUUID(),
+          classId: randomUUID(),
+          tutorId: busyOne,
+          startAt: start.toISOString(),
+          endAt: new Date(start.getTime() + 3 * HOUR).toISOString(),
+          status: 'SCHEDULED',
+          presentStudentIds: [],
+        });
+      }
+      const slots = '4@19:00-20:30,6@08:00-10:00';
+      const page = async (p: number) =>
+        (await directory({ subject, slots, sort: 'match', page: p, pageSize: 2 }).expect(200)).body;
+      const first = await page(1);
+      expect(first.total).toBe(12);
+      const thursday = made.filter((id, i) => i % 3 === 2 && id !== busyOne);
+      expect(first.items.map((t: { tutorId: string }) => t.tutorId)).toEqual(thursday.slice(0, 2));
+      expect(first.items[0].slotMatch).toEqual({ matched: 1, total: 2 });
+      const second = await page(2);
+      expect(second.items[0].tutorId).toBe(thursday[2]);
+      expect(second.items[1].slotMatch).toEqual({ matched: 0, total: 2 });
+      // The Tutor's profile says the same, and "mine" reads the learning profile.
+      const me = as('STUDENT');
+      learnerSlots.set(`${me['x-user-id']}|mine`, {
+        studentId: randomUUID(),
+        slots: [{ weekday: 4, start: '19:00', end: '20:30' }],
+      });
+      const profile = await http()
+        .get(`/tutors/directory/${thursday[0]}`)
+        .query({ slotsOf: 'mine' })
+        .set(me)
+        .expect(200);
+      expect(profile.body.slotMatch).toEqual({ matched: 1, total: 1 });
+      const busy = await http()
+        .get(`/tutors/directory/${busyOne}`)
+        .query({ slotsOf: 'mine' })
+        .set(me)
+        .expect(200);
+      expect(busy.body.slotMatch).toEqual({ matched: 0, total: 1 });
+      await http()
+        .get('/tutors/directory')
+        .query({ slotsOf: randomUUID() })
+        .set(as('PARENT'))
+        .expect(404);
+      await directory({ subject, sort: 'match' }).expect(400);
+    });
   });
 });
