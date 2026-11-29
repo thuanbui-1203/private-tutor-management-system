@@ -82,3 +82,18 @@ export type InvoiceStatus = z.infer<typeof InvoiceStatus>;
 
 export const PaymentMethod = z.enum(['CASH', 'BANK_TRANSFER', 'MOMO']);
 export type PaymentMethod = z.infer<typeof PaymentMethod>;
+
+/** A leave request's status (schedule-service, docs/08 §5.2, BR-SC-11). */
+export const LeaveStatus = z.enum(['PENDING_PARENT', 'ACCEPTED', 'REJECTED', 'CANCELLED']);
+export type LeaveStatus = z.infer<typeof LeaveStatus>;
+
+/** One Student's confirmation of a taught Session (schedule-service, docs/08 §5.2, C6). */
+export const ConfirmationStatus = z.enum([
+  'PENDING',
+  'CONFIRMED',
+  'AUTO_CONFIRMED',
+  'DISPUTED',
+  'UPHELD',
+  'DISMISSED',
+]);
+export type ConfirmationStatus = z.infer<typeof ConfirmationStatus>;

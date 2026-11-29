@@ -145,6 +145,8 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-}
       RATE_LIMIT_IP_PER_MINUTE: ${RATE_LIMIT_IP_PER_MINUTE:-600}
       RATE_LIMIT_USER_PER_MINUTE: ${RATE_LIMIT_USER_PER_MINUTE:-300}
+      # Public search without a token (docs/10), per IP, on top of the limit above.
+      RATE_LIMIT_GUEST_PER_MINUTE: ${RATE_LIMIT_GUEST_PER_MINUTE:-60}
     volumes:
       - ./infra/keys:/run/keys:ro
       - gateway-audit-spool:/var/lib/tms-gateway
@@ -232,6 +234,13 @@ services:
       PAYOUT_MODE: ${PAYOUT_MODE:-}
       PAYOUT_WEBHOOK_SECRET: ${PAYOUT_WEBHOOK_SECRET:-}
       SANDBOX_PUBLIC_URL: ${SANDBOX_PUBLIC_URL:-}
+      # "Gửi hóa đơn qua email" (docs/10): the same SMTP settings as identity-service.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-TMS <no-reply@tms.local>}
     ports: ['3006:3006']
 
   # Audit trail (ADR-0005): stores the gateway's Access records, serves /audit/** to Admins
@@ -270,6 +279,8 @@ services:
       FILE_DATA_KEY: ${FILE_DATA_KEY:-}
       # Bytes of files this service may hold; empty = 200 MB (docs/06 §5.8).
       FILE_QUOTA_BYTES: ${TUTOR_FILE_QUOTA_BYTES:-}
+      # docs/10 schedule match: a Student's free slots from their learning profile.
+      STUDENT_SERVICE_URL: http://student-service:3002
     ports: ['3009:3009']
 
   # The online classroom (docs/08 §5.1): Session notes, materials, assignments, submissions,

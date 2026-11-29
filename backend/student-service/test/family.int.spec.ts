@@ -532,6 +532,54 @@ describe('Student: family accounts and learner profile (docs/08 P2)', () => {
       await http().get(`/students/${id}/learning-profile`).set(account('PARENT')).expect(404);
     });
 
+    it('free weekly slots for the schedule match (docs/10): own, a child, never a stranger', async () => {
+      const { me, id } = await selfStudent();
+      const q = (h: Record<string, string>, studentId?: string) =>
+        `/internal/learners/free-slots?userId=${h['x-user-id']}&role=${h['x-user-role']}` +
+        (studentId ? `&studentId=${studentId}` : '');
+      // No profile yet: no slots, still the Student's own record ("mine").
+      expect((await http().get(q(me)).expect(200)).body).toEqual({ studentId: id, slots: [] });
+      await http().put(`/students/${id}/learning-profile`).set(me).send(profile).expect(200);
+      expect((await http().get(q(me)).expect(200)).body).toEqual({
+        studentId: id,
+        slots: [{ weekday: 2, start: '18:00', end: '20:00' }],
+      });
+      expect((await http().get(q(me, id)).expect(200)).body.slots).toHaveLength(1);
+      // A Parent names the child; a Parent without one, or a stranger, gets 404.
+      const parent = await parentWithProfile();
+      await http().get(q(parent)).expect(404);
+      await http().get(q(parent, id)).expect(404);
+      const code = (await http().post('/family/codes').set(me).send({ studentId: id })).body;
+      await http().post('/family/codes/accept').set(parent).send({ code: code.code }).expect(200);
+      expect((await http().get(q(parent, id)).expect(200)).body.studentId).toBe(id);
+      await http()
+        .get(q(account('STUDENT'), id))
+        .expect(404);
+      await http()
+        .get(q(as('TUTOR'), id))
+        .expect(404);
+      expect(
+        (
+          await http()
+            .get(q(as('STAFF'), id))
+            .expect(200)
+        ).body.slots,
+      ).toHaveLength(1);
+    });
+
+    it('/access says whether the Student is a minor (docs/10: a minor reads own Invoices)', async () => {
+      const minor = await selfStudent();
+      const adult = await selfStudent(`${year - 20}-01-01`);
+      const access = async (s: { me: Record<string, string>; id: string }) =>
+        (
+          await http()
+            .get(`/internal/students/${s.id}/access?userId=${s.me['x-user-id']}`)
+            .expect(200)
+        ).body;
+      expect(await access(minor)).toMatchObject({ relation: 'self', isPayer: false, minor: true });
+      expect(await access(adult)).toMatchObject({ relation: 'self', isPayer: true, minor: false });
+    });
+
     it('placement surveys are stored as answered, with who answered', async () => {
       const parent = await parentWithProfile();
       const child = (

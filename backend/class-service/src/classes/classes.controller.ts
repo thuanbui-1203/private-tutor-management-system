@@ -12,7 +12,16 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { CurrentUser, Public, Roles, ZodBody, type AuthUser } from '@tms/common';
+import {
+  CurrentUser,
+  GuestAllowed,
+  LearnerSlotsClient,
+  Public,
+  resolveSlots,
+  Roles,
+  ZodBody,
+  type AuthUser,
+} from '@tms/common';
 import { CatalogQuery, CatalogService } from './catalog.service';
 import { ClassesService, CreateClass, UpdateClass } from './classes.service';
 
@@ -22,19 +31,28 @@ const ListQuery = z.object({ status: z.enum(['OPEN', 'CLOSED']).optional() });
 @Roles('TUTOR', 'ADMIN', 'STAFF')
 @Controller('classes')
 export class ClassesController {
+  private readonly learners = new LearnerSlotsClient();
+
   constructor(
     private readonly classes: ClassesService,
     private readonly catalogue: CatalogService,
   ) {}
 
   /**
-   * The catalog of open Classes (docs/08 §4.1), for anyone signed in. Declared before ':id' so
-   * "catalog" is not read as an id.
+   * The catalog of open Classes (docs/08 §4.1), for anyone, guests included (docs/10: public
+   * fields only, the gateway rate-limits guests). With the Student's free slots (`slots`, or
+   * `slotsOf` = `mine` / a Student's id) each Class says how its weekly slots fit ("Khớp x/y"),
+   * and `sort=match` puts the best fit first. Declared before ':id' so "catalog" is no id.
    */
+  @GuestAllowed()
   @Roles('ADMIN', 'STAFF', 'TUTOR', 'PARENT', 'STUDENT')
   @Get('catalog')
-  catalog(@Query(new ZodBody(CatalogQuery)) query: CatalogQuery) {
-    return this.catalogue.catalog(query);
+  async catalog(
+    @CurrentUser() actor: AuthUser | undefined,
+    @Query(new ZodBody(CatalogQuery)) query: CatalogQuery,
+  ) {
+    const slots = await resolveSlots(this.learners, actor, query);
+    return this.catalogue.catalog(query, slots);
   }
 
   @Get()

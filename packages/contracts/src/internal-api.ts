@@ -134,6 +134,11 @@ export const InternalStudentAccessResponse = z.object({
    * may enroll or change the Student (docs/08 P1). Defaults to false, like isPayer.
    */
   addedRecord: z.boolean().default(false),
+  /**
+   * The Student is under 18 today (Vietnam date). A minor Student reads their own Invoices, never
+   * pays them (docs/10, "Học sinh dưới 18 tuổi xem học phí"). Defaults to false.
+   */
+  minor: z.boolean().default(false),
 });
 export type InternalStudentAccessResponse = z.infer<typeof InternalStudentAccessResponse>;
 
@@ -206,3 +211,22 @@ export const InternalStudentClassesResponse = z.object({
   classIds: z.array(Id),
 });
 export type InternalStudentClassesResponse = z.infer<typeof InternalStudentClassesResponse>;
+
+/**
+ * student-service `GET /internal/learners/free-slots?userId=&role=&studentId=`: a Student's free
+ * weekly slots from the learning profile (docs/08 §3.2), for the schedule match of the catalog and
+ * the Tutor directory (docs/10, "Khớp lịch"). Without `studentId` it is the caller's own Student
+ * (a STUDENT). The caller must be the Student, one of their Parents, a Tutor teaching them now, or
+ * the centre; anyone else gets 404. Times are Vietnam time (BR-SYS-02).
+ */
+export const InternalLearnerSlotsResponse = z.object({
+  studentId: Id,
+  slots: z.array(
+    z.object({
+      weekday: z.number().int().min(1).max(7),
+      start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    }),
+  ),
+});
+export type InternalLearnerSlotsResponse = z.infer<typeof InternalLearnerSlotsResponse>;

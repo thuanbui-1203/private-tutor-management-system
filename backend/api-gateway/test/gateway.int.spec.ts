@@ -16,7 +16,7 @@ import request from 'supertest';
 const EMULATOR = process.env.TEST_AUTH_EMULATOR ?? '127.0.0.1:9099';
 const PROJECT = 'demo-tms';
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://localhost:6379';
-const SERVICES = ['identity', 'student', 'class', 'schedule', 'billing', 'audit'] as const;
+const SERVICES = ['identity', 'student', 'class', 'schedule', 'billing', 'audit', 'tutor'] as const;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface Seen {
@@ -276,6 +276,34 @@ describe('API gateway (#8)', () => {
     await http().get('/api/nope').set(auth).expect(404);
   });
 
+  it('forwards public search without a token as a guest (docs/10), never a spoofed identity', async () => {
+    for (const path of ['/classes/catalog?subject=to', '/tutors/directory', '/price-list']) {
+      await http()
+        .get(`/api${path}`)
+        .set('x-user-id', randomUUID())
+        .set('x-user-role', 'ADMIN')
+        .expect(200);
+      expect(last().path).toBe(path);
+      expect(last().headers['x-user-id']).toBeUndefined();
+      expect(last().headers['x-user-role']).toBeUndefined();
+    }
+    const id = randomUUID();
+    await http().get(`/api/tutors/directory/${id}`).expect(200);
+    expect(last().service).toBe('tutor');
+    // Only reading is public; anything else still needs a token.
+    await http().post('/api/price-list').expect(401);
+    await http().get('/api/classes').expect(401);
+    await http().get('/api/tutors/me').expect(401);
+  });
+
+  it('authenticates a caller with a token on the public search as usual', async () => {
+    const { userId, idToken } = await account({ role: 'PARENT' });
+    await http().get('/api/classes/catalog').set('authorization', `Bearer ${idToken}`).expect(200);
+    expect(last().headers['x-user-id']).toBe(userId);
+    expect(last().headers['x-user-role']).toBe('PARENT');
+    await http().get('/api/classes/catalog').set('authorization', 'Bearer junk').expect(401);
+  });
+
   it('answers 502 when the service is down', async () => {
     const { idToken } = await account({ role: 'TUTOR' });
     const billing = upstreams[SERVICES.indexOf('billing')];
@@ -314,6 +342,34 @@ describe('API gateway rate limiting (#8)', () => {
       expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
     } finally {
       await app.close();
+    }
+  });
+
+  it('limits guests of the public search more tightly, per IP (docs/10)', async () => {
+    Object.assign(process.env, {
+      REDIS_URL,
+      RATE_LIMIT_PREFIX: `rl-test-${randomUUID()}`,
+      RATE_LIMIT_IP_PER_MINUTE: '100',
+      RATE_LIMIT_GUEST_PER_MINUTE: '2',
+      CLASS_SERVICE_URL: 'http://127.0.0.1:9', // nothing listens: 502 once past the limit
+    });
+    const { AppModule } = await import('../src/app.module');
+    const { configureApp } = await import('../src/app.setup');
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const app = moduleRef.createNestApplication({ bodyParser: false });
+    configureApp(app);
+    await app.init();
+    try {
+      const statuses: number[] = [];
+      for (let i = 0; i < 3; i++)
+        statuses.push((await request(app.getHttpServer()).get('/api/classes/catalog')).status);
+      expect(statuses.slice(0, 2).every((s) => s !== 429)).toBe(true);
+      expect(statuses[2]).toBe(429);
+      // A signed-in route is not counted against the guest budget.
+      expect((await request(app.getHttpServer()).get('/api/users/me')).status).toBe(401);
+    } finally {
+      await app.close();
+      delete process.env.RATE_LIMIT_GUEST_PER_MINUTE;
     }
   });
 });

@@ -249,3 +249,77 @@ model StoredFile {
   @@index([parentId])
   @@map("stored_files")
 }
+
+/// A leave request as schedule-service last published it (LeaveRequestChanged, docs/10): for the
+/// Tutor's home. Never the reason.
+model LeaveCopy {
+  leaveRequestId String   @id @map("leave_request_id") @db.Uuid
+  sessionId      String   @map("session_id") @db.Uuid
+  classId        String   @map("class_id") @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  status         String   @db.VarChar(20)
+  late           Boolean
+  sessionStartAt DateTime @map("session_start_at") @db.Timestamptz(6)
+  changedAt      DateTime @map("changed_at") @db.Timestamptz(6)
+
+  @@index([classId, sessionStartAt])
+  @@map("leave_copies")
+}
+
+/// A Session confirmation as schedule-service last published it (SessionConfirmationChanged,
+/// docs/10): for the Tutor's home. Never the dispute's reason.
+model ConfirmationCopy {
+  confirmationId String   @id @map("confirmation_id") @db.Uuid
+  sessionId      String   @map("session_id") @db.Uuid
+  classId        String   @map("class_id") @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  status         String   @db.VarChar(20)
+  dueAt          DateTime @map("due_at") @db.Timestamptz(6)
+  changedAt      DateTime @map("changed_at") @db.Timestamptz(6)
+
+  @@index([classId, status])
+  @@map("confirmation_copies")
+}
+
+/// One entry of a Student's activity timeline (docs/10, docs/02 §7): a Session held (with the
+/// Student's Attendance), a Session note, a material, an assignment given, work graded or returned,
+/// a leave request's status, a Session confirmation's status. `studentId` null: for the whole
+/// Class (shown to every member who was in it then). `key` makes every writer idempotent.
+model ActivityItem {
+  id         String   @id @default(uuid()) @db.Uuid
+  key        String   @unique @db.VarChar(200)
+  classId    String   @map("class_id") @db.Uuid
+  studentId  String?  @map("student_id") @db.Uuid
+  kind       String   @db.VarChar(30)
+  refId      String   @map("ref_id") @db.Uuid
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(6)
+  data       Json     @default("{}")
+  /// Copied from before the timeline existed: shown, never counted as unread.
+  backfilled Boolean  @default(false)
+
+  @@index([classId, occurredAt])
+  @@index([studentId, occurredAt])
+  @@index([refId])
+  @@map("activity_items")
+}
+
+/// An activity item one account has read (per viewing account: a Parent and their child each keep
+/// their own).
+model ActivityRead {
+  accountId String   @map("account_id") @db.Uuid
+  itemId    String   @map("item_id") @db.Uuid
+  readAt    DateTime @default(now()) @map("read_at") @db.Timestamptz(6)
+
+  @@id([accountId, itemId])
+  @@map("activity_reads")
+}
+
+/// Mark all as read: everything about this Student up to `readBefore` is read for the account.
+model ActivityReadMark {
+  accountId  String   @map("account_id") @db.Uuid
+  studentId  String   @map("student_id") @db.Uuid
+  readBefore DateTime @map("read_before") @db.Timestamptz(6)
+
+  @@id([accountId, studentId])
+  @@map("activity_read_marks")
+}

@@ -126,8 +126,44 @@ export class ReviewsService implements OnModuleInit {
     return rows.map((r) => r.studentId);
   }
 
+  /**
+   * Publishes SessionConfirmationChanged (docs/10) for each confirmation of the Session whose
+   * status or deadline changed since it was last published, whatever path changed it. Runs in
+   * the caller's transaction, with the Session locked.
+   */
+  async announce(tx: Tx, sessionId: string, at = new Date()): Promise<void> {
+    const changed = await tx.$queryRawUnsafe<
+      { id: string; class_id: string; student_id: string; status: string; due_at: Date }[]
+    >(
+      `SELECT id::text, class_id::text, student_id::text, status::text, due_at
+         FROM session_confirmations
+        WHERE session_id = $1::uuid
+          AND (announced_status IS DISTINCT FROM status OR announced_due IS DISTINCT FROM due_at)`,
+      sessionId,
+    );
+    for (const c of changed) {
+      await enqueueEvent(exec(tx), 'SessionConfirmationChanged', {
+        confirmationId: c.id,
+        sessionId,
+        classId: c.class_id,
+        studentId: c.student_id,
+        status: c.status as ConfirmationStatus,
+        dueAt: c.due_at.toISOString(),
+        changedAt: at.toISOString(),
+      });
+    }
+    if (changed.length > 0) {
+      await tx.$executeRawUnsafe(
+        `UPDATE session_confirmations SET announced_status = status, announced_due = due_at
+          WHERE id = ANY($1::uuid[])`,
+        changed.map((c) => c.id),
+      );
+    }
+  }
+
   /** Recomputes the Session's review status; publishes SessionReviewChanged when it changed. */
   async refresh(tx: Tx, s: Pick<Session, 'id' | 'classId' | 'reviewStatus'>): Promise<void> {
+    await this.announce(tx, s.id);
     const rows = await tx.sessionConfirmation.findMany({
       where: { sessionId: s.id },
       select: { status: true },

@@ -5,6 +5,7 @@ import { ClassesModule } from './classes/classes.module';
 import { DiscoveryModule } from './discovery/discovery.module';
 import { EnrollmentsModule } from './enrollments/enrollments.module';
 import { MatchingModule } from './matching/matching.module';
+import { PricingModule } from './pricing/pricing.controller';
 import { PrismaModule } from './prisma/prisma.module';
 import { PrismaService } from './prisma/prisma.service';
 
@@ -24,6 +25,7 @@ import { PrismaService } from './prisma/prisma.service';
     EnrollmentsModule,
     DiscoveryModule,
     MatchingModule,
+    PricingModule,
     // Test-only hooks for the end-to-end suite (#21); off unless E2E_HOOKS=true.
     ...(process.env.E2E_HOOKS === 'true' ? [E2eHooksModule] : []),
   ],

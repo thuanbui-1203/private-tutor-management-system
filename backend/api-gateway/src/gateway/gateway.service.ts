@@ -27,6 +27,7 @@ export class GatewayService implements OnApplicationShutdown {
     process.env.RATE_LIMIT_PREFIX ?? 'rl',
     Number(process.env.RATE_LIMIT_IP_PER_MINUTE ?? 600),
     Number(process.env.RATE_LIMIT_USER_PER_MINUTE ?? 300),
+    Number(process.env.RATE_LIMIT_GUEST_PER_MINUTE ?? 60),
   );
 
   /**
@@ -90,8 +91,13 @@ export class GatewayService implements OnApplicationShutdown {
     headers['x-correlation-id'] = correlationId;
     headers['x-forwarded-for'] = ip;
 
-    if (route.access !== 'public') {
-      const idToken = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
+    const idToken = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
+    if (route.access === 'guest' && !idToken) {
+      // A visitor without a token (docs/10): public fields only, a tighter limit per IP.
+      const byGuest = await this.limiter.forGuest(ip);
+      if (!byGuest.allowed)
+        return fail(429, 'too many requests', { 'retry-after': String(byGuest.retryAfter) });
+    } else if (route.access !== 'public') {
       if (!idToken) return fail(401, 'missing Firebase ID token');
       let user;
       try {

@@ -6,7 +6,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
+import { enqueueEvent, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
 import { isCentreRole, type AttendanceStatus } from '@tms/contracts';
 import { z } from 'zod';
 import type { LeaveRequest, Prisma, Session } from '../generated/prisma/client';
@@ -17,6 +17,23 @@ import { FamilyAccess } from './family-access';
 type Tx = Prisma.TransactionClient;
 const exec = (tx: Tx) => tx as unknown as SqlExecutor;
 const HOUR = 3_600_000;
+
+/**
+ * LeaveRequestChanged (docs/10): the request's status after a change, for academic-service's
+ * activity timeline and the Tutor's home. Never the reason.
+ */
+async function announceLeave(tx: Tx, l: LeaveRequest, sessionStart: Date, at: Date) {
+  await enqueueEvent(exec(tx), 'LeaveRequestChanged', {
+    leaveRequestId: l.id,
+    sessionId: l.sessionId,
+    classId: l.classId,
+    studentId: l.studentId,
+    status: l.status,
+    late: l.late,
+    sessionStartAt: sessionStart.toISOString(),
+    changedAt: at.toISOString(),
+  });
+}
 
 /** C4 / C5: a leave request sent this long before the start or earlier is on time (EXCUSED). */
 export const LEAVE_NOTICE_HOURS = 24;
@@ -144,6 +161,7 @@ export class LeaveService {
           submittedAt: now,
         },
       });
+      await announceLeave(tx, created, s.startsAt, now);
       await recordChange(exec(tx), {
         action: 'leave.submit',
         entityType: 'LeaveRequest',
@@ -283,6 +301,7 @@ export class LeaveService {
         });
       }
       const after = await tx.leaveRequest.findUniqueOrThrow({ where: { id: l.id } });
+      await announceLeave(tx, after, s.startsAt, now);
       await recordChange(exec(tx), {
         action: `leave.${to === 'ACCEPTED' ? 'approve' : to === 'REJECTED' ? 'reject' : 'cancel'}`,
         entityType: 'LeaveRequest',

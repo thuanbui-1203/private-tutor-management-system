@@ -12,3 +12,4 @@ export * from './paging';
 export * from './tms-common.module';
 export * from './zod-body.pipe';
 export * from './periods';
+export * from './schedule-match';

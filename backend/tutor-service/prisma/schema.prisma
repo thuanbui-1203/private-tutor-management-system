@@ -273,3 +273,30 @@ model TutorRating {
   @@index([tutorId, approvedAt])
   @@map("tutor_ratings")
 }
+
+/// A copy of the centre's listed price list (PriceListChanged from class-service, docs/10): the
+/// rows in force and the announced ones. The directory's "Học phí dự kiến" and its price filter
+/// read it, so no request calls class-service. Replaced whole by each newer event.
+model ListedPrice {
+  id            String   @id @db.Uuid
+  subject       String   @db.VarChar(50)
+  gradeFrom     Int      @map("grade_from") @db.SmallInt
+  gradeTo       Int      @map("grade_to") @db.SmallInt
+  /// OFFLINE or ONLINE.
+  mode          String   @db.VarChar(10)
+  /// PER_SESSION or MONTHLY.
+  feeType       String   @map("fee_type") @db.VarChar(20)
+  amount        Int
+  effectiveFrom DateTime @map("effective_from") @db.Date
+
+  @@index([subject])
+  @@map("listed_prices")
+}
+
+/// When the copied price list last changed: an older PriceListChanged never replaces a newer one.
+model ListedPriceVersion {
+  id        Int      @id
+  changedAt DateTime @map("changed_at") @db.Timestamptz(6)
+
+  @@map("listed_price_versions")
+}

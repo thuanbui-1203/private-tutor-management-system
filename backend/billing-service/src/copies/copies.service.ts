@@ -85,12 +85,19 @@ export class CopiesService implements OnModuleInit {
 
   async onStudent(event: EventEnvelope<'StudentCreated' | 'StudentUpdated'>, tx: SqlExecutor) {
     const { studentId, fullName, payerContact } = event.data;
-    const values = { fullName, payerContact };
-    await asTx(tx).studentSnapshot.upsert({
-      where: { studentId },
-      create: { studentId, ...values },
-      update: values,
-    });
+    // StudentCreated and StudentUpdated come on separate queues: the newest one wins, whatever
+    // order they arrive in (an older Payer contact must never come back, docs/10 invoice e-mail).
+    await tx.$executeRawUnsafe(
+      `INSERT INTO student_snapshots (student_id, full_name, payer_contact, changed_at, updated_at)
+       VALUES ($1::uuid, $2, $3::jsonb, $4::timestamptz, now())
+       ON CONFLICT (student_id) DO UPDATE SET full_name = EXCLUDED.full_name,
+         payer_contact = EXCLUDED.payer_contact, changed_at = EXCLUDED.changed_at, updated_at = now()
+       WHERE student_snapshots.changed_at IS NULL OR student_snapshots.changed_at <= EXCLUDED.changed_at`,
+      studentId,
+      fullName,
+      JSON.stringify(payerContact),
+      event.occurredAt,
+    );
   }
 
   /** BR-BI-09: a DROPPED Student keeps their charges; the status is informational here. */

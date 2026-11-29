@@ -37,7 +37,7 @@ Quan hệ suy ra từ ghi danh: giáo viên có lớp mà học sinh đã đư�
 _Tránh dùng_: chủ sở hữu học sinh, owner
 
 **Payer** – Người thanh toán:
-Người duy nhất của mỗi học sinh nhận và thanh toán hóa đơn. Với học sinh chưa đủ 18 tuổi là phụ huynh chính; với người học đã trưởng thành là chính học sinh đó.
+Người duy nhất của mỗi học sinh nhận và thanh toán hóa đơn. Với học sinh chưa đủ 18 tuổi là phụ huynh chính; với người học đã trưởng thành là chính học sinh đó. Học sinh dưới 18 tuổi vẫn **xem** được hóa đơn của chính mình (chỉ đọc, kể cả VietQR) nhưng không phải người thanh toán ([docs/10](docs/10-giao-dien.md)).
 _Tránh dùng_: Bill-to, customer, khách hàng
 
 **Anonymisation** – Ẩn danh:
@@ -261,3 +261,41 @@ _Tránh dùng_: Sign-off, review (đánh giá gia sư là việc khác), nghiệ
 **Centre console** – Bảng điều khiển trung tâm:
 Trang chủ của Giáo vụ (`/staff`) và Admin (`/admin/overview`): số yêu cầu học chờ ghép gia sư, buổi học thử sắp tới, phản ánh đang mở, hóa đơn quá hạn (kèm số tiền còn phải thu), hồ sơ gia sư và đánh giá gia sư chờ duyệt, mỗi mục dẫn tới màn xử lý. Mỗi service tự đếm phần của mình; bảng chỉ đếm và dẫn đường (BR-AU-04, docs/08 P7).
 _Tránh dùng_: Dashboard (một mình: dễ nhầm với dashboard Grafana), báo cáo
+
+### TimGiaSu: tìm kiếm công khai và màn hình mới ([docs/10](docs/10-giao-dien.md))
+
+**Guest** – Khách (chưa đăng nhập):
+Người mở trang công khai mà chưa đăng nhập. Chỉ đọc được bảng học phí niêm yết, catalog lớp và danh bạ gia sư (`GET /price-list`, `/classes/catalog`, `/tutors/directory[/{id}]`), chỉ các trường công khai, bị giới hạn số lần gọi theo IP (`RATE_LIMIT_GUEST_PER_MINUTE`). Bấm "Đăng ký học" hay "Gửi yêu cầu" thì phải đăng nhập.
+_Tránh dùng_: Anonymous user (trong tài liệu), khách hàng (là gia đình đã có tài khoản)
+
+**Price list** – Bảng học phí niêm yết (`PriceListEntry`):
+Bảng giá của trung tâm do Admin đặt: môn × khoảng khối × hình thức (`ONLINE` / `OFFLINE`) × loại phí (`PER_SESSION` / `MONTHLY`) → số tiền, có ngày áp dụng (`effectiveFrom`). Dòng đang áp dụng của một khóa là dòng có ngày áp dụng gần nhất không sau hôm nay. Giáo vụ chỉ xem. Không phải đơn giá công của gia sư (`PayRate`) và không thay học phí niêm yết của từng lớp.
+_Tránh dùng_: Biểu phí, giá gia sư, đơn giá
+
+**Estimated fee** – Học phí dự kiến:
+Số tiền mỗi buổi lấy từ bảng học phí niêm yết cho một môn đã duyệt của gia sư (theo khối và hình thức đang tìm), hiện trong danh bạ gia sư. Là giá niêm yết của trung tâm, không phải học phí đề xuất của gia sư (`suggestedFee`, không bao giờ công khai) hay công của gia sư.
+_Tránh dùng_: Giá của gia sư, học phí đề xuất
+
+**Schedule match** – Khớp lịch ("Khớp x/y khung giờ"):
+So khung giờ rảnh hằng tuần của học sinh (hồ sơ người học, hoặc gửi thẳng) với lịch của lớp hoặc lịch trống thực tế của gia sư. Với lớp: x trên y khung giờ hằng tuần của lớp nằm gọn trong giờ rảnh của em. Với gia sư: x trên y khung giờ rảnh của em có giờ trống thực tế của gia sư cùng thứ, trùng ít nhất 1 giờ (hoặc cả khung nếu ngắn hơn), trong 4 tuần tới. Sắp xếp theo mức khớp đúng trên mọi trang.
+_Tránh dùng_: Độ phù hợp (là `fit` của học thử), trùng lịch (BR-SC-01)
+
+**Activity timeline** – Dòng thời gian hoạt động (`ActivityItem`):
+Một danh sách, mới nhất trước, những gì xảy ra trong các lớp của một học sinh: buổi đã học (kèm điểm danh của em), nội dung buổi, tài liệu mới, bài tập được giao, bài đã chấm hoặc trả lại, đơn xin nghỉ và trạng thái, xác nhận buổi. Lọc theo lớp; đã xem / chưa xem tính riêng cho từng tài khoản đang xem (học sinh, mỗi phụ huynh). Không bao giờ có lý do xin nghỉ, lý do phản ánh hay dữ liệu của bạn cùng lớp.
+_Tránh dùng_: Feed, newsfeed, thông báo (là huy hiệu, bên dưới)
+
+**Notification badge** – Huy hiệu thông báo:
+Con số trên biểu tượng thông báo: với gia đình là số mục chưa xem trên dòng thời gian của từng em; với gia sư là số bài chờ chấm, đơn xin nghỉ mới của các buổi sắp tới và phản ánh đang mở (`GET /academic/notifications/badge`). Không có chat hay diễn đàn (liên hệ trực tiếp gia sư sẽ đưa giao dịch ra ngoài trung tâm).
+_Tránh dùng_: Tin nhắn, inbox
+
+**Grades page** – Bảng điểm (trang học tập):
+Theo từng lớp, các bài đã chấm của một học sinh kèm điểm, điểm quy về thang 10 và điểm trung bình; gia sư xem cả lớp (mỗi em một dòng). Khác "bảng điểm từng môn" của gia sư ở tutor-service (`transcript_entries`, minh chứng học lực của gia sư).
+_Tránh dùng_: Học bạ, sổ điểm
+
+**Tutor home** – Trang chủ gia sư:
+Một lần gọi (`GET /academic/tutor/home`) cho những gì gia sư cần trước tiên: buổi học hôm nay (link vào lớp, điểm danh, nội dung buổi đã ghi chưa), bài chờ chấm, đơn xin nghỉ mới và phản ánh, thẻ từng lớp; công tháng này ở `GET /billing/payroll/work/summary`.
+_Tránh dùng_: Dashboard gia sư (dễ nhầm với bảng điều khiển trung tâm)
+
+**Invoice e-mail** – Gửi hóa đơn qua email:
+Người thanh toán, Giáo vụ hoặc Admin gửi một hóa đơn đã phát hành tới email của người thanh toán: các dòng phí, tổng, đã trả, còn phải đóng, hạn, và ảnh VietQR về tài khoản trung tâm khi còn nợ. Tối đa 3 lần mỗi hóa đơn mỗi giờ; mỗi lần là một Change record. Học sinh dưới 18 xem hóa đơn của mình nhưng không gửi.
+_Tránh dùng_: Xuất PDF, tải hóa đơn

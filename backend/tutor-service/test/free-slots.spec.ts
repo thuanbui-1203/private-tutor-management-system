@@ -1,5 +1,5 @@
 /** Real free slots of a Tutor (docs/08 §4.1): weekly hours minus the Sessions already scheduled. */
-import { freeSlots } from '../src/directory/directory.service';
+import { freeSlots, tutorSlotMatch } from '../src/directory/directory.service';
 
 describe('freeSlots', () => {
   const now = new Date('2026-12-01T00:00:00Z'); // Tuesday 07:00 in Vietnam
@@ -56,5 +56,47 @@ describe('freeSlots', () => {
       ['09:00', '10:00'],
       ['11:00', '12:00'],
     ]);
+  });
+});
+
+describe('tutorSlotMatch (docs/10, "Khớp x/y khung giờ")', () => {
+  const free = (date: string, startTime: string, endTime: string, timezone: string) => ({
+    date,
+    weekday: new Date(`${date}T00:00:00Z`).getUTCDay() || 7,
+    startTime,
+    endTime,
+    timezone,
+  });
+
+  it('counts the free slots of the Student that meet the Tutor for an hour, in Vietnam time', () => {
+    const tutor = [free('2026-12-02', '18:00', '19:30', 'Asia/Ho_Chi_Minh')]; // Wednesday
+    expect(
+      tutorSlotMatch(
+        [
+          { weekday: 3, start: '18:30', end: '21:00' }, // 60 minutes together: matched
+          { weekday: 3, start: '19:00', end: '21:00' }, // 30 minutes only
+          { weekday: 4, start: '18:00', end: '19:30' }, // another day
+        ],
+        tutor,
+      ),
+    ).toEqual({ matched: 1, total: 3 });
+    // A slot shorter than an hour matches when it fits whole.
+    expect(tutorSlotMatch([{ weekday: 3, start: '18:15', end: '18:45' }], tutor)).toEqual({
+      matched: 1,
+      total: 1,
+    });
+  });
+
+  it('turns a Tutor abroad into Vietnam time first', () => {
+    // 20:00–22:00 in Tokyo (UTC+9) is 18:00–20:00 in Vietnam, the same Wednesday.
+    const tokyo = [free('2026-12-02', '20:00', '22:00', 'Asia/Tokyo')];
+    expect(tutorSlotMatch([{ weekday: 3, start: '18:00', end: '20:00' }], tokyo)).toEqual({
+      matched: 1,
+      total: 1,
+    });
+    expect(tutorSlotMatch([{ weekday: 3, start: '20:00', end: '22:00' }], tokyo)).toEqual({
+      matched: 0,
+      total: 1,
+    });
   });
 });

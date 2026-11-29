@@ -373,3 +373,26 @@ model LearningRequestStep {
   @@index([requestId, at])
   @@map("learning_request_steps")
 }
+
+/// The centre's listed price list (docs/10, "Học phí dự kiến"), set by the Admin: one amount per
+/// subject × grade range × mode × fee type, from a date. The row in force for a key is the one
+/// with the latest `effectiveFrom` on or before today (Vietnam date). Families see these prices,
+/// never a Tutor's pay (docs/08 C10). A Class keeps its own listed fee (`fee_amount`).
+model PriceListEntry {
+  id            String    @id @default(uuid()) @db.Uuid
+  subject       String    @db.VarChar(50)
+  gradeFrom     Int       @map("grade_from") @db.SmallInt
+  gradeTo       Int       @map("grade_to") @db.SmallInt
+  mode          ClassMode
+  feeType       FeeType   @map("fee_type")
+  /// VND per session (PER_SESSION) or per month (MONTHLY).
+  amount        Int
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+  createdBy     String    @map("created_by") @db.Uuid
+  updatedBy     String    @map("updated_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([subject])
+  @@map("price_list")
+}

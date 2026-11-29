@@ -3,10 +3,12 @@ import { z } from 'zod';
 import {
   AttendanceStatus,
   ClassKind,
+  ConfirmationStatus,
   EnrollmentStatus,
   FeeType,
   InvoiceKind,
   InvoiceStatus,
+  LeaveStatus,
   PaymentMethod,
   Role,
   SessionReviewStatus,
@@ -324,6 +326,75 @@ export const EVENT_CATALOG = {
     producer: 'schedule',
     consumers: ['billing'],
     data: z.object({ sessionId: Id, classId: Id, status: SessionReviewStatus }),
+  }),
+  /**
+   * A leave request was sent, decided or withdrawn (docs/08 §5.2, BR-SC-11), with its status after
+   * the change. academic-service shows it on the Student's activity timeline and on the Tutor's
+   * home (docs/10). The reason is never carried: only the centre and the Class's Tutor read it, on
+   * schedule-service's own screens.
+   */
+  LeaveRequestChanged: define({
+    routingKey: 'leave.changed',
+    producer: 'schedule',
+    consumers: ['academic'],
+    data: z.object({
+      leaveRequestId: Id,
+      sessionId: Id,
+      classId: Id,
+      studentId: Id,
+      status: LeaveStatus,
+      late: z.boolean(),
+      sessionStartAt: IsoDateTime,
+      /** When this status was reached (a backfill carries the original time). */
+      changedAt: IsoDateTime,
+    }),
+  }),
+  /**
+   * One Student's confirmation of a taught Session changed (docs/08 §5.2, C6): opened (PENDING,
+   * with its deadline), answered, confirmed by itself after 48 hours, reopened after a correction,
+   * or resolved by Staff. For the activity timeline and the Tutor's home (docs/10). The dispute's
+   * reason is never carried.
+   */
+  SessionConfirmationChanged: define({
+    routingKey: 'session.confirmation-changed',
+    producer: 'schedule',
+    consumers: ['academic'],
+    data: z.object({
+      confirmationId: Id,
+      sessionId: Id,
+      classId: Id,
+      studentId: Id,
+      status: ConfirmationStatus,
+      dueAt: IsoDateTime,
+      /** When this status was reached (a backfill carries the original time). */
+      changedAt: IsoDateTime,
+    }),
+  }),
+  /**
+   * The Admin changed the centre's listed price list (docs/10, "Học phí dự kiến"): the whole list
+   * as it stands, current and future rows, so a consumer replaces its copy at once. tutor-service
+   * shows the estimated fee in the Tutor directory and filters by it without calling class-service.
+   */
+  PriceListChanged: define({
+    routingKey: 'prices.changed',
+    producer: 'class',
+    consumers: ['tutor'],
+    data: z.object({
+      prices: z
+        .array(
+          z.object({
+            id: Id,
+            subject: z.string().trim().min(1).max(50),
+            gradeFrom: z.number().int().min(1).max(12),
+            gradeTo: z.number().int().min(1).max(12),
+            mode: z.enum(['OFFLINE', 'ONLINE']),
+            feeType: FeeType,
+            amount: Money.positive(),
+            effectiveFrom: IsoDate,
+          }),
+        )
+        .max(2000),
+    }),
   }),
   /**
    * Staff approved a family's rating of a Tutor (docs/08 §5.2, BR-TU-05): it becomes public in the

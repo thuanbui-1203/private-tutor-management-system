@@ -225,10 +225,11 @@ describe('Class: catalog, favourites and proposals to Parents (docs/08 P3)', () 
     ]);
     // Families only: nothing about the Tutor but their id, no fee history, no enrollments.
     expect(Object.keys(item)).not.toEqual(expect.arrayContaining(['chargeAbsent']));
-    // Anyone signed in may look; nobody without a role.
+    // Anyone signed in may look, and a guest too (docs/10: public search); a half identity no.
     for (const role of ['PARENT', 'TUTOR', 'STAFF', 'ADMIN'])
       await catalog({}, as(role)).expect(200);
-    await http().get('/classes/catalog').expect(401);
+    expect(ids(await http().get('/classes/catalog').expect(200))).toEqual([english, math9].sort());
+    await http().get('/classes/catalog').set('x-user-role', 'PARENT').expect(401);
   });
 
   it('filters by subject, grade, place, online / offline, weekday and time, and listed fee', async () => {

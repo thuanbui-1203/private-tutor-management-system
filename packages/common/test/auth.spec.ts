@@ -2,7 +2,7 @@ import { Controller, Get, type INestApplication } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AuthGuard, CurrentUser, Public, Roles, type AuthUser } from '../src';
+import { AuthGuard, CurrentUser, GuestAllowed, Public, Roles, type AuthUser } from '../src';
 
 @Controller()
 class ProbeController {
@@ -15,6 +15,13 @@ class ProbeController {
   @Get('any-role')
   anyRole(@CurrentUser() user: AuthUser) {
     return user;
+  }
+
+  @GuestAllowed()
+  @Roles('PARENT', 'STUDENT')
+  @Get('guest-ok')
+  guestOk(@CurrentUser() user?: AuthUser) {
+    return { user: user ?? null };
   }
 
   @Public()
@@ -73,6 +80,21 @@ describe('AuthGuard (X-User-Id / X-User-Role from the gateway)', () => {
 
   it('lets any signed-in role through a route without @Roles', async () => {
     await get('/any-role').set('x-user-id', TUTOR_ID).set('x-user-role', 'STUDENT').expect(200);
+  });
+
+  it('lets a guest (no X-User-* at all) through a @GuestAllowed route, without a user', async () => {
+    const res = await get('/guest-ok').expect(200);
+    expect(res.body).toEqual({ user: null });
+  });
+
+  it('still checks a signed-in caller of a @GuestAllowed route', async () => {
+    await get('/guest-ok').set('x-user-id', TUTOR_ID).set('x-user-role', 'TUTOR').expect(403);
+    await get('/guest-ok').set('x-user-role', 'PARENT').expect(401);
+    const res = await get('/guest-ok')
+      .set('x-user-id', TUTOR_ID)
+      .set('x-user-role', 'PARENT')
+      .expect(200);
+    expect(res.body.user).toEqual({ id: TUTOR_ID, role: 'PARENT' });
   });
 
   it('skips authentication on @Public routes', async () => {

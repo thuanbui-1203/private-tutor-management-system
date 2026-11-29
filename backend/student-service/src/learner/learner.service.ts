@@ -121,6 +121,31 @@ export class LearnerService {
     return surveyView(survey);
   }
 
+  /**
+   * GET /internal/learners/free-slots (InternalLearnerSlotsResponse): the free weekly slots of a
+   * Student the caller may read (the Student, a Parent, a Tutor teaching them now, the centre), for
+   * the schedule match of the catalog and the Tutor directory (docs/10). Without `studentId` it is
+   * the calling Student's own record. Anyone else, or no record: 404.
+   */
+  async freeSlotsFor(actor: AuthUser, studentId?: string) {
+    let id = studentId;
+    if (!id) {
+      if (actor.role !== 'STUDENT') throw new NotFoundException('student not found');
+      const own = await this.prisma.student.findFirst({
+        where: { userId: actor.id, anonymisedAt: null },
+        select: { id: true },
+      });
+      if (!own) throw new NotFoundException('student not found');
+      id = own.id;
+    }
+    await this.readable(actor, id);
+    const profile = await this.prisma.learningProfile.findUnique({ where: { studentId: id } });
+    const slots = ((profile?.freeSlots ?? []) as { weekday: number; start: string; end: string }[])
+      .filter((s) => s && typeof s.weekday === 'number' && s.start < s.end)
+      .map((s) => ({ weekday: s.weekday, start: s.start, end: s.end }));
+    return { studentId: id, slots };
+  }
+
   // ---------------------------------------------------------------- helpers
 
   private profileView(student: StudentRecord, p: LearningProfile | null) {

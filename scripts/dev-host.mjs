@@ -93,6 +93,10 @@ const APPS = {
       PAYOUT_MODE: env('PAYOUT_MODE', 'sandbox'),
       PAYOUT_WEBHOOK_SECRET: env('PAYOUT_WEBHOOK_SECRET', 'local-dev-only-payroll-webhook-secret'),
       SANDBOX_PUBLIC_URL: FRONTEND,
+      // "Gửi hóa đơn qua email" (docs/10): Mailpit, like identity-service.
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: '1025',
+      SMTP_FROM: 'TMS <no-reply@tms.local>',
     },
   },
   audit: {
@@ -116,6 +120,7 @@ const APPS = {
       FIREBASE_DATABASE_URL: 'http://127.0.0.1:9002?ns=demo-tms-default-rtdb',
       FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:9002',
       FILE_DATA_KEY: env('FILE_DATA_KEY'),
+      STUDENT_SERVICE_URL: at(3002),
     },
   },
   academic: {

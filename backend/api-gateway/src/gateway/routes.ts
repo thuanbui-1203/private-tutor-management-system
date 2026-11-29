@@ -11,7 +11,12 @@ export type Access =
   /** A valid ID token without a role yet (Tutor self-signup); the token is forwarded. */
   | 'token-only'
   /** A valid ID token with `userId` + `role` claims (everything else). */
-  | 'role';
+  | 'role'
+  /**
+   * Public search (docs/10): a visitor without any token is forwarded as a guest (no X-User-*,
+   * rate-limited per IP more tightly); a caller with a token is authenticated as for `role`.
+   */
+  | 'guest';
 
 export type Resolution =
   | { kind: 'service'; service: ServiceKey; access: Access }
@@ -27,6 +32,10 @@ const EXCEPTIONS: { method?: string; pattern: RegExp; service: ServiceKey; acces
     access: 'token-only',
   },
   { method: 'POST', pattern: /^\/auth\/register$/, service: 'identity', access: 'token-only' },
+  // Public search (docs/10): the catalog, the Tutor directory and the listed price list.
+  { method: 'GET', pattern: /^\/classes\/catalog$/, service: 'class', access: 'guest' },
+  { method: 'GET', pattern: /^\/price-list$/, service: 'class', access: 'guest' },
+  { method: 'GET', pattern: /^\/tutors\/directory(\/[^/]+)?$/, service: 'tutor', access: 'guest' },
   { pattern: /^\/students\/[^/]+\/classes$/, service: 'class', access: 'role' },
   { pattern: /^\/students\/[^/]+\/attendance$/, service: 'schedule', access: 'role' },
   { method: 'GET', pattern: /^\/calendar\/[^/]+\.ics$/, service: 'schedule', access: 'public' },
@@ -58,6 +67,7 @@ const BY_PREFIX: Record<string, ServiceKey | 'not-implemented'> = {
   parents: 'student',
   family: 'student', // family link codes (docs/08 §3.1)
   classes: 'class', // includes the catalog, /classes/catalog (docs/08 §4.1)
+  'price-list': 'class', // the centre's listed price list (docs/10)
   favourites: 'class', // a family's favourite Classes and Tutors (docs/08 §4.1)
   proposals: 'class', // "Gửi đề xuất cho phụ huynh" (docs/08 §4.1)
   'learning-requests': 'class', // docs/08 §4.2

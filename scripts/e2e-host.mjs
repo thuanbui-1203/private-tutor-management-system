@@ -73,6 +73,13 @@ const APPS = {
       PAYOUT_WEBHOOK_SECRET: 'e2e-only-payroll-webhook-secret-0000',
       SANDBOX_PUBLIC_URL: onHost(25173),
       ATTENDANCE_EDIT_WINDOW_HOURS: '-24',
+      // "Gửi hóa đơn qua email" (docs/10): the e2e stack's own Mailpit.
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: '21025',
+      SMTP_FROM: 'TimGiaSu <no-reply@tms.local>',
+      BILLING_BANK_BIN: '970436',
+      BILLING_BANK_ACCOUNT: '0011000000000',
+      BILLING_BANK_ACCOUNT_NAME: 'TRUNG TAM E2E',
     },
   },
   audit: {
@@ -97,6 +104,7 @@ const APPS = {
       FIREBASE_DATABASE_URL: 'http://127.0.0.1:29002?ns=demo-tms-default-rtdb',
       FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:29002',
       FILE_DATA_KEY: 'ZTJlLWZpbGUta2V5LW9ubHktMzItYnl0ZXMtbG9uZyE=',
+      STUDENT_SERVICE_URL: onHost(23002),
     },
   },
   academic: {
@@ -231,7 +239,7 @@ for (const name of Object.keys(APPS)) {
 }
 await must(compose('build', 'firebase-emulator'), 'building the emulator');
 await must(
-  compose('up', '-d', '--wait', 'postgres', 'rabbitmq', 'redis', 'firebase-emulator'),
+  compose('up', '-d', '--wait', 'postgres', 'rabbitmq', 'redis', 'mailpit', 'firebase-emulator'),
   'starting infrastructure',
 );
 for (const name of Object.keys(APPS).filter((n) => APPS[n].env.DATABASE_URL)) {
