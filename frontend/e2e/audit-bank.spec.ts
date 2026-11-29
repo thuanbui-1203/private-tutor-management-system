@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createUser, meOf, signIn, stubApi, type Role, type TestUser } from './support';
 
-const POLICY = '2026-11-22';
+const POLICY = '2026-11-29';
 const AN = '11111111-1111-4111-8111-111111111111';
 const CORR = '99999999-9999-4999-8999-999999999999';
 
@@ -68,6 +68,11 @@ test('a Tutor cannot save bank details without ticking consent; with it the body
   await expect(main(page).getByText('Chưa lưu tài khoản ngân hàng nào.')).toBeVisible();
   await expect(main(page).getByTestId('consent-text')).toContainText(
     `Phiên bản điều khoản: ${POLICY}`,
+  );
+  // The account receives the centre's pay; tuition never goes there (docs/08 C10).
+  await expect(main(page).getByTestId('consent-text')).toContainText('tiền công dạy');
+  await expect(main(page).getByTestId('consent-text')).toContainText(
+    'luôn chuyển vào tài khoản của trung tâm',
   );
 
   await page.getByLabel('Ngân hàng', { exact: true }).selectOption('970436');
@@ -144,10 +149,10 @@ test('the paying Parent withdraws consent after confirming and then only sees th
   expect(api.find('DELETE', '/billing/bank-account/consent')).toHaveLength(1);
 });
 
-test('a Tutor sees Payer accounts: full while consented, masked after withdrawal', async ({
+test('the Admin sees Payer accounts: full while consented, masked after withdrawal', async ({
   page,
 }) => {
-  await as('TUTOR', page, {
+  await as('ADMIN', page, {
     'GET /billing/bank-accounts': {
       body: [
         { ...account(), ownerId: 'o1', ownerRole: 'PARENT', accountNumber: '0123456789012' },

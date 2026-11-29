@@ -17,6 +17,7 @@ import { EnrollmentsService } from '../src/enrollments/enrollments.service';
 import { LifecycleService } from '../src/invoices/lifecycle.service';
 import { PaymentsService } from '../src/payments/payments.service';
 import { crc16 } from '../src/payments/vietqr';
+import { BANK_POLICY_VERSION } from '../src/bank/bank-accounts.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { as, createTestDb, type TestDb } from './support';
 
@@ -76,9 +77,11 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
     await prisma().$transaction((tx) => handlerFor(type)(event as never, tx as never));
   }
 
+  // The Class's Tutor: sees no tuition (docs/08 C10). Staff collect the money.
   const tutor = as('TUTOR');
   const tutorId = tutor['x-user-id'];
-  const me = { id: tutorId, role: 'TUTOR' } as AuthUser;
+  const staff = as('STAFF');
+  const me = { id: staff['x-user-id'], role: 'STAFF' } as AuthUser;
   let classId: string;
   beforeAll(async () => {
     classId = randomUUID();
@@ -128,7 +131,7 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
     });
     return { studentId: s, invoice };
   }
-  const pay = (invoiceId: string, amount: number, who: Record<string, string> = tutor) =>
+  const pay = (invoiceId: string, amount: number, who: Record<string, string> = staff) =>
     http()
       .post(`/billing/invoices/${invoiceId}/payments`)
       .set(who)
@@ -171,8 +174,8 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
         invoiceStatus: 'PAID',
       },
     ]);
-    // Only the Tutor of the Student or Admin record money; never on a draft.
-    await pay(invoice.id, 1, as('TUTOR')).expect(404);
+    // Only the centre records money, never a Tutor (docs/08 C10); never on a draft.
+    await pay(invoice.id, 1, tutor).expect(403);
     await pay(invoice.id, 1, as('PARENT')).expect(403);
     const draftOwner = await student();
     await attend(draftOwner, '2028-09-02');
@@ -180,7 +183,7 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
     await pay(draft.id, 1).expect(409);
     await http()
       .post(`/billing/invoices/${invoice.id}/payments`)
-      .set(tutor)
+      .set(staff)
       .send({ amount: 1, method: 'CASH', paidAt: '2099-01-01T00:00:00Z' })
       .expect(422);
   });
@@ -256,12 +259,13 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
     const first = await pay(invoice.id, 150_000).expect(201);
     await http()
       .post(`/billing/payments/${first.body.payment.id}/reversal`)
-      .set(tutor)
+      .set(staff)
       .send({ reason: 'Ghi nhầm' })
       .expect(201);
     await pay(invoice.id, 100_000).expect(201);
-    const res = await http().get(`/billing/invoices/${invoice.id}`).set(tutor).expect(200);
+    const res = await http().get(`/billing/invoices/${invoice.id}`).set(staff).expect(200);
     expect(res.body).toMatchObject({ total: 400_000, paid: 100_000, outstanding: 300_000 });
+    await http().get(`/billing/invoices/${invoice.id}`).set(tutor).expect(403);
     expect(
       res.body.payments.map((p: { kind: string; amount: number }) => [p.kind, p.amount]),
     ).toEqual([
@@ -328,7 +332,7 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
     });
   });
 
-  it('balance: what is still owed, for the Tutor and the Payer only', async () => {
+  it('balance: what is still owed, for the centre and the Payer only', async () => {
     const studentId = await student();
     const a = await issued('2028-10', 2, studentId); // 400,000
     const b = await issued('2028-11', 1, studentId); // 200,000
@@ -349,10 +353,10 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
         outstanding: 250_000,
       }),
     ]);
-    await http().get(`/billing/students/${studentId}/balance`).set(tutor).expect(200);
+    await http().get(`/billing/students/${studentId}/balance`).set(staff).expect(200);
     await http().get(`/billing/students/${studentId}/balance`).set(secondary).expect(404);
-    await http().get(`/billing/students/${studentId}/balance`).set(as('TUTOR')).expect(404);
-    await http().get(`/billing/students/${randomUUID()}/balance`).set(tutor).expect(404);
+    await http().get(`/billing/students/${studentId}/balance`).set(tutor).expect(403);
+    await http().get(`/billing/students/${randomUUID()}/balance`).set(staff).expect(404);
   });
 
   it("the Payer lists their child's issued invoices, paid ones included; others get 404", async () => {
@@ -370,76 +374,77 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
       [open.invoice.id, 'ISSUED'],
       [paid.invoice.id, 'PAID'],
     ]);
-    await http().get(`/billing/students/${studentId}/invoices`).set(tutor).expect(200);
+    await http().get(`/billing/students/${studentId}/invoices`).set(staff).expect(200);
     await http().get(`/billing/students/${studentId}/invoices`).set(secondary).expect(404);
-    await http().get(`/billing/students/${studentId}/invoices`).set(as('TUTOR')).expect(404);
+    await http().get(`/billing/students/${studentId}/invoices`).set(tutor).expect(403);
   });
 
-  it('revenue: billed by month of service, collected by month received; a Tutor sees only their own', async () => {
-    // Two Tutors of their own, so other tests' Students do not show up in the numbers.
-    async function tutorWithStudent(fee: number, sessions: string[]) {
-      const t = as('TUTOR');
-      const cls = randomUUID();
-      await deliver('ClassCreated', {
-        classId: cls,
-        tutorId: t['x-user-id'],
-        feeType: 'PER_SESSION',
-        feeAmount: fee,
-        chargeAbsent: true,
-        effectiveFrom: '2026-01',
-      });
-      const s = await student(t['x-user-id']);
-      for (const d of sessions) await attend(s, d, 'PRESENT', cls);
-      return { headers: t, actor: { id: t['x-user-id'], role: 'TUTOR' } as AuthUser, studentId: s };
-    }
-    const mine = await tutorWithStudent(200_000, ['2029-01-05', '2029-01-12']); // 400,000
-    const theirs = await tutorWithStudent(300_000, ['2029-01-06']); // 300,000
+  it("revenue: billed by month of service, collected by month received; the Admin's only", async () => {
+    // The Admin sees the whole centre, other tests' Invoices included: compare before / after.
+    const report = async () =>
+      (
+        await http()
+          .get('/billing/reports/revenue')
+          .query({ from: '2029-01', to: '2029-03' })
+          .set(as('ADMIN'))
+          .expect(200)
+      ).body.months as { period: string; billed: number; collected: number }[];
+    const cls = randomUUID();
+    await deliver('ClassCreated', {
+      classId: cls,
+      tutorId: randomUUID(),
+      feeType: 'PER_SESSION',
+      feeAmount: 200_000,
+      chargeAbsent: true,
+      effectiveFrom: '2026-01',
+    });
+    const s = await student();
+    for (const d of ['2029-01-05', '2029-01-12']) await attend(s, d, 'PRESENT', cls); // 400,000
     await app.get(LifecycleService).closeMonth(vn('2029-02-01T00:01:00'));
-    const invoiceOf = (studentId: string) =>
-      prisma().invoice.findFirstOrThrow({ where: { studentId, period: '2029-01' } });
-    const myInvoice = await invoiceOf(mine.studentId);
-    const theirInvoice = await invoiceOf(theirs.studentId);
+    const invoice = await prisma().invoice.findFirstOrThrow({
+      where: { studentId: s, period: '2029-01' },
+    });
+    expect(invoice.total).toBe(400_000);
+    const before = await report();
     const p = await payments().record(
-      mine.actor,
-      myInvoice.id,
+      me,
+      invoice.id,
       { amount: 300_000, method: 'CASH' },
       vn('2029-02-03T10:00:00'),
     );
-    await payments().reverse(mine.actor, p.payment.id, { reason: 'x' }, vn('2029-03-01T09:00:00'));
+    await payments().reverse(me, p.payment.id, { reason: 'x' }, vn('2029-03-01T09:00:00'));
     await payments().record(
-      mine.actor,
-      myInvoice.id,
+      me,
+      invoice.id,
       { amount: 100_000, method: 'CASH' },
       vn('2029-03-01T10:00:00'),
     );
-    await payments().record(
-      theirs.actor,
-      theirInvoice.id,
-      { amount: 300_000, method: 'CASH' },
-      vn('2029-02-04T10:00:00'),
-    );
 
-    const report = await http()
-      .get('/billing/reports/revenue')
-      .query({ from: '2029-01', to: '2029-03' })
-      .set(mine.headers)
-      .expect(200);
-    expect(report.body.months).toEqual([
-      { period: '2029-01', billed: 400_000, collected: 0 },
-      { period: '2029-02', billed: 0, collected: 300_000 },
-      { period: '2029-03', billed: 0, collected: -300_000 + 100_000 },
+    expect(before[0].billed).toBeGreaterThanOrEqual(400_000);
+    const after = await report();
+    expect(
+      after.map((m, i) => [
+        m.period,
+        m.billed - before[i].billed,
+        m.collected - before[i].collected,
+      ]),
+    ).toEqual([
+      ['2029-01', 0, 0],
+      ['2029-02', 0, 300_000],
+      ['2029-03', 0, -300_000 + 100_000],
     ]);
-    const all = await http()
-      .get('/billing/reports/revenue')
-      .query({ from: '2029-01', to: '2029-03' })
-      .set(as('ADMIN'))
-      .expect(200);
-    expect(all.body.months[0].billed).toBeGreaterThanOrEqual(700_000);
-    expect(all.body.months[1].collected).toBeGreaterThanOrEqual(600_000);
+    // Not a Tutor's (docs/08 C10), not Staff work (C2).
+    for (const who of [tutor, staff]) {
+      await http()
+        .get('/billing/reports/revenue')
+        .query({ from: '2029-01', to: '2029-03' })
+        .set(who)
+        .expect(403);
+    }
     await http()
       .get('/billing/reports/revenue')
       .query({ from: '2029-03', to: '2029-01' })
-      .set(tutor)
+      .set(as('ADMIN'))
       .expect(400);
   });
 
@@ -447,11 +452,11 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
     const { invoice } = await issued('2029-05');
     await pay(invoice.id, 100_000).expect(201);
     delete process.env.BILLING_BANK_BIN;
-    await http().get(`/billing/invoices/${invoice.id}/qr`).set(tutor).expect(503);
+    await http().get(`/billing/invoices/${invoice.id}/qr`).set(staff).expect(503);
     process.env.BILLING_BANK_BIN = '970436';
     process.env.BILLING_BANK_ACCOUNT = '0011001234567';
     process.env.BILLING_BANK_ACCOUNT_NAME = 'NGUYEN VAN GIAO';
-    const res = await http().get(`/billing/invoices/${invoice.id}/qr`).set(tutor).expect(200);
+    const res = await http().get(`/billing/invoices/${invoice.id}/qr`).set(staff).expect(200);
     const code = `TMS ${invoice.id.slice(0, 8).toUpperCase()}`;
     expect(res.body).toMatchObject({ amount: 300_000, bankBin: '970436', description: code });
     const payload: string = res.body.payload;
@@ -466,7 +471,7 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
     expect(payload.slice(-4)).toBe(crc16(payload.slice(0, -4)));
     expect(crc16('123456789')).toBe('29B1'); // CRC-16/CCITT-FALSE check value
     await pay(invoice.id, 300_000).expect(201);
-    await http().get(`/billing/invoices/${invoice.id}/qr`).set(tutor).expect(409); // paid
+    await http().get(`/billing/invoices/${invoice.id}/qr`).set(staff).expect(409); // paid
   });
 
   it('GET /internal/students/{id}/open-invoices lists what is not yet PAID or VOID', async () => {
@@ -502,15 +507,15 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
     const { body } = await pay(invoice.id, 100_000).expect(201);
     await http()
       .post(`/billing/payments/${body.payment.id}/reversal`)
-      .set(tutor)
+      .set(staff)
       .send({ reason: 'Ghi nhầm' })
       .expect(201);
 
     const [paid] = await changeRecords(body.payment.id);
     expect(paid).toMatchObject({
       action: 'payment.record',
-      actor_id: tutorId,
-      actor_role: 'TUTOR',
+      actor_id: staff['x-user-id'],
+      actor_role: 'STAFF',
     });
     expect(paid.changes).toMatchObject({
       amount: { to: 100000 },
@@ -526,8 +531,10 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
     expect(all.map((r) => r.action)).toEqual(['payment.record', 'payment.reverse']);
   });
 
-  it("VietQR pays into the Tutor's own account while their consent is active, else BILLING_BANK_*", async () => {
-    const { invoice } = await issued('2030-06');
+  it("VietQR always pays into the centre's account (docs/08 C10), even when the Tutor consented to theirs", async () => {
+    const { invoice, studentId } = await issued('2030-06');
+    const payer = as('PARENT');
+    access.set(`${studentId}:${payer['x-user-id']}`, ['primary-parent', true]);
     process.env.BILLING_BANK_BIN = '970436';
     process.env.BILLING_BANK_ACCOUNT = '0011001234567';
     process.env.BILLING_BANK_ACCOUNT_NAME = 'TRUNG TAM';
@@ -539,35 +546,33 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
         accountNumber: '9988776655',
         accountName: 'NGUYEN VAN GIAO',
         consent: true,
-        policyVersion: '2026-11-22',
+        policyVersion: BANK_POLICY_VERSION,
       })
       .expect(200);
-    const own = await http().get(`/billing/invoices/${invoice.id}/qr`).set(tutor).expect(200);
-    expect(own.body).toMatchObject({
-      bankBin: '970422',
-      accountNumber: '9988776655',
-      accountName: 'NGUYEN VAN GIAO',
-    });
-    expect(own.body.payload).toContain('01109988776655');
-    // Staff never see a full bank account number (docs/08 C2); the Admin still may.
-    await http().get(`/billing/invoices/${invoice.id}/qr`).set(as('STAFF')).expect(403);
-    await http().get(`/billing/invoices/${invoice.id}/qr`).set(as('ADMIN')).expect(200);
-
-    // The centre pays its Tutors: tuition never goes to a Tutor directly (docs/07 §6).
-    process.env.PAYOUT_MODE = 'sandbox';
-    try {
-      const centre = await http().get(`/billing/invoices/${invoice.id}/qr`).set(tutor).expect(200);
-      expect(centre.body).toMatchObject({ bankBin: '970436', accountNumber: '0011001234567' });
-    } finally {
-      delete process.env.PAYOUT_MODE;
+    const centre = { bankBin: '970436', accountNumber: '0011001234567', accountName: 'TRUNG TAM' };
+    // With and without PAYOUT_MODE: the same centre account, for every role that may ask.
+    for (const mode of [undefined, 'sandbox']) {
+      if (mode) process.env.PAYOUT_MODE = mode;
+      try {
+        for (const who of [payer, staff, as('ADMIN')]) {
+          const qr = await http().get(`/billing/invoices/${invoice.id}/qr`).set(who).expect(200);
+          expect(qr.body).toMatchObject(centre);
+          expect(qr.body.payload).toContain('01130011001234567');
+          expect(JSON.stringify(qr.body)).not.toContain('9988776655');
+        }
+      } finally {
+        delete process.env.PAYOUT_MODE;
+      }
     }
-
-    await http().delete('/billing/bank-account/consent').set(tutor).expect(200);
-    const fallback = await http().get(`/billing/invoices/${invoice.id}/qr`).set(tutor).expect(200);
-    expect(fallback.body).toMatchObject({ bankBin: '970436', accountNumber: '0011001234567' });
+    // The Tutor sees nothing of the family's money.
+    await http().get(`/billing/invoices/${invoice.id}/qr`).set(tutor).expect(403);
+    // No centre account: 503 as before, never the Tutor's.
+    delete process.env.BILLING_BANK_ACCOUNT;
+    await http().get(`/billing/invoices/${invoice.id}/qr`).set(payer).expect(503);
+    process.env.BILLING_BANK_ACCOUNT = '0011001234567';
   });
 
-  it('one centre Student, two Tutors: who sees the shared Invoice, for each of the five roles (docs/08 P1)', async () => {
+  it('one centre Student, two Tutors: who sees the Invoice, for each of the five roles (docs/08 P1, C10)', async () => {
     const english = as('TUTOR');
     const englishClass = randomUUID();
     await deliver('ClassCreated', {
@@ -608,31 +613,48 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
       (await http().get(`/billing/invoices?studentId=${studentId}`).set(who).expect(200)).body.map(
         (i: { id: string }) => i.id,
       );
-    for (const who of [as('ADMIN'), as('STAFF'), tutor, english]) {
-      await http().get(`/billing/invoices/${invoice.id}`).set(who).expect(200);
+    // The centre sees the whole Invoice: both lines, the total, what is owed.
+    for (const who of [as('ADMIN'), staff]) {
+      const seen = (await http().get(`/billing/invoices/${invoice.id}`).set(who).expect(200)).body;
+      expect(seen).toMatchObject({ total: 350_000, outstanding: 350_000 });
+      expect(seen.items).toHaveLength(2);
       expect(await listed(who)).toEqual([invoice.id]);
       await http().get(`/billing/students/${studentId}/invoices`).set(who).expect(200);
       await http().get(`/billing/students/${studentId}/balance`).set(who).expect(200);
     }
-    await http().get(`/billing/invoices/${invoice.id}`).set(parent).expect(200);
+    // The Payer sees it as before.
+    const own = (await http().get(`/billing/invoices/${invoice.id}`).set(parent).expect(200)).body;
+    expect(own).toMatchObject({ total: 350_000, outstanding: 350_000 });
+    expect(own.items).toHaveLength(2);
     await http().get(`/billing/students/${studentId}/balance`).set(parent).expect(200);
-    for (const who of [secondary, self, stranger, former, as('PARENT'), as('STUDENT')]) {
+    await http().get(`/billing/students/${studentId}/invoices`).set(parent).expect(200);
+    for (const who of [secondary, self, as('PARENT'), as('STUDENT')]) {
       await http().get(`/billing/invoices/${invoice.id}`).set(who).expect(404);
-    }
-    expect(await listed(stranger)).toEqual([]);
-    expect(await listed(former)).toEqual([]);
-    for (const who of [stranger, secondary, self]) {
       await http().get(`/billing/students/${studentId}/invoices`).set(who).expect(404);
       await http().get(`/billing/students/${studentId}/balance`).set(who).expect(404);
     }
-    // Taught them before, but none of these Invoices has their line: nothing listed.
-    const formerList = await http()
-      .get(`/billing/students/${studentId}/invoices`)
-      .set(former)
-      .expect(200);
-    expect(formerList.body).toEqual([]);
-
-    // Two Tutors' lines: the transfer goes to the centre, never to one of the Tutors.
+    // Tuition is the centre's (docs/08 C10, P8): every Tutor, with a line on it or not, gets
+    // 403 on every Invoice and Payment endpoint.
+    const tutors = [tutor, english, stranger, former];
+    for (const who of tutors) {
+      await http().get(`/billing/invoices/${invoice.id}`).set(who).expect(403);
+      await http().get(`/billing/invoices?studentId=${studentId}`).set(who).expect(403);
+      await http().get(`/billing/students/${studentId}/invoices`).set(who).expect(403);
+      await http().get(`/billing/students/${studentId}/balance`).set(who).expect(403);
+      await http().get(`/billing/invoices/${invoice.id}/qr`).set(who).expect(403);
+      await http()
+        .post(`/billing/invoices/${invoice.id}/void`)
+        .set(who)
+        .send({ reason: 'sai tên' })
+        .expect(403);
+      await pay(invoice.id, 100_000, who).expect(403);
+      await http()
+        .get('/billing/reports/revenue')
+        .query({ from: '2030-10', to: '2030-10' })
+        .set(who)
+        .expect(403);
+    }
+    // Two Tutors' lines, one of them with an account: still the centre's account.
     process.env.BILLING_BANK_BIN = '970436';
     process.env.BILLING_BANK_ACCOUNT = '0011001234567';
     await http()
@@ -643,75 +665,33 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
         accountNumber: '1122334455',
         accountName: 'TRAN THI ANH',
         consent: true,
-        policyVersion: '2026-11-22',
+        policyVersion: BANK_POLICY_VERSION,
       })
       .expect(200);
     const qr = await http().get(`/billing/invoices/${invoice.id}/qr`).set(parent).expect(200);
     expect(qr.body).toMatchObject({ bankBin: '970436', accountNumber: '0011001234567' });
 
-    // Each Tutor sees only their own lines of the shared Invoice: never the other Tutor's fee,
-    // the whole total or the Payments (docs/08 C10).
-    const detail = async (who: Record<string, string>) =>
-      (await http().get(`/billing/invoices/${invoice.id}`).set(who).expect(200)).body;
-    for (const [who, own] of [
-      [tutor, 200_000],
-      [english, 150_000],
-    ] as const) {
-      const seen = await detail(who);
-      expect(seen).toMatchObject({ total: own, shared: true });
-      expect(seen.items.map((i: { amount: number }) => i.amount)).toEqual([own]);
-      expect(seen).not.toHaveProperty('payments');
-      expect(seen).not.toHaveProperty('outstanding');
-      const [row] = (await http().get(`/billing/invoices?studentId=${studentId}`).set(who)).body;
-      expect(row).toMatchObject({ id: invoice.id, total: own, shared: true });
-      const [fromStudent] = (
-        await http().get(`/billing/students/${studentId}/invoices`).set(who).expect(200)
-      ).body;
-      expect(fromStudent.total).toBe(own);
-      // The shared Invoice is the centre's to collect: not in the Tutor's balance.
-      const balance = await http().get(`/billing/students/${studentId}/balance`).set(who);
-      expect(balance.body).toMatchObject({ outstanding: 0, invoices: [] });
-    }
-    for (const who of [as('STAFF'), parent]) {
-      const seen = await detail(who);
-      expect(seen).toMatchObject({ total: 350_000, outstanding: 350_000 });
-      expect(seen).not.toHaveProperty('shared');
-      expect(seen.items).toHaveLength(2);
-    }
-
-    // Only Staff or an Admin manage the money of a shared Invoice: a Tutor with a line gets 403
-    // (they can see it), a stranger 404.
-    await http().get(`/billing/invoices/${invoice.id}/qr`).set(english).expect(403);
-    await http()
-      .post(`/billing/invoices/${invoice.id}/void`)
-      .set(tutor)
-      .send({ reason: 'sai tên' })
-      .expect(403);
-    await pay(invoice.id, 100_000, english).expect(403);
-    await pay(invoice.id, 100_000, stranger).expect(404);
-    const staffActor = { id: randomUUID(), role: 'STAFF' } as AuthUser;
     const paid = await payments().record(
-      staffActor,
+      me,
       invoice.id,
       { amount: 350_000, method: 'CASH' },
       vn('2030-10-05T10:00:00'),
     );
-    await http()
-      .post(`/billing/payments/${paid.payment.id}/reversal`)
-      .set(english)
-      .send({ reason: 'nhầm' })
-      .expect(403);
-
-    // Revenue: each Tutor collects only their lines' share of the Payment on the shared Invoice.
-    const collected = async (who: Record<string, string>) =>
+    for (const who of tutors) {
+      await http()
+        .post(`/billing/payments/${paid.payment.id}/reversal`)
+        .set(who)
+        .send({ reason: 'nhầm' })
+        .expect(403);
+    }
+    expect(
       (
         await http()
           .get('/billing/reports/revenue')
           .query({ from: '2030-10', to: '2030-10' })
-          .set(who)
+          .set(as('ADMIN'))
           .expect(200)
-      ).body.collected;
-    expect(await collected(english)).toBe(150_000);
-    expect(await collected(as('ADMIN'))).toBeGreaterThanOrEqual(350_000);
+      ).body.collected,
+    ).toBeGreaterThanOrEqual(350_000);
   });
 });

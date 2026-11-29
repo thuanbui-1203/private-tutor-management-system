@@ -3,8 +3,8 @@ import type { AuthUser } from '@tms/common';
 import { InvoiceKind, InvoiceStatus, Period } from '@tms/contracts';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
-import { InvoiceAccess, invoicesOfTutor } from './invoice-access';
-import { invoiceView, invoiceViewFor } from './views';
+import { InvoiceAccess } from './invoice-access';
+import { invoiceSummary, invoiceView } from './views';
 
 export const InvoiceQuery = z.object({
   period: Period.optional(),
@@ -14,7 +14,7 @@ export const InvoiceQuery = z.object({
 });
 export type InvoiceQuery = z.infer<typeof InvoiceQuery>;
 
-/** Reading Invoices (Tutor / Admin / Payer only). */
+/** Reading Invoices: the centre (Admin, Staff) and the Payer; never a Tutor (docs/08 C10). */
 @Injectable()
 export class InvoicesService {
   constructor(
@@ -22,11 +22,10 @@ export class InvoicesService {
     private readonly access: InvoiceAccess,
   ) {}
 
-  /** GET /billing/invoices: a Tutor sees Invoices with a line of their Classes; Admin, Staff all. */
-  async list(actor: AuthUser, q: InvoiceQuery) {
+  /** GET /billing/invoices (Admin, Staff): every Invoice. */
+  async list(q: InvoiceQuery) {
     const rows = await this.prisma.invoice.findMany({
       where: {
-        ...(actor.role === 'TUTOR' && invoicesOfTutor(actor.id)),
         ...(q.period && { period: q.period }),
         ...(q.status && { status: q.status }),
         ...(q.kind && { kind: q.kind }),
@@ -34,9 +33,8 @@ export class InvoicesService {
       },
       orderBy: [{ period: 'desc' }, { createdAt: 'desc' }],
       take: 500,
-      include: { items: true },
     });
-    return rows.map((r) => invoiceViewFor(actor, r, false));
+    return rows.map(invoiceSummary);
   }
 
   /**
@@ -79,7 +77,7 @@ export class InvoicesService {
     };
   }
 
-  /** GET /billing/invoices/{id}: with its lines; 404 for anyone but Tutor, Admin and the Payer. */
+  /** GET /billing/invoices/{id}: with its lines; 404 for anyone but the centre and the Payer. */
   async get(actor: AuthUser, id: string) {
     const invoice = await this.prisma.invoice.findUnique({
       where: { id },
@@ -89,12 +87,12 @@ export class InvoicesService {
       },
     });
     await this.access.check(actor, invoice);
-    return invoiceViewFor(actor, invoice!);
+    return invoiceView(invoice!);
   }
 
   /**
    * GET /billing/students/{id}/invoices: one Student's issued Invoices (both kinds, paid or
-   * not; drafts are not bills yet), for Admin, Staff, a Tutor who teaches them and their Payer.
+   * not; drafts are not bills yet), for Admin, Staff and their Payer.
    */
   async ofStudent(actor: AuthUser, studentId: string) {
     const student = await this.prisma.studentSnapshot.findUnique({ where: { studentId } });
@@ -105,13 +103,10 @@ export class InvoicesService {
       where: {
         studentId,
         status: { not: 'DRAFT' },
-        // A Tutor: only the Invoices with lines of their Classes, the ones they can open.
-        ...(actor.role === 'TUTOR' && invoicesOfTutor(actor.id)),
       },
       orderBy: [{ period: 'desc' }, { createdAt: 'desc' }],
-      include: { items: true },
     });
-    return rows.map((r) => invoiceViewFor(actor, r, false));
+    return rows.map(invoiceSummary);
   }
 
   async enrollmentInvoice(actor: AuthUser, enrollmentId: string) {
@@ -123,6 +118,6 @@ export class InvoicesService {
       },
     });
     await this.access.check(actor, invoice);
-    return invoiceViewFor(actor, invoice!);
+    return invoiceView(invoice!);
   }
 }

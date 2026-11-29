@@ -79,7 +79,8 @@ describe('Billing: monthly close, overdue and void-and-replace (#19)', () => {
 
   const tutor = as('TUTOR');
   const tutorId = tutor['x-user-id'];
-  const me = { id: tutorId, role: 'TUTOR' } as AuthUser;
+  const staff = as('STAFF');
+  const me = { id: staff['x-user-id'], role: 'STAFF' } as AuthUser;
   let classId: string;
   beforeAll(async () => {
     classId = randomUUID();
@@ -298,12 +299,13 @@ describe('Billing: monthly close, overdue and void-and-replace (#19)', () => {
       payerContact: { name: 'Hà', phone: '0901234567' },
     });
 
-    await http().post(`/billing/invoices/${sep.id}/void`).set(tutor).send({}).expect(400); // reason required
+    await http().post(`/billing/invoices/${sep.id}/void`).set(as('STAFF')).send({}).expect(400); // reason required
+    // Tuition is the centre's (docs/08 C10): not even the Class's Tutor voids it.
     await http()
       .post(`/billing/invoices/${sep.id}/void`)
-      .set(as('TUTOR'))
+      .set(tutor)
       .send({ reason: 'x' })
-      .expect(404);
+      .expect(403);
     const res = await lifecycle().voidAndReplace(
       me,
       sep.id,
@@ -338,7 +340,7 @@ describe('Billing: monthly close, overdue and void-and-replace (#19)', () => {
     ).toHaveLength(1);
     await http()
       .post(`/billing/invoices/${sep.id}/void`)
-      .set(tutor)
+      .set(as('ADMIN'))
       .send({ reason: 'x' })
       .expect(409);
     await expect(
@@ -369,33 +371,33 @@ describe('Billing: monthly close, overdue and void-and-replace (#19)', () => {
     // A draft cannot be voided; a partly paid invoice must have its payments reversed first.
     await http()
       .post(`/billing/invoices/${oct.id}/void`)
-      .set(tutor)
+      .set(staff)
       .send({ reason: 'x' })
       .expect(409);
     const part = await http()
       .post(`/billing/invoices/${res.replacement.id}/payments`)
-      .set(tutor)
+      .set(staff)
       .send({ amount: 100_000, method: 'CASH' })
       .expect(201);
     await http()
       .post(`/billing/invoices/${res.replacement.id}/void`)
-      .set(tutor)
+      .set(staff)
       .send({ reason: 'x' })
       .expect(409);
     // Once the payment is reversed, the invoice can be voided again.
     await http()
       .post(`/billing/payments/${part.body.payment.id}/reversal`)
-      .set(tutor)
+      .set(staff)
       .send({ reason: 'Ghi nhầm' })
       .expect(201);
     await http()
       .post(`/billing/invoices/${res.replacement.id}/void`)
-      .set(tutor)
+      .set(staff)
       .send({ reason: 'Hủy để làm lại' })
       .expect(201);
   });
 
-  it('only the Payer, the Tutor and Admin see an Invoice; a secondary Parent gets 404', async () => {
+  it('only the Payer and the centre see an Invoice; a secondary Parent gets 404, a Tutor 403', async () => {
     const studentId = await student();
     await attend(studentId, '2027-11-03', 'PRESENT');
     await lifecycle().closeMonth(vn('2027-12-01T00:01:00'));
@@ -416,14 +418,15 @@ describe('Billing: monthly close, overdue and void-and-replace (#19)', () => {
     expect(res.body.items).toHaveLength(1);
     await http().get(url).set(secondary).expect(404);
     await http().get(url).set(as('STUDENT')).expect(404);
-    await http().get(url).set(tutor).expect(200);
-    await http().get(url).set(as('TUTOR')).expect(404);
+    // Tuition is the centre's (docs/08 C10): not even the Class's Tutor sees it.
+    await http().get(url).set(tutor).expect(403);
     await http().get(url).set(as('ADMIN')).expect(200);
+    await http().get(url).set(as('STAFF')).expect(200);
 
     const list = await http()
       .get('/billing/invoices')
       .query({ period: '2027-11', status: 'ISSUED', kind: 'MONTHLY' })
-      .set(tutor)
+      .set(as('STAFF'))
       .expect(200);
     expect(list.body.map((i: { id: string }) => i.id)).toContain(nov.id);
     expect(
@@ -431,9 +434,8 @@ describe('Billing: monthly close, overdue and void-and-replace (#19)', () => {
         (i: { period: string; status: string }) => i.period === '2027-11' && i.status === 'ISSUED',
       ),
     ).toBe(true);
-    const others = await http().get('/billing/invoices').set(as('TUTOR')).expect(200);
-    expect(others.body).toEqual([]);
+    await http().get('/billing/invoices').set(tutor).expect(403);
     await http().get('/billing/invoices').set(payer).expect(403);
-    await http().get('/billing/invoices').query({ status: 'LOST' }).set(tutor).expect(400);
+    await http().get('/billing/invoices').query({ status: 'LOST' }).set(as('STAFF')).expect(400);
   });
 });

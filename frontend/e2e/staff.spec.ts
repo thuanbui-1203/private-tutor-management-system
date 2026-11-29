@@ -110,7 +110,7 @@ test('Staff add a centre Student without picking a Tutor (docs/08 C9)', async ({
   expect(body).not.toHaveProperty('tutorId');
 });
 
-test('Staff record a payment on an invoice but never see the VietQR account number', async ({
+test("Staff record a payment and show the family the centre's VietQR (docs/08 C10)", async ({
   page,
 }) => {
   const id = '77777777-7777-4777-8777-777777777777';
@@ -136,14 +136,23 @@ test('Staff record a payment on an invoice but never see the VietQR account numb
       },
     },
     'GET /billing/invoices/:id/qr': {
-      body: { invoiceId: id, amount: 1, accountNumber: '9988776655', payload: 'x' },
+      body: {
+        invoiceId: id,
+        amount: 1_300_000,
+        bankBin: '970436',
+        accountNumber: '0011001234567',
+        accountName: 'TRUNG TAM',
+        description: 'TMS 77777777',
+        payload: 'x',
+      },
     },
   });
   await page.goto(`/tutor/invoices/${id}`);
   await expect(main(page).getByRole('button', { name: 'Ghi nhận' })).toBeVisible();
-  await expect(main(page).getByRole('region', { name: 'VietQR' })).toHaveCount(0);
-  await expect(main(page)).not.toContainText('9988776655');
-  expect(api.find('GET', `/billing/invoices/${id}/qr`)).toHaveLength(0);
+  // Always the centre's account, never a Tutor's: Staff may show it to the family.
+  const qr = main(page).getByRole('region', { name: 'VietQR' });
+  await expect(qr.getByText('Nội dung chuyển khoản: TMS 77777777')).toBeVisible();
+  expect(api.find('GET', `/billing/invoices/${id}/qr`).length).toBeGreaterThan(0);
 });
 
 test('Staff read the users list but cannot change roles', async ({ page }) => {

@@ -13,6 +13,7 @@ import {
   nextPeriod,
   vnDate,
   vnInstant,
+  withClaims,
   type Client,
 } from './support';
 
@@ -51,6 +52,12 @@ const enrollmentOf = async (tutor: Client, classId: string, studentId: string) =
   ).find((e) => e.studentId === studentId);
 
 describe('End-to-end: flows across services through the gateway (#21)', () => {
+  // Tuition is the centre's (docs/08 C10): the centre reads Invoices and records Payments.
+  let centre: Client;
+  beforeAll(async () => {
+    centre = (await withClaims('ADMIN')).client;
+  });
+
   test('1–2. Monthly Class: enroll → AWAITING_PAYMENT + Enrollment invoice + Roster; payment → ACTIVE', async () => {
     const tutor = await newTutor();
     const student = await newStudent(tutor);
@@ -67,7 +74,7 @@ describe('End-to-end: flows across services through the gateway (#21)', () => {
 
     // Billing issued the Enrollment invoice (StudentEnrolled → billing).
     const invoice = await eventually(async () => {
-      const r = await tutor.get(`/billing/enrollments/${enrolled.id}/invoice`);
+      const r = await centre.get(`/billing/enrollments/${enrolled.id}/invoice`);
       if (r.status !== 200) throw new Error(`invoice: ${r.status}`);
       return r.body as { id: string; kind: string; status: string; total: number; dueDate: string };
     });
@@ -78,8 +85,8 @@ describe('End-to-end: flows across services through the gateway (#21)', () => {
     // Schedule put the Student on the Roster and confirmed it (StudentEnrolled → EnrollmentConfirmed).
     await eventually(async () => expect(await rosterOf(tutor, session.id)).toContain(student.id));
 
-    // 2. The Tutor records the payment in full → PaymentReceived → Class activates the Enrollment.
-    const paid = await tutor.post(`/billing/invoices/${invoice.id}/payments`, {
+    // 2. The centre records the payment in full → PaymentReceived → Class activates the Enrollment.
+    const paid = await centre.post(`/billing/invoices/${invoice.id}/payments`, {
       amount: invoice.total,
       method: 'CASH',
     });
@@ -103,7 +110,7 @@ describe('End-to-end: flows across services through the gateway (#21)', () => {
     expect(enrolled.status).toBe('AWAITING_PAYMENT');
     await eventually(async () => expect(await rosterOf(tutor, session.id)).toContain(student.id));
     const invoice = await eventually(async () => {
-      const r = await tutor.get(`/billing/enrollments/${enrolled.id}/invoice`);
+      const r = await centre.get(`/billing/enrollments/${enrolled.id}/invoice`);
       if (r.status !== 200) throw new Error(`invoice: ${r.status}`);
       return r.body as { id: string; total: number; status: string };
     });
@@ -124,7 +131,7 @@ describe('End-to-end: flows across services through the gateway (#21)', () => {
       expect(await rosterOf(tutor, session.id)).not.toContain(student.id),
     );
     // Billing never edits or deletes the Enrollment invoice (BR-BI-05).
-    const after = await tutor.get(`/billing/invoices/${invoice.id}`);
+    const after = await centre.get(`/billing/invoices/${invoice.id}`);
     expect(after.body).toMatchObject({ id: invoice.id, total: invoice.total });
     expect(after.body.status).not.toBe('VOID');
   });
@@ -156,7 +163,7 @@ describe('End-to-end: flows across services through the gateway (#21)', () => {
 
     // AttendanceRecorded → billing: a FEE line on the Student's DRAFT invoice for this month.
     const draft = await eventually(async () => {
-      const list = await tutor.get(
+      const list = await centre.get(
         `/billing/invoices?period=${period}&kind=MONTHLY&studentId=${student.id}`,
       );
       const inv = (list.body as { id: string; total: number; status: string }[])[0];
@@ -168,7 +175,7 @@ describe('End-to-end: flows across services through the gateway (#21)', () => {
     // 00:00 on the 1st of next month: the month closes and the invoice is issued.
     const next = nextPeriod(period);
     await hook('billing', 'close-month', { now: vnInstant(`${next}-01`, '00:01').toISOString() });
-    const issued = (await tutor.get(`/billing/invoices/${draft.id}`)).body;
+    const issued = (await centre.get(`/billing/invoices/${draft.id}`)).body;
     expect(issued.status).toBe('ISSUED');
 
     // Corrected within 48h: PRESENT → EXCUSED. The issued invoice is never edited; the credit
@@ -178,12 +185,12 @@ describe('End-to-end: flows across services through the gateway (#21)', () => {
     });
     expect(correct.status).toBe(200);
     const adjustment = await eventually(async () => {
-      const list = await tutor.get(
+      const list = await centre.get(
         `/billing/invoices?period=${next}&kind=MONTHLY&studentId=${student.id}`,
       );
       const inv = (list.body as { id: string }[])[0];
       if (!inv) throw new Error('no next invoice yet');
-      const detail = (await tutor.get(`/billing/invoices/${inv.id}`)).body;
+      const detail = (await centre.get(`/billing/invoices/${inv.id}`)).body;
       const line = detail.items.find((i: { type: string }) => i.type === 'ADJUSTMENT');
       if (!line) throw new Error('no adjustment yet');
       return { detail, line };
@@ -194,7 +201,7 @@ describe('End-to-end: flows across services through the gateway (#21)', () => {
       servicePeriod: period,
     });
     expect(adjustment.detail.status).toBe('DRAFT');
-    const unchanged = (await tutor.get(`/billing/invoices/${draft.id}`)).body;
+    const unchanged = (await centre.get(`/billing/invoices/${draft.id}`)).body;
     expect(unchanged).toMatchObject({ status: 'ISSUED', total: 250_000 });
     expect(unchanged.items).toEqual(issued.items);
   });

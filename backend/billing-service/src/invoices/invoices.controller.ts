@@ -12,10 +12,11 @@ export class InvoicesController {
     private readonly lifecycle: LifecycleService,
   ) {}
 
+  /** Tuition is the centre's (docs/08 C10): no Tutor on any Invoice endpoint (403). */
   @Get('invoices')
-  @Roles('TUTOR', 'ADMIN', 'STAFF')
-  list(@CurrentUser() actor: AuthUser, @Query(new ZodBody(InvoiceQuery)) query: InvoiceQuery) {
-    return this.invoices.list(actor, query);
+  @Roles('ADMIN', 'STAFF')
+  list(@Query(new ZodBody(InvoiceQuery)) query: InvoiceQuery) {
+    return this.invoices.list(query);
   }
 
   /** The centre's console (docs/08 P7): overdue Invoices and what is still owed on them. */
@@ -26,14 +27,14 @@ export class InvoicesController {
   }
 
   @Get('invoices/:id')
-  @Roles('TUTOR', 'ADMIN', 'STAFF', 'PARENT', 'STUDENT')
+  @Roles('ADMIN', 'STAFF', 'PARENT', 'STUDENT')
   get(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.invoices.get(actor, id);
   }
 
   /** Void an issued, unpaid Invoice and issue its replacement (BR-BI-04). */
   @Post('invoices/:id/void')
-  @Roles('TUTOR', 'ADMIN', 'STAFF')
+  @Roles('ADMIN', 'STAFF')
   void(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -44,14 +45,14 @@ export class InvoicesController {
 
   /** One Student's issued Invoices, for the Payer's billing screen. */
   @Get('students/:id/invoices')
-  @Roles('TUTOR', 'ADMIN', 'STAFF', 'PARENT', 'STUDENT')
+  @Roles('ADMIN', 'STAFF', 'PARENT', 'STUDENT')
   ofStudent(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.invoices.ofStudent(actor, id);
   }
 
   /** The Enrollment invoice of a Monthly-fee Enrollment (BR-BI-06). */
   @Get('enrollments/:enrollmentId/invoice')
-  @Roles('TUTOR', 'ADMIN', 'STAFF', 'PARENT', 'STUDENT')
+  @Roles('ADMIN', 'STAFF', 'PARENT', 'STUDENT')
   enrollmentInvoice(
     @CurrentUser() actor: AuthUser,
     @Param('enrollmentId', ParseUUIDPipe) enrollmentId: string,

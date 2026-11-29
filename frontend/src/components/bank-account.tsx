@@ -20,13 +20,16 @@ import {
 import { api } from '@/lib/api';
 import type { BankView, OwnBankAccountResponse, PayerBankAccount } from '@/lib/types';
 
-/** Why the account is stored: the Tutor receives transfers, a Payer gets refunds. */
+/**
+ * Why the account is stored: the Tutor receives the centre's pay (payouts; tuition always goes
+ * to the centre, docs/08 C10), a Payer gets refunds from the centre.
+ */
 export type BankPurpose = 'receive' | 'refund';
 
 const PURPOSE_TEXT: Record<BankPurpose, string> = {
   receive:
-    'để tạo mã VietQR trên hóa đơn, giúp phụ huynh và học sinh chuyển học phí vào đúng tài khoản của tôi',
-  refund: 'để giáo viên hoàn tiền vào tài khoản này khi cần (ví dụ học phí đóng thừa)',
+    'để trung tâm chuyển tiền công dạy (lương) của tôi vào tài khoản này. Học phí của phụ huynh và học sinh luôn chuyển vào tài khoản của trung tâm, không vào tài khoản này',
+  refund: 'để trung tâm hoàn tiền vào tài khoản này khi cần (ví dụ học phí đóng thừa)',
 };
 
 /** The consent text the user agrees to; its version is sent with the form. */
@@ -41,8 +44,8 @@ export function ConsentText({ purpose, version }: { purpose: BankPurpose; versio
         <li>Số tài khoản được mã hóa; tôi chỉ thấy lại 4 số cuối.</li>
         <li>
           {purpose === 'refund'
-            ? 'Chỉ giáo viên và quản trị viên xem được số đầy đủ, và chỉ khi tôi còn đồng ý.'
-            : 'Số đầy đủ chỉ dùng để tạo mã VietQR trên hóa đơn.'}
+            ? 'Chỉ quản trị viên trung tâm xem được số đầy đủ, và chỉ khi tôi còn đồng ý.'
+            : 'Số đầy đủ chỉ dùng để trung tâm chuyển tiền công cho tôi.'}
         </li>
         <li>
           Tôi có thể rút lại sự đồng ý bất cứ lúc nào: số đầy đủ và tên chủ tài khoản bị xóa ngay,
@@ -204,7 +207,8 @@ export function BankAccountSettings({ purpose }: { purpose: BankPurpose }) {
             >
               Số tài khoản đầy đủ và tên chủ tài khoản sẽ bị xóa ngay. Hệ thống chỉ giữ mã ngân hàng
               và 4 số cuối để đối chiếu các giao dịch cũ.
-              {purpose === 'receive' && ' Mã VietQR trên hóa đơn sẽ không dùng tài khoản này nữa.'}
+              {purpose === 'receive' &&
+                ' Trung tâm sẽ không chuyển tiền công vào tài khoản này nữa.'}
             </Confirm>
           </div>
         )}

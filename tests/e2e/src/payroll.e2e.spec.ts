@@ -35,7 +35,7 @@ async function taught(
     accountNumber,
     accountName: 'NGUYEN VAN A',
     consent: true,
-    policyVersion: '2026-11-22',
+    policyVersion: '2026-11-29',
   });
   expect(account.status).toBe(200);
   expect((await admin.put(`/billing/payroll/rates/${cls.id}`, { amount: rate })).status).toBe(200);
