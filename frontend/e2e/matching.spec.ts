@@ -86,7 +86,9 @@ test('the primary Parent sends a request with a survey, picks a proposed Tutor a
     'GET /sessions': { body: [] },
     'GET /tutors/locations/provinces': { body: [{ code: 79, name: 'Thành phố Hồ Chí Minh' }] },
     'GET /tutors/locations/provinces/:code/wards': { body: [] },
-    'GET /tutors/directory': { body: directory },
+    'GET /tutors/directory': {
+      body: { items: directory, total: directory.length, page: 1, pageSize: 50 },
+    },
     'GET /learning-requests': () => ({ body: request ? [request] : [] }),
     'POST /learning-requests': (req) => {
       request = {
@@ -241,7 +243,9 @@ test('Staff work the queue: take, propose (no pay), schedule the trial, switch, 
         },
       ],
     },
-    'GET /tutors/directory': { body: directory },
+    'GET /tutors/directory': {
+      body: { items: directory, total: directory.length, page: 1, pageSize: 50 },
+    },
     'POST /learning-requests/:id/take': () => {
       request = { ...request, status: 'MATCHING' };
       return { body: request };
@@ -436,7 +440,9 @@ test('only an Admin sets the pay of a proposal, before the trial', async ({ page
     'GET /users/me': { body: meOf(user) },
     'GET /learning-requests/:id': () => ({ body: request }),
     'GET /students/:id/placement-surveys': { body: [] },
-    'GET /tutors/directory': { body: directory },
+    'GET /tutors/directory': {
+      body: { items: directory, total: directory.length, page: 1, pageSize: 50 },
+    },
     'PUT /learning-requests/:id/matches/:matchId/pay-rate': (req) => {
       request = {
         ...request,

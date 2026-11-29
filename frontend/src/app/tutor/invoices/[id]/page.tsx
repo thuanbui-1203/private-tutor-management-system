@@ -22,7 +22,7 @@ export default function TutorInvoicePage() {
         {(inv) => (
           <InvoiceDetail
             invoice={inv}
-            canManage={!inv.shared}
+            canManage
             onChanged={(msg) => {
               // "text|replacementId" after a void-and-replace: open the new invoice.
               const [text, replacement] = (msg ?? '').split('|');

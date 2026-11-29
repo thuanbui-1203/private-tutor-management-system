@@ -145,7 +145,8 @@ describe('Class: catalog, favourites and proposals to Parents (docs/08 P3)', () 
     ).body as { id: string };
   const catalog = (query: Record<string, string | number> = {}, who = as('STUDENT')) =>
     http().get('/classes/catalog').query(query).set(who);
-  const ids = (res: { body: { id: string }[] }) => res.body.map((c) => c.id).sort();
+  const ids = (res: { body: { items: { id: string }[] } }) =>
+    res.body.items.map((c) => c.id).sort();
 
   let math9: string;
   let english: string;
@@ -204,7 +205,7 @@ describe('Class: catalog, favourites and proposals to Parents (docs/08 P3)', () 
 
     const all = await catalog().expect(200);
     expect(ids(all)).toEqual([english, math9].sort());
-    const item = all.body.find((c: { id: string }) => c.id === math9);
+    const item = all.body.items.find((c: { id: string }) => c.id === math9);
     expect(item).toMatchObject({
       name: 'Toán 9 nâng cao',
       tutorId: verifiedTutor['x-user-id'],
@@ -219,7 +220,7 @@ describe('Class: catalog, favourites and proposals to Parents (docs/08 P3)', () 
       available: true,
       weeklySlots: [{ weekday: 3, startTime: '18:00', endTime: '19:30' }],
     });
-    expect(all.body.find((c: { id: string }) => c.id === english).weeklySlots).toEqual([
+    expect(all.body.items.find((c: { id: string }) => c.id === english).weeklySlots).toEqual([
       { weekday: 6, startTime: '09:00', endTime: '10:30' },
     ]);
     // Families only: nothing about the Tutor but their id, no fee history, no enrollments.
@@ -254,6 +255,69 @@ describe('Class: catalog, favourites and proposals to Parents (docs/08 P3)', () 
     expect(ids(await catalog({ tutorId: unverifiedTutor['x-user-id'] }).expect(200))).toEqual([]);
     await catalog({ grade: 13 }).expect(400);
     await catalog({ weekday: 3, from: '20:00', to: '18:00' }).expect(400);
+  });
+
+  it('pages: page + pageSize (default 20, max 50) with the total; every filter before paging (docs/08 P8)', async () => {
+    // 55 open Classes of their own subject, 3 full ones in between; the weekday / time filter
+    // matches only every fifth, so its matches spread over what would be several pages.
+    const pager = as('TUTOR');
+    await standing(pager['x-user-id'], 'VERIFIED');
+    const subject = `Vật lý ${randomUUID().slice(0, 6)}`;
+    const made: string[] = [];
+    for (let i = 0; i < 58; i++) {
+      const name = `Lý ${String(i).padStart(2, '0')}`;
+      const { id } = await newClass(pager, {
+        subject,
+        name,
+        type: 'ONE_ON_ONE',
+        maxStudents: undefined,
+      });
+      if (i % 20 === 7) {
+        // Full: never listed, never counted, whatever page.
+        await env.db.query(
+          `INSERT INTO enrollments (id, class_id, student_id, student_name, status, updated_at)
+           VALUES ($1, $2, $3, 'Học sinh', 'ACTIVE', now())`,
+          [randomUUID(), id, randomUUID()],
+        );
+        continue;
+      }
+      made.push(id);
+      if (made.length % 5 === 0) await weekly(id, pager['x-user-id'], 4, '19:00', '20:30');
+      else await weekly(id, pager['x-user-id'], 4, '07:00', '08:30');
+    }
+    expect(made).toHaveLength(55);
+    const page = (query: Record<string, string | number>) =>
+      catalog({ subject, ...query }).expect(200);
+
+    const first = await page({});
+    expect(first.body).toMatchObject({ total: 55, page: 1, pageSize: 20 });
+    expect(first.body.items).toHaveLength(20);
+    const seen: string[] = [];
+    for (let p = 1; p <= 2; p++) {
+      const { body } = await page({ page: p, pageSize: 50 });
+      expect(body).toMatchObject({ total: 55, page: p, pageSize: 50 });
+      seen.push(...body.items.map((c: { id: string }) => c.id));
+    }
+    expect(seen).toHaveLength(55);
+    expect([...seen].sort()).toEqual([...made].sort());
+    // Ordered by subject then name, the same order on every page.
+    expect(seen).toEqual(made);
+    expect((await page({ page: 3, pageSize: 50 })).body.items).toEqual([]);
+    await catalog({ pageSize: 51 }).expect(400);
+    await catalog({ page: 0 }).expect(400);
+
+    // 11 evening Classes (every fifth): pages of 5 hold them all, the last one on page 3.
+    const evening = made.filter((_, i) => (i + 1) % 5 === 0);
+    expect(evening).toHaveLength(11);
+    const found: string[] = [];
+    for (let p = 1; p <= 3; p++) {
+      const { body } = await page({ weekday: 4, from: '18:00', page: p, pageSize: 5 });
+      expect(body.total).toBe(11);
+      found.push(...body.items.map((c: { id: string }) => c.id));
+    }
+    expect(found).toEqual(evening);
+    // Another filter on page 2: the grade matches none of them.
+    expect((await page({ grade: 9, page: 2 })).body).toMatchObject({ total: 0, items: [] });
   });
 
   it('an older SessionChanged arriving late never overwrites a newer one', async () => {

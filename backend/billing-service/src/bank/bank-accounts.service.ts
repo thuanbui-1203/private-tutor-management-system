@@ -2,7 +2,6 @@ import { Injectable, NotFoundException, ServiceUnavailableException } from '@nes
 import { maskAccountNumber, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
 import { z } from 'zod';
 import type { BankAccount, Consent, Prisma } from '../generated/prisma/client';
-import { StudentClient } from '../invoices/student.client';
 import { PrismaService } from '../prisma/prisma.service';
 import { BankCipher } from './bank-cipher';
 import { VN_BANKS } from './vn-banks';
@@ -10,7 +9,7 @@ import { VN_BANKS } from './vn-banks';
 // Bank details stored only with consent (ADR-0006).
 
 /** Version of the consent text the frontend shows; a new text gets a new version. */
-export const BANK_POLICY_VERSION = '2026-11-22';
+export const BANK_POLICY_VERSION = '2026-11-29';
 
 export const BankAccountInput = z.object({
   bankBin: z
@@ -55,10 +54,7 @@ const consentView = (c: Consent) => ({
 export class BankAccountsService {
   private readonly cipher = BankCipher.fromEnv();
 
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly students: StudentClient,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   private requireCipher(): BankCipher {
     if (!this.cipher) {
@@ -184,16 +180,13 @@ export class BankAccountsService {
   }
 
   /**
-   * GET /billing/bank-accounts (Tutor, Admin): Payers' accounts, for refunds. The full
-   * number only while the Payer's consent is active; masked after withdrawal. A Tutor gets only
-   * the Payers of their own Students; when that cannot be checked, nothing is shown (503).
+   * GET /billing/bank-accounts (Admin): Payers' accounts, for the centre's refunds. The full
+   * number only while the Payer's consent is active; masked after withdrawal. Tuition is the
+   * centre's (docs/08 C10), so a Tutor refunds nothing and sees none of them.
    */
-  async payerAccounts(actor: AuthUser) {
+  async payerAccounts() {
     const rows = await this.prisma.bankAccount.findMany({
-      where: {
-        ownerRole: { in: ['PARENT', 'STUDENT'] },
-        ...(actor.role !== 'ADMIN' && { ownerId: { in: await this.payersOf(actor.id) } }),
-      },
+      where: { ownerRole: { in: ['PARENT', 'STUDENT'] } },
       include: { consent: true },
       orderBy: { updatedAt: 'desc' },
     });
@@ -210,15 +203,7 @@ export class BankAccountsService {
     }));
   }
 
-  private async payersOf(tutorId: string): Promise<string[]> {
-    try {
-      return await this.students.payersOf(tutorId);
-    } catch {
-      throw new ServiceUnavailableException('student service unavailable; try again shortly');
-    }
-  }
-
-  /** VietQR target: the Tutor's own account while their consent is active, else undefined. */
+  /** Payout target: the Tutor's own account while their consent is active, else undefined. */
   async transferTarget(tutorId: string) {
     const account = await this.prisma.bankAccount.findUnique({ where: { ownerId: tutorId } });
     if (!account?.accountNumberEnc || account.ownerRole !== 'TUTOR' || !this.cipher)

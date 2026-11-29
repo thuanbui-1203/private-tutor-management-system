@@ -97,7 +97,7 @@ describe('End-to-end: catalog, Tutor directory, favourites, proposals (docs/08 P
     const found = (query: string) =>
       student
         .get(`/classes/catalog?subject=${encodeURIComponent(subject)}&${query}`)
-        .then((r) => ok(r, 'catalog') as { id: string; weeklySlots: unknown[] }[]);
+        .then((r) => ok(r, 'catalog').items as { id: string; weeklySlots: unknown[] }[]);
     // The weekly time arrives with SessionChanged from schedule-service.
     const listed = await eventually(async () => {
       const [c] = await found('weekday=3&from=17:00&to=20:00');
@@ -154,7 +154,7 @@ describe('End-to-end: catalog, Tutor directory, favourites, proposals (docs/08 P
     const list = ok(
       await student.get(`/tutors/directory?subject=${encodeURIComponent(subject)}`),
       'list',
-    );
+    ).items;
     expect(list.map((t: { tutorId: string }) => t.tutorId)).toEqual([tutorId]);
     for (const json of [JSON.stringify(card), JSON.stringify(list)]) {
       expect(json).not.toContain(tutor.email);

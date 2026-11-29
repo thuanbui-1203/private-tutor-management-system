@@ -1,8 +1,9 @@
 'use client';
 /**
- * Invoice detail, shared by the Tutor (who can record money) and the Payer (read + VietQR):
- * FEE and ADJUSTMENT lines (each Adjustment says what it corrects, ADR-0002), payments and
- * reversals, and for the Tutor: record a payment, reverse one, void and replace.
+ * Invoice detail, shared by the centre (Admin, Staff: record money) and the Payer (read +
+ * VietQR): FEE and ADJUSTMENT lines (each Adjustment says what it corrects, ADR-0002), payments
+ * and reversals, and for the centre: record a payment, reverse one, void and replace. A Tutor
+ * never opens it: tuition is the centre's (docs/08 C10).
  */
 import Link from 'next/link';
 import QRCode from 'qrcode';
@@ -21,7 +22,6 @@ import {
   useLoad,
 } from '@/components/ui';
 import { ApiError, api, describeError } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
 import { formatMoney, formatPeriod } from '@/lib/format';
 import { INVOICE_KIND_LABEL, PAYMENT_METHOD_LABEL } from '@/lib/labels';
 import type { BalanceView, InvoiceView, PaymentMethod, QrView } from '@/lib/types';
@@ -39,8 +39,6 @@ export function InvoiceDetail({
 }) {
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState('');
-  // VietQR shows the receiving account in full: never to Staff (docs/08 C2).
-  const isStaff = useAuth().session?.role === 'STAFF';
   const [reasonError, setReasonError] = useState('');
   const [error, setError] = useState('');
   const payable = PAYABLE.includes(invoice.status);
@@ -61,12 +59,6 @@ export function InvoiceDetail({
       )}
       {invoice.replacesInvoiceId && (
         <Notice tone="info">Hóa đơn này thay thế một hóa đơn đã bị hủy.</Notice>
-      )}
-      {invoice.shared && (
-        <Notice tone="info">
-          Hóa đơn này gồm cả học phí lớp của giáo viên khác. Bạn chỉ thấy các dòng của lớp mình;
-          thanh toán do Giáo vụ quản lý.
-        </Notice>
       )}
       <section className="card">
         <div className="grid">
@@ -174,8 +166,8 @@ export function InvoiceDetail({
         </table>
       </div>
 
-      {!invoice.shared && <h2>Lịch sử thanh toán</h2>}
-      {invoice.shared ? null : (invoice.payments ?? []).length === 0 ? (
+      <h2>Lịch sử thanh toán</h2>
+      {(invoice.payments ?? []).length === 0 ? (
         <p className="muted">Chưa có khoản thanh toán nào.</p>
       ) : (
         <div className="table-wrap">
@@ -236,9 +228,8 @@ export function InvoiceDetail({
           onDone={onChanged}
         />
       )}
-      {payable && !isStaff && !invoice.shared && (invoice.outstanding ?? 1) > 0 && (
-        <VietQr invoiceId={invoice.id} />
-      )}
+      {/* Always the centre's account (docs/08 C10). */}
+      {payable && (invoice.outstanding ?? 1) > 0 && <VietQr invoiceId={invoice.id} />}
 
       {canManage && payable && (invoice.paid ?? 0) === 0 && (
         <>

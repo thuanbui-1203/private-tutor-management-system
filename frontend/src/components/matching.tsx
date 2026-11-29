@@ -39,7 +39,7 @@ import {
 import type { PlacementSurveyView } from '@/lib/family';
 import { addDays, ageOn, formatDateTime, todayVn, WEEKDAY_LABEL } from '@/lib/format';
 import { ROLE_LABEL } from '@/lib/labels';
-import type { ClassView, SessionView } from '@/lib/types';
+import type { ClassView, Page, SessionView } from '@/lib/types';
 
 const slotText = (s: WeeklySlot) => `${WEEKDAY_LABEL[s.weekday]} ${s.startTime}–${s.endTime}`;
 const STATUS_TONE: Record<LearningRequestStatus, string> = {
@@ -667,10 +667,14 @@ function ProposeForm({ r, onDone }: { r: LearningRequestView; onDone: (m: string
   const [error, setError] = useState('');
   const directory = useLoad(
     () =>
-      api.get<DirectoryTutor[]>('/tutors/directory', {
-        subject: subject || undefined,
-        grade: r.grade ?? undefined,
-      }),
+      api
+        .get<Page<DirectoryTutor>>('/tutors/directory', {
+          subject: subject || undefined,
+          grade: r.grade ?? undefined,
+          // The best 50 matches; narrow by subject for more (docs/08 P8).
+          pageSize: 50,
+        })
+        .then((p) => p.items),
     [subject, r.grade],
   );
   const ids = Object.keys(picked);

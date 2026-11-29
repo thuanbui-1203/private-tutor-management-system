@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { configureApi } from '@/lib/api';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { HOME_OF, ROLE_LABEL } from '@/lib/labels';
-import { staffMayOpen } from '@/lib/nav';
+import { staffMayOpen, tutorMayOpen } from '@/lib/nav';
 import type { Role } from '@/lib/types';
 import { Loading } from './ui';
 
@@ -54,6 +54,9 @@ export function RoleGate({ roles, children }: { roles: Role[]; children: React.R
   // Staff share the Admin / Tutor screens, but only those of centre operations (docs/08 C2).
   if (session.role === 'STAFF' && !staffMayOpen(pathname))
     return <Forbidden home={HOME_OF.STAFF} />;
+  // Tuition is the centre's (docs/08 C10): a Tutor never opens the invoice screens.
+  if (session.role === 'TUTOR' && !tutorMayOpen(pathname))
+    return <Forbidden home={HOME_OF.TUTOR} />;
   return <>{children}</>;
 }
 

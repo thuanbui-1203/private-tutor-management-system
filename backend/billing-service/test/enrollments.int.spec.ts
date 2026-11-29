@@ -255,11 +255,11 @@ describe('Billing: Enrollment invoices (#18)', () => {
     expect(await monthly(studentId, '2026-12')).toBeNull();
   });
 
-  it('GET /billing/enrollments/{id}/invoice: Tutor, Admin and the Payer only', async () => {
+  it('GET /billing/enrollments/{id}/invoice: the centre and the Payer only, never a Tutor', async () => {
     const { classId, studentId } = await setup();
     const enrollmentId = await enroll(classId, studentId, '2026-12-09');
     const url = `/billing/enrollments/${enrollmentId}/invoice`;
-    const res = await http().get(url).set(tutor).expect(200);
+    const res = await http().get(url).set(as('STAFF')).expect(200);
     expect(res.body).toMatchObject({
       kind: 'ENROLLMENT',
       enrollmentId,
@@ -268,7 +268,7 @@ describe('Billing: Enrollment invoices (#18)', () => {
     });
     expect(res.body.items).toHaveLength(1);
     await http().get(url).set(as('ADMIN')).expect(200);
-    await http().get(url).set(as('TUTOR')).expect(404);
+    await http().get(url).set(tutor).expect(403);
 
     const payer = as('PARENT');
     const secondary = as('PARENT');
@@ -279,6 +279,6 @@ describe('Billing: Enrollment invoices (#18)', () => {
     await http().get(url).set(payer).expect(200);
     await http().get(url).set(secondary).expect(404);
     await http().get(url).set(kid).expect(404);
-    await http().get(`/billing/enrollments/${randomUUID()}/invoice`).set(tutor).expect(404);
+    await http().get(`/billing/enrollments/${randomUUID()}/invoice`).set(as('ADMIN')).expect(404);
   });
 });

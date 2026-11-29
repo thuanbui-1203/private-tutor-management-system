@@ -1,5 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { todayInVietnam, type SqlExecutor } from '@tms/common';
+import {
+  PAGE_SIZE_DEFAULT,
+  PAGE_SIZE_MAX,
+  pageOffset,
+  pageQuery,
+  todayInVietnam,
+  type SqlExecutor,
+} from '@tms/common';
 import type { EventEnvelope } from '@tms/contracts';
 import { z } from 'zod';
 import type { Prisma } from '../generated/prisma/client';
@@ -29,12 +36,15 @@ export const DirectoryQuery = z.object({
   weekday: intParam(1, 7).optional(),
   /** Part of the display name, any case. */
   q: z.string().trim().min(1).max(100).optional(),
-  /** These Tutors only (comma-separated ids), e.g. a family's favourites. */
+  /** These Tutors only (comma-separated ids), e.g. a family's favourites: one page holds them. */
   ids: z
     .string()
     .transform((s) => s.split(',').filter(Boolean))
-    .pipe(z.array(z.uuid()).max(100))
+    .pipe(z.array(z.uuid()).max(PAGE_SIZE_MAX))
     .optional(),
+  page: pageQuery.page,
+  /** Default 20, or 50 with `ids` (all of them on one page); at most 50 (docs/08 P8). */
+  pageSize: pageQuery.pageSize.unwrap().optional(),
 });
 export type DirectoryQuery = z.infer<typeof DirectoryQuery>;
 
@@ -190,42 +200,51 @@ export function freeSlots(
 export class DirectoryService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** One page of the directory; every filter is in the query, so `total` counts them all. */
   async list(q: DirectoryQuery) {
-    const rows = await this.prisma.tutorProfile.findMany({
-      where: {
-        status: 'VERIFIED',
-        ...(q.ids && { tutorId: { in: q.ids } }),
-        ...(q.q && { displayName: { contains: q.q, mode: 'insensitive' } }),
-        ...((q.subject || q.grade !== undefined) && {
-          subjects: {
-            some: {
-              status: 'VERIFIED',
-              ...(q.subject && { subject: { contains: q.subject, mode: 'insensitive' } }),
-              ...(q.grade !== undefined && {
-                OR: [
-                  { gradeFrom: null },
-                  { gradeFrom: { lte: q.grade }, gradeTo: { gte: q.grade } },
-                ],
-              }),
-            },
+    const pageSize = q.pageSize ?? (q.ids ? PAGE_SIZE_MAX : PAGE_SIZE_DEFAULT);
+    const where: Prisma.TutorProfileWhereInput = {
+      status: 'VERIFIED',
+      ...(q.ids && { tutorId: { in: q.ids } }),
+      ...(q.q && { displayName: { contains: q.q, mode: 'insensitive' } }),
+      ...((q.subject || q.grade !== undefined) && {
+        subjects: {
+          some: {
+            status: 'VERIFIED',
+            ...(q.subject && { subject: { contains: q.subject, mode: 'insensitive' } }),
+            ...(q.grade !== undefined && {
+              OR: [{ gradeFrom: null }, { gradeFrom: { lte: q.grade }, gradeTo: { gte: q.grade } }],
+            }),
           },
-        }),
-        ...((q.provinceCode !== undefined || q.online) && {
-          AND: [
-            ...(q.provinceCode !== undefined
-              ? [{ areas: { some: { kind: 'LOCAL' as const, provinceCode: q.provinceCode } } }]
-              : []),
-            ...(q.online ? [{ areas: { some: { kind: 'ONLINE' as const } } }] : []),
-          ],
-        }),
-        ...(q.weekday !== undefined && { availability: { some: { weekday: q.weekday } } }),
-      },
-      select: PUBLIC,
-      orderBy: [{ verifiedAt: 'asc' }, { tutorId: 'asc' }],
-      take: 100,
-    });
+        },
+      }),
+      ...((q.provinceCode !== undefined || q.online) && {
+        AND: [
+          ...(q.provinceCode !== undefined
+            ? [{ areas: { some: { kind: 'LOCAL' as const, provinceCode: q.provinceCode } } }]
+            : []),
+          ...(q.online ? [{ areas: { some: { kind: 'ONLINE' as const } } }] : []),
+        ],
+      }),
+      ...(q.weekday !== undefined && { availability: { some: { weekday: q.weekday } } }),
+    };
+    const [total, rows] = await Promise.all([
+      this.prisma.tutorProfile.count({ where }),
+      this.prisma.tutorProfile.findMany({
+        where,
+        select: PUBLIC,
+        orderBy: [{ verifiedAt: 'asc' }, { tutorId: 'asc' }],
+        skip: pageOffset({ page: q.page, pageSize }),
+        take: pageSize,
+      }),
+    ]);
     const stats = await this.stats(rows.map((r) => r.tutorId));
-    return rows.map((r) => this.card(r, stats.get(r.tutorId)!));
+    return {
+      items: rows.map((r) => this.card(r, stats.get(r.tutorId)!)),
+      total,
+      page: q.page,
+      pageSize,
+    };
   }
 
   /** One Tutor's public profile, with real free slots; 404 unless VERIFIED. */

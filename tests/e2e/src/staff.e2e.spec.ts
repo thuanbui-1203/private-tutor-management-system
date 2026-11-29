@@ -114,8 +114,9 @@ describe('End-to-end: Staff (Giáo vụ) role, docs/08 P0', () => {
       return r.body as { id: string; total: number };
     });
     expect((await staff.get('/billing/invoices')).status).toBe(200);
-    // The VietQR payload names the receiving account in full (docs/08 C2).
-    expect((await staff.get(`/billing/invoices/${invoice.id}/qr`)).status).toBe(403);
+    // The VietQR names the centre's account, never a Tutor's (docs/08 C10): Staff may show it.
+    const qr = await staff.get(`/billing/invoices/${invoice.id}/qr`);
+    expect([200, 503]).toContain(qr.status); // 503 when the stack has no centre account
     const paid = await staff.post(`/billing/invoices/${invoice.id}/payments`, {
       amount: invoice.total,
       method: 'CASH',

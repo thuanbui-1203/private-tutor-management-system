@@ -17,6 +17,7 @@ import {
   useLoad,
 } from '@/components/ui';
 import { api, describeError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { ageOn } from '@/lib/format';
 import { FEE_TYPE_LABEL, STUDENT_STATUS_LABEL } from '@/lib/labels';
 import type { StudentClassView, StudentStatus, StudentView } from '@/lib/types';
@@ -40,6 +41,8 @@ const NOT_YOURS_TO_CHANGE = {
 
 export default function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
+  // Tuition is the centre's (docs/08 C10): a Tutor does not see what the family owes.
+  const centre = useAuth().session?.role !== 'TUTOR';
   const student = useLoad(() => api.get<StudentView>(`/students/${id}`), [id]);
   const classes = useLoad(() => api.get<StudentClassView[]>(`/students/${id}/classes`), [id]);
   const [editing, setEditing] = useState(false);
@@ -215,8 +218,12 @@ export default function StudentDetailPage() {
               </div>
             )}
 
-            <h2>Công nợ</h2>
-            <BalanceSection studentId={s.id} invoiceHref={(i) => `/tutor/invoices/${i}`} />
+            {centre && (
+              <>
+                <h2>Công nợ</h2>
+                <BalanceSection studentId={s.id} invoiceHref={(i) => `/tutor/invoices/${i}`} />
+              </>
+            )}
 
             <h2>Chuyên cần</h2>
             <AttendanceHistoryView

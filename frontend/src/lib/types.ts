@@ -315,11 +315,6 @@ export interface InvoiceView {
   payments?: PaymentView[];
   paid?: number;
   outstanding?: number;
-  /**
-   * Tutor only: the Invoice also bills another Tutor's Classes (docs/08 P1). The Tutor sees only
-   * their own lines and their total, no Payments; Staff manage it.
-   */
-  shared?: boolean;
 }
 
 export interface BalanceView {

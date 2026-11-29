@@ -6,6 +6,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createUser, meOf, signIn, stubApi } from './support';
 
+/** One page of a list (docs/08 P8). */
+const paged = <T>(items: T[], total = items.length, page = 1) => ({
+  items,
+  total,
+  page,
+  pageSize: 20,
+});
+
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Menu chính' });
 const main = (page: Page) => page.getByRole('main');
 const TUTOR = '00000000-0000-4000-8000-0000000000a1';
@@ -82,8 +90,8 @@ test('a Student filters the catalog, saves a favourite, sees a Tutor and propose
     'GET /students/:id/classes': { body: [] },
     'GET /sessions': { body: [] },
     ...locations,
-    'GET /classes/catalog': { body: [math] },
-    'GET /tutors/directory': { body: [tutorCard] },
+    'GET /classes/catalog': { body: paged([math]) },
+    'GET /tutors/directory': { body: paged([tutorCard]) },
     'GET /tutors/directory/:id': {
       body: {
         ...tutorCard,
@@ -142,6 +150,8 @@ test('a Student filters the catalog, saves a favourite, sees a Tutor and propose
     from: '17:00',
     to: '20:00',
     feeMax: '250000',
+    page: '1',
+    pageSize: '20',
   });
 
   await card.getByRole('button', { name: 'Yêu thích Toán 9 ôn thi vào 10' }).click();
@@ -210,7 +220,7 @@ test('the primary Parent approves one proposal and declines another with a reaso
     'GET /parents/me/children': { body: [{ ...student, payer: 'PRIMARY_PARENT' }] },
     'GET /students/:id/classes': { body: [] },
     'GET /sessions': { body: [] },
-    'GET /tutors/directory': { body: [tutorCard] },
+    'GET /tutors/directory': { body: paged([tutorCard]) },
     'GET /proposals': () => ({ body: { canDecide: true, items } }),
     'GET /learning-requests': () => ({ body: requests }),
     'POST /proposals/pr1/approve': () => {
@@ -259,4 +269,56 @@ test('the primary Parent approves one proposal and declines another with a reaso
     reason: 'Đã đủ lớp học thêm',
   });
   expect(api.unmatched).toEqual([]);
+});
+
+test('the catalog and the directory page by 20: the pager asks for the next page with the same filters (docs/08 P8)', async ({
+  page,
+}) => {
+  const user = await createUser('STUDENT');
+  const api = await stubApi(page, {
+    'GET /users/me': { body: meOf(user) },
+    'GET /students/me': { body: student },
+    'GET /students/:id/classes': { body: [] },
+    'GET /sessions': { body: [] },
+    ...locations,
+    'GET /classes/catalog': (req) => {
+      const p = Number(req.query.get('page') ?? 1);
+      return { body: paged([{ ...math, id: `c${p}`, name: `Toán trang ${p}` }], 45, p) };
+    },
+    'GET /tutors/directory': (req) => {
+      const p = Number(req.query.get('page') ?? 1);
+      return { body: paged([{ ...tutorCard, displayName: `Gia sư trang ${p}` }], 21, p) };
+    },
+    'GET /favourites': { body: { classes: [], tutorIds: [] } },
+  });
+  await signIn(page, user);
+  await menu(page).getByRole('link', { name: 'Tìm lớp' }).click();
+  const pager = main(page).getByRole('navigation', { name: 'Trang danh mục lớp' });
+  await expect(pager).toContainText('45 lớp · trang 1/3');
+  await expect(main(page).getByText('45 lớp phù hợp')).toBeVisible();
+  await expect(pager.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
+  const filters = page.getByRole('form', { name: 'Bộ lọc lớp' });
+  await filters.getByLabel('Môn học').fill('Toán');
+  await filters.getByRole('button', { name: 'Tìm lớp' }).click();
+  await pager.getByRole('button', { name: 'Trang sau' }).click();
+  await expect(main(page).getByRole('article', { name: 'Toán trang 2' })).toBeVisible();
+  await pager.getByRole('button', { name: 'Trang sau' }).click();
+  await expect(pager).toContainText('trang 3/3');
+  await expect(pager.getByRole('button', { name: 'Trang sau' })).toBeDisabled();
+  const last = api.find('GET', '/classes/catalog').at(-1)!.query;
+  expect([last.get('subject'), last.get('page'), last.get('pageSize')]).toEqual([
+    'Toán',
+    '3',
+    '20',
+  ]);
+  // New filters start again from page 1.
+  await filters.getByRole('button', { name: 'Tìm lớp' }).click();
+  await expect(pager).toContainText('trang 1/3');
+
+  await menu(page).getByRole('link', { name: 'Gia sư', exact: true }).click();
+  const tutors = main(page).getByRole('navigation', { name: 'Trang danh bạ gia sư' });
+  await expect(tutors).toContainText('21 gia sư · trang 1/2');
+  await tutors.getByRole('button', { name: 'Trang sau' }).click();
+  await expect(main(page).getByRole('link', { name: 'Gia sư trang 2' })).toBeVisible();
+  expect(api.find('GET', '/tutors/directory').at(-1)!.query.get('page')).toBe('2');
 });

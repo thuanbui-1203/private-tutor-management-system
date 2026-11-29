@@ -155,7 +155,7 @@ Việc người dùng chủ động cho phép hệ thống lưu một loại d�
 _Tránh dùng_: Agreement, terms accepted
 
 **Bank account** – Tài khoản ngân hàng:
-Tài khoản nhận tiền của giáo viên (dùng cho VietQR) hoặc tài khoản của người thanh toán (dùng để hoàn tiền). Chỉ lưu khi có Consent; số tài khoản được mã hóa.
+Tài khoản nhận lương của giáo viên (trung tâm chuyển tiền công qua Payout; **không** dùng cho VietQR học phí, học phí luôn về tài khoản trung tâm, docs/08 C10) hoặc tài khoản của người thanh toán (để trung tâm hoàn tiền, chỉ Admin xem số đầy đủ). Chỉ lưu khi có Consent; số tài khoản được mã hóa.
 _Tránh dùng_: Payment method, ví
 
 **Masking** – Che dữ liệu:

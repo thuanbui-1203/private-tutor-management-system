@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { anonymous, eventually, newStudent, newTutor, withClaims } from './support';
 
-const POLICY = '2026-11-22';
+const POLICY = '2026-11-29';
 
 describe('End-to-end: audit trail and consent (#58)', () => {
   test('1. A Tutor updates a Student: one Access record and its Change record share the correlation id', async () => {
@@ -86,9 +86,8 @@ describe('End-to-end: audit trail and consent (#58)', () => {
     expect(JSON.stringify(saved.body)).not.toContain(account.accountNumber);
 
     const mine = (list: { ownerId: string }[]) => list.find((a) => a.ownerId === payerId);
-    const unrelated = await tutor.get('/billing/bank-accounts');
-    expect(unrelated.status).toBe(200);
-    expect(mine(unrelated.body)).toBeUndefined();
+    // Refunds are the centre's (docs/08 C10): no Tutor sees Payers' accounts.
+    expect((await tutor.get('/billing/bank-accounts')).status).toBe(403);
     const visible = await admin.get('/billing/bank-accounts');
     expect(mine(visible.body)).toMatchObject({
       accountNumber: account.accountNumber,

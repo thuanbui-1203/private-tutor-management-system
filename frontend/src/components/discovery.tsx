@@ -19,6 +19,7 @@ import {
   Loaded,
   Money,
   Notice,
+  Pager,
   useLoad,
 } from '@/components/ui';
 import { api, ApiError, describeError } from '@/lib/api';
@@ -40,17 +41,31 @@ import {
 import { formatDate, formatDateTime, WEEKDAY_LABEL } from '@/lib/format';
 import { FEE_TYPE_LABEL } from '@/lib/labels';
 import { CREDENTIAL_LABEL, KIND_LABEL } from '@/lib/tutors';
+import type { Page } from '@/lib/types';
+
+/** The catalog and the directory page by 20; at most 50 a page (docs/08 P8). */
+const CATALOG_PAGE_SIZE = 20;
+const DIRECTORY_PAGE_SIZE = 20;
+const PAGE_SIZE_MAX = 50;
 
 const slotText = (s: WeeklySlot) => `${WEEKDAY_LABEL[s.weekday]} ${s.startTime}–${s.endTime}`;
 
-/** Names of Tutors by id, from the directory (one call for a whole list). */
+/** These Tutors' directory cards: one call per 50 ids (the directory's page size limit). */
+export async function directoryByIds(ids: string[]): Promise<DirectoryTutor[]> {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += PAGE_SIZE_MAX) chunks.push(ids.slice(i, i + PAGE_SIZE_MAX));
+  const pages = await Promise.all(
+    chunks.map((c) =>
+      api.get<Page<DirectoryTutor>>('/tutors/directory', { ids: c.join(','), pageSize: c.length }),
+    ),
+  );
+  return pages.flatMap((p) => p.items);
+}
+
+/** Names of Tutors by id, from the directory (one call per 50 ids). */
 export function useTutorNames(ids: string[]) {
   const key = [...new Set(ids)].sort().join(',');
-  const list = useLoad(
-    () =>
-      key ? api.get<DirectoryTutor[]>('/tutors/directory', { ids: key }) : Promise.resolve([]),
-    [key],
-  );
+  const list = useLoad(() => directoryByIds(key ? key.split(',') : []), [key]);
   return useMemo(
     () => new Map((list.data ?? []).map((t) => [t.tutorId, t.displayName ?? 'Gia sư'])),
     [list.data],
@@ -245,11 +260,12 @@ function ClassCard({
 export function CatalogPage() {
   const [draft, setDraft] = useState<CatalogFilters>(NO_FILTERS);
   const [applied, setApplied] = useState<CatalogFilters>(NO_FILTERS);
+  const [page, setPage] = useState(1);
   const { provinces } = useLocations();
   const fav = useFavourites();
   const catalog = useLoad(
     () =>
-      api.get<CatalogItem[]>('/classes/catalog', {
+      api.get<Page<CatalogItem>>('/classes/catalog', {
         subject: applied.subject.trim(),
         grade: applied.grade,
         mode: applied.mode,
@@ -258,10 +274,17 @@ export function CatalogPage() {
         from: applied.from,
         to: applied.to,
         feeMax: applied.feeMax,
+        page,
+        pageSize: CATALOG_PAGE_SIZE,
       }),
-    [applied],
+    [applied, page],
   );
-  const names = useTutorNames((catalog.data ?? []).map((c) => c.tutorId));
+  const names = useTutorNames((catalog.data?.items ?? []).map((c) => c.tutorId));
+  // New filters start again from the first page.
+  const apply = (f: CatalogFilters) => {
+    setApplied(f);
+    setPage(1);
+  };
   const set = (k: keyof CatalogFilters) => (e: { target: { value: string } }) =>
     setDraft((d) => ({ ...d, [k]: e.target.value }));
 
@@ -276,7 +299,7 @@ export function CatalogPage() {
         aria-label="Bộ lọc lớp"
         onSubmit={(e) => {
           e.preventDefault();
-          setApplied(draft);
+          apply(draft);
         }}
       >
         <div className="grid">
@@ -347,7 +370,7 @@ export function CatalogPage() {
             className="btn secondary"
             onClick={() => {
               setDraft(NO_FILTERS);
-              setApplied(NO_FILTERS);
+              apply(NO_FILTERS);
             }}
           >
             Xóa bộ lọc
@@ -356,12 +379,12 @@ export function CatalogPage() {
       </form>
       <ErrorBox error={fav.error} />
       <Loaded state={catalog}>
-        {(items) =>
+        {({ items, total, pageSize }) =>
           items.length === 0 ? (
             <Empty>Không có lớp nào khớp bộ lọc. Hãy thử bỏ bớt điều kiện.</Empty>
           ) : (
             <div className="stack" style={{ marginTop: '1rem' }}>
-              <p className="hint">{items.length} lớp phù hợp</p>
+              <p className="hint">{total} lớp phù hợp</p>
               {items.map((c) => (
                 <ClassCard
                   key={c.id}
@@ -371,6 +394,14 @@ export function CatalogPage() {
                   onFavourite={(on) => fav.toggle('classes', c.id, on)}
                 />
               ))}
+              <Pager
+                total={total}
+                page={page}
+                pageSize={pageSize}
+                unit="lớp"
+                label="Trang danh mục lớp"
+                onPage={setPage}
+              />
             </div>
           )
         }
@@ -418,16 +449,19 @@ function TutorCard({ t }: { t: DirectoryTutor }) {
 export function DirectoryPage() {
   const [draft, setDraft] = useState({ subject: '', grade: '', provinceCode: '', online: false });
   const [applied, setApplied] = useState(draft);
+  const [page, setPage] = useState(1);
   const { provinces } = useLocations();
   const list = useLoad(
     () =>
-      api.get<DirectoryTutor[]>('/tutors/directory', {
+      api.get<Page<DirectoryTutor>>('/tutors/directory', {
         subject: applied.subject.trim(),
         grade: applied.grade,
         provinceCode: applied.provinceCode,
         online: applied.online ? 'true' : undefined,
+        page,
+        pageSize: DIRECTORY_PAGE_SIZE,
       }),
-    [applied],
+    [applied, page],
   );
   return (
     <>
@@ -442,6 +476,7 @@ export function DirectoryPage() {
         onSubmit={(e) => {
           e.preventDefault();
           setApplied(draft);
+          setPage(1);
         }}
       >
         <div className="grid">
@@ -493,14 +528,22 @@ export function DirectoryPage() {
         </div>
       </form>
       <Loaded state={list}>
-        {(tutors) =>
-          tutors.length === 0 ? (
+        {({ items, total, pageSize }) =>
+          items.length === 0 ? (
             <Empty>Không có gia sư nào khớp bộ lọc.</Empty>
           ) : (
             <div className="stack" style={{ marginTop: '1rem' }}>
-              {tutors.map((t) => (
+              {items.map((t) => (
                 <TutorCard key={t.tutorId} t={t} />
               ))}
+              <Pager
+                total={total}
+                page={page}
+                pageSize={pageSize}
+                unit="gia sư"
+                label="Trang danh bạ gia sư"
+                onPage={setPage}
+              />
             </div>
           )
         }
@@ -515,7 +558,13 @@ export function TutorProfilePage({ tutorId }: { tutorId: string }) {
     () => api.get<TutorPublicProfile>(`/tutors/directory/${tutorId}`),
     [tutorId],
   );
-  const classes = useLoad(() => api.get<CatalogItem[]>('/classes/catalog', { tutorId }), [tutorId]);
+  const classes = useLoad(
+    () =>
+      api
+        .get<Page<CatalogItem>>('/classes/catalog', { tutorId, pageSize: PAGE_SIZE_MAX })
+        .then((p) => p.items),
+    [tutorId],
+  );
   const fav = useFavourites();
   return (
     <Loaded state={profile}>
@@ -652,10 +701,7 @@ export function FavouritesPage() {
   const fav = useFavourites();
   const { base } = useFamily();
   const tutors = useLoad(
-    () =>
-      fav.favs.data?.tutorIds.length
-        ? api.get<DirectoryTutor[]>('/tutors/directory', { ids: fav.favs.data.tutorIds.join(',') })
-        : Promise.resolve([]),
+    () => directoryByIds(fav.favs.data?.tutorIds ?? []),
     [fav.favs.data?.tutorIds.join(',')],
   );
   const names = useTutorNames((fav.favs.data?.classes ?? []).map((c) => c.tutorId));

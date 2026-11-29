@@ -9,12 +9,21 @@ export const TUTOR_NAV: NavItem[] = [
   { href: '/tutor/schedule', label: 'Lịch dạy' },
   // Learning requests the centre proposed this Tutor for, and the trial assessment (docs/08 §4.2).
   { href: '/tutor/requests', label: 'Yêu cầu học' },
+  // Tuition is the centre's (docs/08 C10, P8): a Tutor sees their own pay, never invoices.
+  { href: '/tutor/pay', label: 'Công dạy' },
+  { href: '/tutor/bank-account', label: 'TK nhận lương' },
+];
+
+/** The centre's money screens under /tutor: Admin (and Staff for invoices), never a Tutor. */
+const CENTRE_MONEY_NAV: NavItem[] = [
   { href: '/tutor/invoices', label: 'Hóa đơn' },
   { href: '/tutor/revenue', label: 'Doanh thu' },
   { href: '/tutor/payer-accounts', label: 'TK phụ huynh' },
-  { href: '/tutor/pay', label: 'Công dạy' },
-  { href: '/tutor/bank-account', label: 'TK nhận tiền' },
 ];
+
+/** Pages a Tutor may not open (docs/08 C10): the families' invoices and payments. */
+export const tutorMayOpen = (pathname: string) =>
+  !CENTRE_MONEY_NAV.some((n) => pathname === n.href || pathname.startsWith(`${n.href}/`));
 /**
  * Admin: the centre console (their home, docs/08 P7), the Tutors list, then every Tutor screen
  * (they see the whole centre, BR-AU-01).
@@ -30,7 +39,9 @@ export const ADMIN_NAV: NavItem[] = [
   { href: '/admin/payroll', label: 'Trả công' },
   { href: '/admin/audit', label: 'Nhật ký' },
   // The Tutor's own view of proposals is not the centre's queue.
-  ...TUTOR_NAV.slice(1).filter((n) => n.href !== '/tutor/requests'),
+  ...TUTOR_NAV.slice(1, -2).filter((n) => n.href !== '/tutor/requests'),
+  ...CENTRE_MONEY_NAV,
+  ...TUTOR_NAV.slice(-2),
 ];
 /**
  * Staff (Giáo vụ, docs/08 C2): the centre's daily work. No payroll, no bank account numbers,

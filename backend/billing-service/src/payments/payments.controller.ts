@@ -11,7 +11,7 @@ export class PaymentsController {
 
   /** Record money received; never more than what is still owed (BR-BI-07). */
   @Post('invoices/:id/payments')
-  @Roles('TUTOR', 'ADMIN', 'STAFF')
+  @Roles('ADMIN', 'STAFF')
   record(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -22,7 +22,7 @@ export class PaymentsController {
 
   /** Cancel a wrongly recorded Payment (Payments are never edited or deleted). */
   @Post('payments/:id/reversal')
-  @Roles('TUTOR', 'ADMIN', 'STAFF')
+  @Roles('ADMIN', 'STAFF')
   reverse(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -32,24 +32,24 @@ export class PaymentsController {
   }
 
   @Get('students/:id/balance')
-  @Roles('TUTOR', 'ADMIN', 'STAFF', 'PARENT', 'STUDENT')
+  @Roles('ADMIN', 'STAFF', 'PARENT', 'STUDENT')
   balance(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.payments.balance(actor, id);
   }
 
-  /** The centre's money: not Staff work (docs/08 C2, docs/02 role matrix). */
+  /** The centre's money: Admin only, not Staff work nor a Tutor's (docs/08 C2, C10). */
   @Get('reports/revenue')
-  @Roles('TUTOR', 'ADMIN')
-  revenue(@CurrentUser() actor: AuthUser, @Query(new ZodBody(RevenueQuery)) query: RevenueQuery) {
-    return this.payments.revenue(actor, query);
+  @Roles('ADMIN')
+  revenue(@Query(new ZodBody(RevenueQuery)) query: RevenueQuery) {
+    return this.payments.revenue(query);
   }
 
   /**
-   * Not Staff: the payload carries the receiving account in full, which may be the Tutor's
-   * own decrypted bank account (docs/08 C2: Staff never see full account numbers).
+   * Always the centre's account (BILLING_BANK_*, docs/08 C10), never a Tutor's, so Staff may
+   * show it to a family too.
    */
   @Get('invoices/:id/qr')
-  @Roles('TUTOR', 'ADMIN', 'PARENT', 'STUDENT')
+  @Roles('ADMIN', 'STAFF', 'PARENT', 'STUDENT')
   qr(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.payments.qr(actor, id);
   }

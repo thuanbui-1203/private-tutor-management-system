@@ -45,10 +45,10 @@ export class BankAccountsController {
     return this.accounts.withdraw(actor);
   }
 
-  /** Payers' accounts for refunds (a Tutor: their own Students' Payers only). */
+  /** Payers' accounts for the centre's refunds; never a Tutor (docs/08 C10). */
   @Get('bank-accounts')
-  @Roles('TUTOR', 'ADMIN')
-  payers(@CurrentUser() actor: AuthUser) {
-    return this.accounts.payerAccounts(actor);
+  @Roles('ADMIN')
+  payers() {
+    return this.accounts.payerAccounts();
   }
 }

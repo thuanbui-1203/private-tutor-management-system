@@ -613,11 +613,15 @@ describe('Schedule: leave requests and session confirmation (docs/08 P6)', () =>
     expect(await statusOf(f.studentId)).toBe('ABSENT');
   });
 
-  it("the Tutor's sheet shows what a leave or a dispute means, not the family's reasons", async () => {
+  it("the class's own Tutor sees the family's reasons (leave, dispute); another Tutor gets 404", async () => {
     const f = await setup(new Date(Date.now() + 5 * HOUR));
     await leave(f.parent, f, 'Con đi khám bệnh').expect(201);
     const asTutor = await http().get(`/sessions/${f.sessionId}/attendance`).set(tutor).expect(200);
-    expect(asTutor.body.students[0].leave).toMatchObject({ late: true, reason: null });
+    expect(asTutor.body.students[0].leave).toMatchObject({
+      late: true,
+      reason: 'Con đi khám bệnh',
+    });
+    await http().get(`/sessions/${f.sessionId}/attendance`).set(as('TUTOR')).expect(404);
     const asStaff = await http().get(`/sessions/${f.sessionId}/attendance`).set(staff).expect(200);
     expect(asStaff.body.students[0].leave.reason).toBe('Con đi khám bệnh');
 
@@ -633,9 +637,9 @@ describe('Schedule: leave requests and session confirmation (docs/08 P6)', () =>
     const sheet = await http().get(`/sessions/${g.sessionId}/attendance`).set(tutor).expect(200);
     expect(sheet.body.students[0].confirmation).toMatchObject({
       status: 'DISPUTED',
-      disputeReason: null,
+      disputeReason: 'Gia sư dạy không đủ giờ',
     });
-    expect(JSON.stringify(sheet.body)).not.toContain('Gia sư dạy không đủ giờ');
+    await http().get(`/sessions/${g.sessionId}/attendance`).set(as('TUTOR')).expect(404);
     const forStaff = await http().get(`/sessions/${g.sessionId}/attendance`).set(staff).expect(200);
     expect(forStaff.body.students[0].confirmation.disputeReason).toBe('Gia sư dạy không đủ giờ');
   });

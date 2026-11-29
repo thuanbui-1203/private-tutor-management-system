@@ -1,6 +1,7 @@
 /**
- * Tutor billing screens (#23, "Giáo viên – học phí"): Invoices with Adjustment lines,
- * payments, the overpayment guard, reversals, void-and-replace, VietQR, balance, revenue.
+ * The centre's billing screens (#23; tuition is the centre's, docs/08 C10): Invoices with
+ * Adjustment lines, payments, the overpayment guard, reversals, void-and-replace, VietQR,
+ * balance, revenue. A Tutor opens none of them.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { createUser, meOf, signIn, stubApi, type TestUser } from './support';
@@ -55,25 +56,30 @@ const invoice = (over: object = {}) => ({
   ...over,
 });
 
+let admin: TestUser;
 let tutor: TestUser;
 test.beforeAll(async () => {
+  admin = await createUser('ADMIN');
   tutor = await createUser('TUTOR');
 });
-async function asTutor(page: Page, stubs: Parameters<typeof stubApi>[1]) {
+async function asAdmin(page: Page, stubs: Parameters<typeof stubApi>[1]) {
   const api = await stubApi(page, {
-    'GET /users/me': { body: meOf(tutor) },
+    'GET /users/me': { body: meOf(admin) },
     'GET /billing/invoices/:id/qr': { status: 503, body: { message: 'not configured' } },
     ...stubs,
   });
-  await signIn(page, tutor);
-  await expect(page).toHaveURL(/\/tutor$/);
+  await signIn(page, admin);
+  await expect(page).toHaveURL(/\/admin\/overview$/);
   return api;
 }
 const main = (page: Page) => page.getByRole('main');
 
 test('invoice list filters by period, status and kind', async ({ page }) => {
-  const api = await asTutor(page, { 'GET /billing/invoices': { body: [invoice()] } });
-  await page.getByRole('link', { name: 'Hóa đơn' }).click();
+  const api = await asAdmin(page, { 'GET /billing/invoices': { body: [invoice()] } });
+  await page
+    .getByRole('navigation', { name: 'Menu chính' })
+    .getByRole('link', { name: 'Hóa đơn', exact: true })
+    .click();
   await expect(main(page).getByRole('cell', { name: '1.300.000 ₫' })).toBeVisible();
   await expect(main(page).getByRole('cell', { name: '10/01/2027' })).toBeVisible();
   await page.getByLabel('Kỳ').fill('2026-12');
@@ -88,7 +94,7 @@ test('invoice list filters by period, status and kind', async ({ page }) => {
 });
 
 test('invoice detail: Adjustment lines say what they correct; totals in VND', async ({ page }) => {
-  await asTutor(page, { 'GET /billing/invoices/:id': { body: invoice() } });
+  await asAdmin(page, { 'GET /billing/invoices/:id': { body: invoice() } });
   await page.goto(`/tutor/invoices/${INVOICE_ID}`);
   await expect(
     main(page).getByRole('heading', { name: /Hóa đơn tháng kỳ 12\/2026/ }),
@@ -102,37 +108,35 @@ test('invoice detail: Adjustment lines say what they correct; totals in VND', as
   await expect(main(page).getByRole('row', { name: /Còn phải trả/ })).toContainText('1.300.000 ₫');
 });
 
-test('an Invoice shared with another Tutor: own lines only, no payments, no VietQR (docs/08 P1)', async ({
+test('a Tutor has no invoice screens: not in the menu, and the pages are refused (docs/08 C10)', async ({
   page,
 }) => {
-  const api = await asTutor(page, {
-    'GET /billing/invoices/:id': {
-      body: invoice({
-        total: 1_500_000,
-        shared: true,
-        paid: undefined,
-        outstanding: undefined,
-        payments: undefined,
-        items: [invoice().items[0]],
-      }),
-    },
-  });
-  await page.goto(`/tutor/invoices/${INVOICE_ID}`);
-  await expect(
-    main(page).getByText('Hóa đơn này gồm cả học phí lớp của giáo viên khác.', { exact: false }),
-  ).toBeVisible();
-  await expect(main(page).getByRole('row', { name: /Tổng cộng/ })).toContainText('1.500.000 ₫');
-  await expect(main(page).getByRole('heading', { name: 'Lịch sử thanh toán' })).toHaveCount(0);
-  await expect(main(page).getByRole('heading', { name: 'Hủy và phát hành lại' })).toHaveCount(0);
-  await expect(main(page).getByRole('button', { name: /Ghi nhận/ })).toHaveCount(0);
-  expect(api.find('GET', `/billing/invoices/${INVOICE_ID}/qr`)).toEqual([]);
+  const api = await stubApi(page, { 'GET /users/me': { body: meOf(tutor) } });
+  await signIn(page, tutor);
+  await expect(page).toHaveURL(/\/tutor$/);
+  const nav = page.getByRole('navigation', { name: 'Menu chính' });
+  for (const label of ['Hóa đơn', 'Doanh thu', 'TK phụ huynh'])
+    await expect(nav.getByRole('link', { name: label })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Công dạy' })).toBeVisible();
+  for (const path of [
+    '/tutor/invoices',
+    `/tutor/invoices/${INVOICE_ID}`,
+    '/tutor/revenue',
+    '/tutor/payer-accounts',
+  ]) {
+    await page.goto(path);
+    await expect(
+      page.getByRole('heading', { name: 'Bạn không có quyền xem trang này' }),
+    ).toBeVisible();
+  }
+  expect(api.calls.filter((c) => c.path.startsWith('/billing/invoices'))).toEqual([]);
 });
 
 test('recording a payment: more than what is owed is blocked; a partial then a full payment', async ({
   page,
 }) => {
   let paid = 0;
-  const api = await asTutor(page, {
+  const api = await asAdmin(page, {
     'GET /billing/invoices/:id': () => ({
       body: invoice({
         paid,
@@ -191,7 +195,7 @@ test('recording a payment: more than what is owed is blocked; a partial then a f
 test("the API's own overpayment refusal (someone paid meanwhile) is explained", async ({
   page,
 }) => {
-  await asTutor(page, {
+  await asAdmin(page, {
     'GET /billing/invoices/:id': { body: invoice() },
     'POST /billing/invoices/:id/payments': {
       status: 422,
@@ -218,7 +222,7 @@ test('a wrongly recorded payment is reversed with a reason, never deleted', asyn
     paidAt: '2027-01-03T03:00:00.000Z',
     note: null,
   };
-  const api = await asTutor(page, {
+  const api = await asAdmin(page, {
     'GET /billing/invoices/:id': () => ({
       body: invoice({
         status: reversed ? 'ISSUED' : 'PARTIALLY_PAID',
@@ -263,7 +267,7 @@ test('a wrongly recorded payment is reversed with a reason, never deleted', asyn
 });
 
 test('void-and-replace needs a reason and opens the replacement', async ({ page }) => {
-  const api = await asTutor(page, {
+  const api = await asAdmin(page, {
     'GET /billing/invoices/:id': (req) => ({
       body: req.path.endsWith(NEW_INVOICE)
         ? invoice({ id: NEW_INVOICE, replacesInvoiceId: INVOICE_ID, studentName: 'Nguyễn Văn An' })
@@ -289,7 +293,7 @@ test('void-and-replace needs a reason and opens the replacement', async ({ page 
 });
 
 test('VietQR shows the amount, the transfer note and a scannable code', async ({ page }) => {
-  await asTutor(page, {
+  await asAdmin(page, {
     'GET /billing/invoices/:id': { body: invoice() },
     'GET /billing/invoices/:id/qr': {
       body: {
@@ -313,7 +317,7 @@ test('VietQR shows the amount, the transfer note and a scannable code', async ({
 });
 
 test("a Student's balance on their page, and the revenue report", async ({ page }) => {
-  const api = await asTutor(page, {
+  const api = await asAdmin(page, {
     'GET /students/:id': {
       body: {
         id: STUDENT_ID,
