@@ -304,6 +304,16 @@ describe('API gateway (#8)', () => {
     await http().get('/api/classes/catalog').set('authorization', 'Bearer junk').expect(401);
   });
 
+  it('treats a signed-in account without a role as a guest on the public search', async () => {
+    const pending = await account(); // mid-registration: no role yet
+    const auth = { authorization: `Bearer ${pending.idToken}` };
+    await http().get('/api/tutors/directory').set(auth).expect(200);
+    expect(last().headers['x-user-id']).toBeUndefined();
+    expect(last().headers['x-user-role']).toBeUndefined();
+    // Anything that is not public search still needs a role.
+    await http().get('/api/classes').set(auth).expect(403);
+  });
+
   it('answers 502 when the service is down', async () => {
     const { idToken } = await account({ role: 'TUTOR' });
     const billing = upstreams[SERVICES.indexOf('billing')];

@@ -9,7 +9,7 @@ import type { EventEnvelope } from '@tms/contracts';
 import { z } from 'zod';
 import { AccessService } from '../access/access.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { recordActivity } from './projection';
+import { isReplay, recordActivity } from './projection';
 
 export const TimelineQuery = z.object({
   classId: z.uuid().optional(),
@@ -122,6 +122,7 @@ export class ActivityService implements OnModuleInit {
       kind: 'LEAVE',
       refId: d.leaveRequestId,
       occurredAt: d.changedAt,
+      backfilled: isReplay(event.occurredAt, d.changedAt),
       data: {
         leaveRequestId: d.leaveRequestId,
         sessionId: d.sessionId,
@@ -161,6 +162,7 @@ export class ActivityService implements OnModuleInit {
       kind: 'CONFIRMATION',
       refId: d.confirmationId,
       occurredAt: d.changedAt,
+      backfilled: isReplay(event.occurredAt, d.changedAt),
       data: {
         confirmationId: d.confirmationId,
         sessionId: d.sessionId,

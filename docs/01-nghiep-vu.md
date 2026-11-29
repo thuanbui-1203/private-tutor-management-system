@@ -37,7 +37,7 @@
 | Xem hóa đơn, thanh toán | ✔ | ✔ | | ✔ (con, phụ huynh chính) | ✔ (Payer; dưới 18 chỉ đọc) |
 | Gửi hóa đơn qua email | ✔ | ✔ | | ✔ (phụ huynh chính) | ✔ (Payer) |
 | Bảng học phí niêm yết: xem / sửa | ✔ / ✔ | ✔ / | ✔ / | ✔ / | ✔ / |
-| Ghi nhận thanh toán | ✔ | ✔ | ✔ | | |
+| Ghi nhận thanh toán | ✔ | ✔ | | | |
 | Báo cáo doanh thu | ✔ | | ✔ (của mình) | | |
 | Chi trả công giáo viên, số tài khoản ngân hàng, nhật ký | ✔ | | | | |
 
