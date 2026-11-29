@@ -73,9 +73,8 @@ export class AttendanceService {
     const leaveOf = new Map(leaves.map((l) => [l.studentId, l]));
     const confirmationOf = new Map(confirmations.map((c) => [c.studentId, c]));
     const ids = [...new Set([...roster.map((r) => r.studentId), ...byStudent.keys()])];
-    // The family's reasons (leave, dispute) are personal and the dispute is about the Tutor:
-    // the Tutor sees what they mean for the sheet, only the centre reads them (docs/08 §5.2).
-    const centre = isCentreRole(actor.role);
+    // The family's reasons (leave, dispute) are shown to whoever may open this sheet: the
+    // Session's own Tutor and the centre (docs/08 §5.2, P8). owned() 404s any other Tutor.
     return {
       session: view(s),
       editableUntil: this.deadline(s).toISOString(),
@@ -96,7 +95,7 @@ export class AttendanceService {
                 id: leave.id,
                 status: leave.status,
                 late: leave.late,
-                reason: centre ? leave.reason : null,
+                reason: leave.reason,
                 attendance: attendanceFor(leave),
               }
             : null,
@@ -104,7 +103,7 @@ export class AttendanceService {
             ? {
                 status: c.status,
                 dueAt: c.dueAt.toISOString(),
-                disputeReason: centre ? c.disputeReason : null,
+                disputeReason: c.disputeReason,
               }
             : null,
         };
