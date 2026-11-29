@@ -10,8 +10,13 @@ COPY . .
 RUN pnpm install --offline --frozen-lockfile --filter @tms/class-service...
 RUN pnpm --filter @tms/class-service... build
 RUN pnpm --filter @tms/class-service deploy --prod /out
+# Only what runs: no Prisma CLI, type declarations or source maps (docs/06 §10).
+RUN sh scripts/docker/prune-runtime.sh /out
 
-FROM node:24-alpine AS runtime
+# Run time: Alpine with only the Node binary, no npm, yarn or C headers (docs/06 §10).
+FROM alpine:3.24 AS runtime
+RUN apk add --no-cache libstdc++ && addgroup -g 1000 node && adduser -u 1000 -G node -s /bin/sh -D node
+COPY --from=base /usr/local/bin/node /usr/local/bin/node
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /out .

@@ -297,3 +297,29 @@ Ghi lại những gì đã làm trên VPS và dashboard (không ghi mật khẩu
 | 2026-11-27 | Đăng nhập bằng email + mật khẩu (#79). Trước khi deploy: **xóa hẳn** 10 tài khoản Firebase `admin@tms.local` và `*@tms.demo` (tài khoản mật khẩu đã xác minh, mật khẩu cũ từng lộ công khai), theo quyết định của chủ dự án; đổi tài khoản Google của chủ dự án (địa chỉ chỉ có trong `ADMIN_EMAILS` trên VPS) từ TUTOR thành ADMIN bằng `UsersService.update` chạy trong container identity (có Change record với actor SYSTEM, claims mới, thu hồi phiên); lớp và 2 học sinh của tài khoản gia sư đó không còn người quản lý. Rồi `git pull`, build frontend, api-gateway, identity-service, `up` 3 service đó | Các hàng `users` của tài khoản demo vẫn còn trong `identity_db` nhưng không đăng nhập được (đã xóa ở Firebase) |
 | 2026-11-29 | Lên mô hình trung tâm (docs/08, PR #81–#89; `main` `d42df5f`): backup, bật bảo trì (dừng app để có RAM cho build), `git pull`, `.env` thêm `FAMILY_CODE_SECRET` (sinh ngẫu nhiên, chỉ có trên VPS; student-service không khởi động khi thiếu) và `ACADEMIC_DB_URL`, tạo `academic_db` (`add-academic-db.sql`), dọn build cache, build cả bộ image (50 phút), migrate 8 database, `up`, kiểm tra rồi tắt bảo trì. Tổng file của tutor-service là 0 byte, nên hạn mức mặc định mới (200 MB) không ảnh hưởng | **Sự cố:** `migrate.sh` để lại image build khoảng 3,3 GB của mỗi service, nên đĩa đầy 100% giữa chừng (lỗi khi build image migrate của audit-service). Xóa các image `tms-*-build` và build cache (đĩa còn 44% đã dùng), chạy lại migration từng service rồi xóa image ngay. `migrate.sh` đã sửa để tự xóa |
 | 2026-11-29 | Kiểm tra: 10 container app healthy (có `academic-service`), không có log lỗi lúc khởi động; app, `/login`, `/register` 200; gateway `/health/ready` ok; các API mới (`/tutors/directory`, `/classes/catalog`, `/learning-requests/dashboard`, `/sessions/dashboard`, `/academic/**`) trả 401 khi không có token. Migration đã chạy: STAFF, bỏ `students.tutor_id` (có bảng `tutor_students` suy ra từ ghi danh), gia đình và hồ sơ người học, `Session.kind`, xin nghỉ và xác nhận buổi, danh bạ và đánh giá gia sư, `academic_db` | RAM trống khoảng 400 MB, swap dùng khoảng 2,1 GB; đĩa 68%. Bản sao buổi học ở class-service và tutor-service tự đủ khoảng 10 phút sau migrate (event `SessionChanged` hẹn giờ) |
+
+## 10. Dung lượng image và dọn đĩa (P8)
+
+Đĩa VPS 38 GB từng đầy giữa lúc deploy (2026-11-29). Hai nguyên nhân và cách xử lý:
+
+1. **Image production quá to** (750–835 MB mỗi backend). `pnpm deploy --prod` đã bỏ devDependencies, nhưng `@prisma/client` khai báo Prisma CLI là peer dependency nên CLI kéo theo cả Prisma Studio, PGlite, Effect, TypeScript, React (khoảng 200 MB) vào image. Nay mỗi Dockerfile backend chạy [`scripts/docker/prune-runtime.sh`](../scripts/docker/prune-runtime.sh) trên `/out` trước khi chép sang stage chạy: bỏ Prisma CLI và cây phụ thuộc của nó, bộ dịch truy vấn Prisma của các database khác PostgreSQL, type, source map, README. Prisma client vẫn được sinh ở stage build (`prisma generate` trong `pnpm build`), migration vẫn chạy từ image stage build (`scripts/vps/migrate.sh`). Stage chạy dùng `alpine:3.24` chỉ thêm binary `node` (không npm, yarn, C headers), user `node` uid 1000 như trước.
+2. **Build cache và image cũ** sau mỗi lần build. [`scripts/vps/cleanup.sh`](../scripts/vps/cleanup.sh) chạy `docker builder prune -af` và `docker image prune -f` (chỉ image không còn tag; không đụng image đang chạy, không đụng volume database), in `df -h` trước và sau. `migrate.sh` gọi nó ở cuối; chạy tay được: `bash scripts/vps/cleanup.sh`.
+
+Kích thước (`docker images`, Docker Desktop, đo trên máy 2026-11-29):
+
+| Image | Trước | Sau |
+|---|---|---|
+| api-gateway | 401 MB | 283 MB |
+| identity-service | 834 MB | 319 MB |
+| student-service | 754 MB | 279 MB |
+| class-service | 754 MB | 279 MB |
+| schedule-service | 754 MB | 279 MB |
+| billing-service | 755 MB | 279 MB |
+| audit-service | 753 MB | 278 MB |
+| tutor-service | khoảng 800 MB | 317 MB |
+| academic-service | khoảng 800 MB | 317 MB |
+| frontend | 331 MB | 341 MB (không đổi cách build) |
+
+Image stage build dùng cho migrate vẫn khoảng 3,3 GB nên `migrate.sh` xóa ngay sau khi dùng; `cleanup.sh` dọn phần cache còn lại.
+
+Kiểm tra: build mọi image bằng `pnpm compose -f docker-compose.yml build` rồi chạy `pnpm test:e2e` (build image và chạy toàn bộ e2e trên chúng).

@@ -30,3 +30,5 @@ for svc in "${!URLS[@]}"; do
   docker rmi -f "tms-$svc-build" >/dev/null
 done
 echo "All migrations applied."
+# The build stages leave gigabytes of build cache behind: free it (docs/06 §10).
+bash scripts/vps/cleanup.sh
