@@ -180,7 +180,10 @@ test('a Parent confirms a code, adds a child and acts for them ("Xem như con")'
   await expect(page.getByText('Đã thêm hồ sơ Ngô Bé.')).toBeVisible();
 
   // "Xem như con": only for the child without an account; billing leaves the menu.
-  await page.getByLabel('Đang xem').selectOption('st3');
+  await page
+    .getByRole('group', { name: 'Đang xem' })
+    .getByRole('button', { name: 'Ngô Bé' })
+    .click();
   await page.getByRole('button', { name: 'Xem như con' }).click();
   await expect(page.getByText(/Đang xem như con/)).toBeVisible();
   await expect(menu(page).getByRole('link', { name: 'Gia đình' })).toHaveCount(0);

@@ -15,6 +15,7 @@ import { ApiError, api, describeError, request } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { ageOn } from '@/lib/format';
 import { HOME_OF } from '@/lib/labels';
+import { AuthLayout } from '@/components/auth-layout';
 
 const CHOICES = [
   ['TUTOR', 'Tôi là gia sư'],
@@ -76,7 +77,7 @@ export default function RegisterPage() {
   if (auth.loading) return <Loading />;
   if (!auth.session || !auth.session.emailVerified) {
     return (
-      <main className="centered">
+      <AuthLayout>
         <h1>Tạo tài khoản</h1>
         <p className="muted lead">Dùng Google hoặc email bất kỳ. Sau đó bạn chọn vai trò.</p>
         <SignInPanel
@@ -89,12 +90,12 @@ export default function RegisterPage() {
         <p className="hint">
           Đã có tài khoản? <Link href="/login">Đăng nhập</Link>
         </p>
-      </main>
+      </AuthLayout>
     );
   }
 
   return (
-    <main className="centered">
+    <AuthLayout>
       <h1>Hoàn tất đăng ký</h1>
       <Notice tone="info">
         Bạn đang đăng nhập bằng <b>{auth.session.email}</b>. Hãy chọn vai trò. Vai trò không tự đổi
@@ -160,6 +161,6 @@ export default function RegisterPage() {
           </div>
         </div>
       )}
-    </main>
+    </AuthLayout>
   );
 }

@@ -17,18 +17,17 @@ import {
   Wallet,
 } from 'lucide-react';
 import { CourseCard } from '@/components/course-card';
-import {
-  EmptyState,
-  Loaded,
-  Money,
-  PageHead,
-  SectionTitle,
-  Stat,
-  useLoad,
-} from '@/components/ui';
+import { EmptyState, Loaded, Money, PageHead, SectionTitle, Stat, useLoad } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { formatDate, formatDateTime, formatMoney, formatPeriod, todayVn, weekdayOf } from '@/lib/format';
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatPeriod,
+  todayVn,
+  weekdayOf,
+} from '@/lib/format';
 import { vnTime, type TutorHome, type WorkSummary } from '@/lib/timgiasu';
 import type { ClassView } from '@/lib/types';
 
@@ -202,9 +201,7 @@ export default function TutorHomePage() {
                           <div className="title">
                             Phản ánh buổi học của {d.studentName ?? 'học sinh'}
                           </div>
-                          <div className="hint">
-                            {className(d.classId)} · Giáo vụ đang xử lý
-                          </div>
+                          <div className="hint">{className(d.classId)} · Giáo vụ đang xử lý</div>
                         </div>
                         <span className="badge red">Đang phản ánh</span>
                       </li>
@@ -232,7 +229,11 @@ export default function TutorHomePage() {
                         id={c.classId}
                         href={`/tutor/classes/${c.classId}/learning`}
                         title={info?.name ?? 'Lớp học'}
-                        subtitle={info ? `${info.subject}${c.kind === 'TRIAL' ? ' · học thử' : ''}` : undefined}
+                        subtitle={
+                          info
+                            ? `${info.subject}${c.kind === 'TRIAL' ? ' · học thử' : ''}`
+                            : undefined
+                        }
                       >
                         <span className="meta">
                           <span>
@@ -263,12 +264,16 @@ export default function TutorHomePage() {
 
       <section aria-labelledby="pay-h">
         <SectionTitle icon={Wallet} id="pay-h" title={`Công tháng ${formatPeriod(period)}`}>
-          <Link href="/tutor/pay">Chi tiết công dạy</Link>
+          <Link href="/tutor/pay">Xem bảng công</Link>
         </SectionTitle>
         <Loaded state={pay}>
           {(p) => (
             <div className="stat-grid">
-              <Stat label="Tổng công" value={<Money value={p.total} />} hint={`${p.sessions} buổi`} />
+              <Stat
+                label="Tổng công"
+                value={<Money value={p.total} />}
+                hint={`${p.sessions} buổi`}
+              />
               <Stat label="Đã trả" value={<Money value={p.paid + p.inRun} />} />
               <Stat label="Đủ điều kiện, chờ chốt" value={<Money value={p.payable} />} />
               <Stat

@@ -36,7 +36,8 @@
   --focus: #7c3aed;
 
   /* Type scale (1.2, base 15px) */
-  --font: var(--font-be-vietnam), 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font:
+    var(--font-be-vietnam), 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --fs-xs: 0.8rem;
   --fs-sm: 0.875rem;
   --fs-md: 1rem;
@@ -334,7 +335,9 @@ textarea:focus-visible {
 .btn.primary {
   background: var(--primary);
   color: #fff;
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.15) inset, var(--shadow-1);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.15) inset,
+    var(--shadow-1);
 }
 .btn.primary:hover:not(:disabled) {
   background: var(--primary-strong);

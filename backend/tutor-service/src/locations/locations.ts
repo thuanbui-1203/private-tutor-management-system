@@ -1,5 +1,6 @@
 import { Controller, Get, NotFoundException, Param, ParseIntPipe } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { GuestAllowed } from '@tms/common';
 import { PROVINCES, WARDS } from './vn-locations';
 
 /** Vietnamese provinces and wards after the 2025 reform (34 provinces, no districts). */
@@ -17,8 +18,12 @@ export const isProvince = (code: number) => provinceName.has(code);
 /** Whether the ward exists and lies in that province. */
 export const wardIn = (ward: number, province: number) => wardProvince.get(ward) === province;
 
-/** Lists for the forms. Any signed-in user may read them. */
+/**
+ * Lists for the forms. Public reference data: guests read them too, for the province / ward
+ * filters of the public search (docs/10 2.5; the gateway rate-limits guests).
+ */
 @ApiTags('locations')
+@GuestAllowed()
 @Controller('tutors/locations')
 export class LocationsController {
   @Get('provinces')

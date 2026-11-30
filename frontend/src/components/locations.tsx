@@ -10,12 +10,39 @@ export interface Place {
   name: string;
 }
 
+/*
+ * The lists never change while the page is open: one request each, shared by every card on the
+ * page (a page of 20 results must not ask 20 times; guests are rate-limited per IP).
+ */
+let provincesOnce: Promise<Place[]> | null = null;
+const wardsOnce = new Map<number, Promise<Place[]>>();
+
+const getProvinces = () => {
+  provincesOnce ??= api.get<Place[]>('/tutors/locations/provinces').catch((err) => {
+    provincesOnce = null;
+    throw err;
+  });
+  return provincesOnce;
+};
+
+const getWards = (province: number) => {
+  let p = wardsOnce.get(province);
+  if (!p) {
+    p = api.get<Place[]>(`/tutors/locations/provinces/${province}/wards`).catch((err) => {
+      wardsOnce.delete(province);
+      throw err;
+    });
+    wardsOnce.set(province, p);
+  }
+  return p;
+};
+
 export function useLocations(areas: AreaView[] = []) {
-  const provinces = useLoad(() => api.get<Place[]>('/tutors/locations/provinces'));
+  const provinces = useLoad(getProvinces);
   const [wards, setWards] = useState<Record<number, Place[]>>({});
 
   const loadWards = useCallback((province: number) => {
-    api.get<Place[]>(`/tutors/locations/provinces/${province}/wards`).then(
+    getWards(province).then(
       (list) => setWards((w) => (w[province] ? w : { ...w, [province]: list })),
       () => undefined, // the codes are shown instead
     );

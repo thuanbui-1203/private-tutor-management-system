@@ -20,8 +20,7 @@ function TutorShell({ children }: { children: React.ReactNode }) {
   const isTutor = session?.role === 'TUTOR';
   // The bell (docs/10 2.7): work to grade, new leave requests, open disputes.
   const badge = useLoad(
-    () =>
-      isTutor ? api.get<TutorBadge>('/academic/notifications/badge') : Promise.resolve(null),
+    () => (isTutor ? api.get<TutorBadge>('/academic/notifications/badge') : Promise.resolve(null)),
     [isTutor],
   );
   const count = badge.data?.total ?? 0;

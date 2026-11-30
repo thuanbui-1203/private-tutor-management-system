@@ -1,8 +1,10 @@
 import {
+  Activity,
   BadgeCheck,
   BookOpen,
   CalendarDays,
   CalendarRange,
+  CalendarX,
   ClipboardList,
   FileText,
   Gauge,
@@ -16,6 +18,7 @@ import {
   MessageSquareWarning,
   Receipt,
   Search,
+  Send,
   ShieldCheck,
   Star,
   Tags,
@@ -43,7 +46,6 @@ const ACCOUNT = 'Tài khoản';
 /** Each role's menu. A Tutor's focus is their Classes and Students (docs/10 G3). */
 export const TUTOR_NAV: NavItem[] = [
   { href: '/tutor', label: 'Tổng quan', icon: Home },
-  { href: '/tutor/profile', label: 'Hồ sơ', icon: UserRound, group: ACCOUNT },
   { href: '/tutor/students', label: 'Học sinh', icon: Users, group: CLASSES },
   { href: '/tutor/classes', label: 'Lớp học', icon: BookOpen, group: CLASSES },
   { href: '/tutor/schedule', label: 'Lịch dạy', icon: CalendarRange, group: CLASSES },
@@ -53,6 +55,7 @@ export const TUTOR_NAV: NavItem[] = [
   // Tuition is the centre's (docs/08 C10, P8): a Tutor sees their own pay, never invoices.
   { href: '/tutor/pay', label: 'Công dạy', icon: Wallet, group: MONEY },
   { href: '/tutor/bank-account', label: 'TK nhận lương', icon: Landmark, group: MONEY },
+  { href: '/tutor/profile', label: 'Hồ sơ', icon: UserRound, group: ACCOUNT },
 ];
 
 /** The centre's money screens under /tutor: Admin (and Staff for invoices), never a Tutor. */
@@ -90,9 +93,9 @@ export const ADMIN_NAV: NavItem[] = [
   { href: '/admin/payroll', label: 'Trả công', icon: Wallet, group: MONEY },
   { href: '/admin/audit', label: 'Nhật ký', icon: History, group: CENTRE },
   // The Tutor's own view of proposals is not the centre's queue.
-  ...TUTOR_NAV.slice(1, -2).filter((n) => n.href !== '/tutor/requests'),
+  ...TUTOR_NAV.filter((n) => n.group === CLASSES && n.href !== '/tutor/requests'),
   ...CENTRE_MONEY_NAV,
-  ...TUTOR_NAV.slice(-2),
+  ...TUTOR_NAV.filter((n) => n.group === MONEY || n.group === ACCOUNT),
 ];
 /**
  * Staff (Giáo vụ, docs/08 C2): the centre's daily work. No payroll, no bank account numbers,
@@ -125,6 +128,9 @@ export const navOf = (role: string | null | undefined) =>
 
 /** Icons the family menu uses (components/family.tsx). */
 export const FAMILY_ICONS = {
+  Activity,
+  CalendarX,
+  Send,
   Home,
   Search,
   Heart,

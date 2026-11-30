@@ -69,6 +69,12 @@ Trên máy, cùng mã nguồn với `--real` nhưng trên emulator: `node script
 
 Câu chuyện xuyên suốt: **gia đình gửi yêu cầu → trung tâm ghép gia sư → học thử miễn phí → ghi danh chính thức → lớp học trực tuyến → xin nghỉ / xác nhận buổi → trả học phí cho trung tâm và trả công cho gia sư**. Mở mỗi vai trò ở một cửa sổ ẩn danh riêng.
 
+### 4.0 Giao diện TimGiaSu (không cần tài khoản)
+
+1. Mở `/` khi chưa đăng nhập: trang chủ công khai, ô tìm kiếm lớn (môn, khối, hình thức, học phí, tỉnh / phường, giờ rảnh). Tìm "Toán", lớp 9 → `/search`: tab lớp và tab gia sư, "Học phí dự kiến" theo bảng giá niêm yết, "Khớp x/y khung giờ" khi chọn giờ rảnh.
+2. Bấm "Đăng ký học" hoặc "Gửi yêu cầu" → hộp thoại mời đăng nhập; đăng nhập xong quay lại đúng bộ lọc.
+3. `/price-list`: bảng học phí niêm yết (seed phần 3 tạo 11 dòng mẫu nếu trung tâm chưa có bảng giá). Danh sách màn hình mới ở [docs/10](10-giao-dien.md) mục 2.13–2.33.
+
 ### 4.1 Phụ huynh: `ph.trang@tms.demo`
 
 1. Đăng nhập → **Gia đình**: Linh là con, Trang là phụ huynh chính (liên kết bằng mã 6 số, hai bên xác nhận).

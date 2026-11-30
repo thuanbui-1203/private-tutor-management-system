@@ -954,6 +954,45 @@ async function centreStory(admin, staff) {
   console.log(`✓ Leave request for ${session.date} sent by ${L.email}, approved by ${T.email}`);
 }
 
+// ------------------------------------------------------------------ part 3
+/**
+ * The centre's listed price list (docs/10 2.1): what families see as "Học phí dự kiến" in the
+ * Tutor directory and on the public page. Left as it is when the centre already has one.
+ */
+const PRICES = [
+  ['Toán', 6, 9, 'OFFLINE', 250_000],
+  ['Toán', 6, 9, 'ONLINE', 200_000],
+  ['Toán', 10, 12, 'OFFLINE', 300_000],
+  ['Toán', 10, 12, 'ONLINE', 250_000],
+  ['Tiếng Anh', 6, 9, 'OFFLINE', 250_000],
+  ['Tiếng Anh', 6, 9, 'ONLINE', 200_000],
+  ['Tiếng Anh', 10, 12, 'OFFLINE', 320_000],
+  ['Tiếng Anh', 10, 12, 'ONLINE', 260_000],
+  ['Ngữ văn', 6, 12, 'OFFLINE', 240_000],
+  ['Vật lý', 8, 12, 'OFFLINE', 260_000],
+  ['Hóa học', 8, 12, 'OFFLINE', 260_000],
+];
+
+async function priceList(admin) {
+  const now = await admin.ok('GET', '/price-list?all=true');
+  if (now.items.length > 0) {
+    console.log('Part 3 already there (the centre has a price list): skipped.');
+    return;
+  }
+  for (const [subject, gradeFrom, gradeTo, mode, amount] of PRICES) {
+    await admin.ok('POST', '/price-list', {
+      subject,
+      gradeFrom,
+      gradeTo,
+      mode,
+      feeType: 'PER_SESSION',
+      amount,
+      effectiveFrom: vnDate(),
+    });
+  }
+  console.log(`✓ Listed price list: ${PRICES.length} rows (subject × grades × mode)`);
+}
+
 async function main() {
   if (PASSWORD_MODE) pw = passwordSetup();
   try {
@@ -961,6 +1000,7 @@ async function main() {
     const staff = await staffAccount(admin);
     await firstTutors(admin, staff);
     await centreStory(admin, staff);
+    await priceList(admin);
   } finally {
     await retireReviewer();
   }

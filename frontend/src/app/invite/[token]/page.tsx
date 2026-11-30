@@ -14,6 +14,7 @@ import { ApiError, describeError, request } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { HOME_OF } from '@/lib/labels';
 import type { Role } from '@/lib/types';
+import { AuthLayout } from '@/components/auth-layout';
 
 export default function InvitePage() {
   const { token } = useParams<{ token: string }>();
@@ -45,7 +46,7 @@ export default function InvitePage() {
 
   if (dead) {
     return (
-      <main className="centered">
+      <AuthLayout>
         <h1>Lời mời không còn hiệu lực</h1>
         <Notice tone="warning">
           Liên kết này đã hết hạn (sau 7 ngày), đã được dùng, hoặc đã bị thu hồi vì giáo viên gửi
@@ -54,18 +55,18 @@ export default function InvitePage() {
         <p>
           Đã kích hoạt rồi? <Link href="/login">Đăng nhập</Link>
         </p>
-      </main>
+      </AuthLayout>
     );
   }
 
   return (
-    <main className="centered">
+    <AuthLayout>
       <h1>Kích hoạt tài khoản</h1>
       <p className="muted lead">
         Dùng đúng địa chỉ email đã nhận lời mời: đăng nhập Google, hoặc tạo mật khẩu cho email đó.
       </p>
       <ErrorBox error={error} />
       <SignInPanel googleLabel="Kích hoạt bằng Google" onReady={accept} />
-    </main>
+    </AuthLayout>
   );
 }

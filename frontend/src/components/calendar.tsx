@@ -144,7 +144,10 @@ export function MonthCalendar({
                 <div className="cal-agenda">
                   {agendaDays.length === 0 ? (
                     <div style={{ padding: 'var(--s-4)' }}>
-                      <EmptyState icon={CalendarDays} title="Tháng này chưa có buổi học hay hạn nộp" />
+                      <EmptyState
+                        icon={CalendarDays}
+                        title="Tháng này chưa có buổi học hay hạn nộp"
+                      />
                     </div>
                   ) : (
                     <ul className="list" style={{ border: 0 }}>

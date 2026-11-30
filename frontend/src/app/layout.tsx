@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Be_Vietnam_Pro } from 'next/font/google';
 import { Providers } from '@/components/session';
 import './globals.css';
+import './pages.css';
 
 const font = Be_Vietnam_Pro({
   subsets: ['latin', 'vietnamese'],
@@ -11,7 +12,10 @@ const font = Be_Vietnam_Pro({
 });
 
 export const metadata: Metadata = {
-  title: { default: 'TimGiaSu: tìm gia sư theo môn, nơi học, học phí và lịch', template: '%s · TimGiaSu' },
+  title: {
+    default: 'TimGiaSu: tìm gia sư theo môn, nơi học, học phí và lịch',
+    template: '%s · TimGiaSu',
+  },
   description:
     'Trung tâm gia sư TimGiaSu: tìm lớp và gia sư đã được xác minh theo môn, nơi học, học phí niêm yết và lịch rảnh của em; theo dõi lịch học, bài tập, điểm và học phí.',
   applicationName: 'TimGiaSu',

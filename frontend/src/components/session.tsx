@@ -160,7 +160,11 @@ export function AppShell({
           >
             <Bell size={21} aria-hidden="true" />
             {bell.count > 0 && (
-              <span className="count-dot" style={{ position: 'absolute', top: 2, right: 0 }} aria-hidden="true">
+              <span
+                className="count-dot"
+                style={{ position: 'absolute', top: 2, right: 0 }}
+                aria-hidden="true"
+              >
                 {bell.count > 99 ? '99+' : bell.count}
               </span>
             )}

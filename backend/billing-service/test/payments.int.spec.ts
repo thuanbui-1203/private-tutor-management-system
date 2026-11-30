@@ -374,6 +374,14 @@ describe('Billing: Payments, Reversals and reports (#20)', () => {
       [open.invoice.id, 'ISSUED'],
       [paid.invoice.id, 'PAID'],
     ]);
+    // Paid / still owed and the payment history come with the list (docs/10 2.11).
+    const [openRow, paidRow] = res.body;
+    expect(openRow).toMatchObject({ paid: 0, outstanding: openRow.total, payments: [] });
+    expect(paidRow).toMatchObject({ paid: 200_000, outstanding: 0 });
+    expect(paidRow.payments).toEqual([
+      expect.objectContaining({ kind: 'PAYMENT', amount: 200_000 }),
+    ]);
+    expect(paidRow.items).toBeUndefined();
     await http().get(`/billing/students/${studentId}/invoices`).set(staff).expect(200);
     await http().get(`/billing/students/${studentId}/invoices`).set(secondary).expect(404);
     await http().get(`/billing/students/${studentId}/invoices`).set(tutor).expect(403);

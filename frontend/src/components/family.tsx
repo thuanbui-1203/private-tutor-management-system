@@ -7,51 +7,52 @@
  */
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
+import type { Audience } from '@/components/search';
+import { FAMILY_ICONS } from '@/lib/nav';
+import type { FamilyBadge } from '@/lib/timgiasu';
 import { createContext, useContext, useMemo, useState } from 'react';
-import { InvoiceBadge, SessionBadge } from '@/components/badges';
+import { SessionBadge } from '@/components/badges';
 import { StudentSetup } from '@/components/family-link';
 import { AppShell, type NavItem } from '@/components/session';
 import { AttendanceHistoryView } from '@/components/attendance-history';
 import { InvoiceDetail } from '@/components/invoice';
-import {
-  DateText,
-  Empty,
-  ErrorBox,
-  Field,
-  Loaded,
-  Loading,
-  Money,
-  Notice,
-  useLoad,
-} from '@/components/ui';
+import { Empty, EmptyState, ErrorBox, Loaded, Loading, Notice, useLoad } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { addDays, formatDate, formatPeriod, todayVn, weekdayOf } from '@/lib/format';
-import { INVOICE_KIND_LABEL } from '@/lib/labels';
-import type {
-  BalanceView,
-  InvoiceView,
-  SessionView,
-  StudentClassView,
-  StudentView,
-} from '@/lib/types';
+import { addDays, ageOn, formatDate, todayVn, weekdayOf } from '@/lib/format';
+import type { InvoiceView, SessionView, StudentClassView, StudentView } from '@/lib/types';
 
 interface Family {
   /** Everyone the viewer may look at (one entry for a Student). */
   students: StudentView[];
+  /** The child being looked at; with "Tất cả", the first one (pages that need one child ask). */
   current: StudentView;
+  /** A Parent chose "Tất cả" in the child switcher. */
+  all: boolean;
+  /** A child's id, or 'ALL'. */
   select(id: string): void;
   /** Whether the viewer receives and settles `current`'s Invoices. */
   isPayer: boolean;
+  /**
+   * Whether the viewer sees `current`'s tuition: the Payer, or a Student under 18 reading their
+   * own (docs/10 2.11, read-only). The API decides; this only hides what it would refuse.
+   */
+  seesTuition: boolean;
+  /** `current` is under 18. */
+  minor: boolean;
   /** `/parent` or `/student`. */
   base: string;
   /** A Parent acting in their child's learner screens ("Xem như con", docs/08 §3.1). */
   actingAsChild: boolean;
+  /** Unread activity per Student (docs/10 2.7), and a way to refresh it after marking read. */
+  unread: Map<string, number>;
+  refreshBadge(): void;
 }
 
 const FamilyContext = createContext<Family | null>(null);
 const SELECTED_KEY = 'tms.selectedChild';
 const ACT_AS_KEY = 'tms.actAsChild';
+const ALL = 'ALL';
 
 export function useFamily(): Family {
   const ctx = useContext(FamilyContext);
@@ -80,6 +81,25 @@ function readActAs(): boolean {
   }
 }
 
+/** Pages that show every child at once when a Parent picks "Tất cả". */
+const ALL_CHILDREN_PAGES = ['', '/activity', '/billing', '/family'];
+
+/** The search audience of the current child (docs/10 G3): who sends a request, whose slots. */
+export function useAudience(): Extract<Audience, { kind: 'family' }> {
+  const { current, base, minor } = useFamily();
+  const { session } = useAuth();
+  const isParent = session?.role === 'PARENT';
+  return {
+    kind: 'family',
+    base,
+    studentId: current.id,
+    studentName: current.fullName,
+    slotsOf: isParent ? current.id : 'mine',
+    sender: isParent ? 'PARENT' : minor ? 'MINOR_STUDENT' : 'ADULT_STUDENT',
+    grade: current.grade,
+  };
+}
+
 /** Loads the viewer's Student(s), then renders the menu (billing only for the Payer). */
 export function FamilyShell({ children }: { children: React.ReactNode }) {
   const { session } = useAuth();
@@ -100,21 +120,44 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
   const [actAsSetting, setActAsSetting] = useState<boolean>(() =>
     typeof window === 'undefined' ? false : readActAs(),
   );
+  const ids = (list.data ?? []).map((s) => s.id).join(',');
+  // The bell (docs/10 2.7): unread activity of each child, at most 10 per call.
+  const badge = useLoad(
+    () =>
+      ids
+        ? api.get<FamilyBadge>('/academic/notifications/badge', {
+            studentIds: ids.split(',').slice(0, 10).join(','),
+          })
+        : Promise.resolve<FamilyBadge>({ total: 0, students: [] }),
+    [ids],
+  );
+  const unread = useMemo(
+    () => new Map((badge.data?.students ?? []).map((s) => [s.studentId, s.unread])),
+    [badge.data],
+  );
+  const refreshBadge = badge.reload;
 
   const family = useMemo<Family | null>(() => {
     const students = list.data ?? [];
     if (students.length === 0) return null;
+    const all = isParent && students.length > 1 && selected === ALL;
     const current = students.find((s) => s.id === selected) ?? students[0];
     // "Xem như con" (docs/08 §3.1): only for a child without an account of their own.
-    const actingAsChild = isParent && actAsSetting && current.hasAccount === false;
+    const actingAsChild = isParent && !all && actAsSetting && current.hasAccount === false;
+    const minor = ageOn(current.dob) < 18;
+    const isPayer =
+      !actingAsChild && (isParent ? current.payer === 'PRIMARY_PARENT' : current.payer === 'SELF');
     return {
       students,
       current,
+      all,
       base,
       actingAsChild,
-      isPayer:
-        !actingAsChild &&
-        (isParent ? current.payer === 'PRIMARY_PARENT' : current.payer === 'SELF'),
+      isPayer,
+      minor,
+      seesTuition: isPayer || (!isParent && minor),
+      unread,
+      refreshBadge,
       select(id) {
         setSelected(id);
         try {
@@ -124,7 +167,7 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
         }
       },
     };
-  }, [list.data, selected, base, isParent, actAsSetting]);
+  }, [list.data, selected, base, isParent, actAsSetting, unread, refreshBadge]);
 
   function setActAs(on: boolean) {
     setActAsSetting(on);
@@ -135,46 +178,124 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const I = FAMILY_ICONS;
+  const LEARN = 'Học tập';
+  const FIND = 'Tìm gia sư';
+  const MONEY = 'Học phí';
+  const ACCOUNT = 'Tài khoản';
+  const home: NavItem = { href: base, label: 'Trang chủ', icon: I.Home };
+  const activity: NavItem = {
+    href: `${base}/activity`,
+    label: 'Hoạt động',
+    icon: I.Activity,
+    group: LEARN,
+  };
+  const calendar: NavItem = {
+    href: `${base}/calendar`,
+    label: 'Lịch tháng',
+    icon: I.CalendarDays,
+    group: LEARN,
+  };
+  const learning: NavItem = {
+    href: `${base}/learning`,
+    label: 'Bài tập',
+    icon: I.ListChecks,
+    group: LEARN,
+  };
+  const find: NavItem = { href: `${base}/find`, label: 'Tìm gia sư', icon: I.Search, group: FIND };
   const learnerNav: NavItem[] = [
-    { href: base, label: 'Lịch học' },
-    { href: `${base}/attendance`, label: 'Chuyên cần' },
-    // Before and after a Session: leave requests, confirmation or dispute (docs/08 §5.2).
-    { href: `${base}/leave`, label: 'Xin nghỉ' },
-    { href: `${base}/confirmations`, label: 'Xác nhận buổi học' },
+    home,
+    activity,
+    { href: `${base}/schedule`, label: 'Lịch học', icon: I.CalendarRange, group: LEARN },
+    calendar,
     // The online classroom: assignments, notes and materials, progress (docs/08 §5.1).
-    { href: `${base}/learning`, label: 'Bài tập' },
-    { href: `${base}/progress`, label: 'Tiến trình' },
-    { href: `${base}/profile`, label: 'Hồ sơ học tập' },
-    { href: `${base}/survey`, label: 'Khảo sát đầu vào' },
+    learning,
+    { href: `${base}/grades`, label: 'Bảng điểm', icon: I.GraduationCap, group: LEARN },
+    { href: `${base}/progress`, label: 'Tiến trình', icon: I.LineChart, group: LEARN },
+    { href: `${base}/attendance`, label: 'Chuyên cần', icon: I.BadgeCheck, group: LEARN },
+    // Before and after a Session: leave requests, confirmation or dispute (docs/08 §5.2).
+    { href: `${base}/leave`, label: 'Xin nghỉ', icon: I.CalendarX, group: LEARN },
+    {
+      href: `${base}/confirmations`,
+      label: 'Xác nhận buổi học',
+      icon: I.MessageSquareWarning,
+      group: LEARN,
+    },
+    { href: `${base}/profile`, label: 'Hồ sơ học tập', icon: I.UserRound, group: ACCOUNT },
+    { href: `${base}/survey`, label: 'Khảo sát đầu vào', icon: I.ClipboardList, group: ACCOUNT },
   ];
-  // Finding Classes and Tutors, and proposals to Parents (docs/08 §4.1).
+  // Finding Classes and Tutors, and proposals to Parents (docs/08 §4.1, docs/10 G3).
   const discoveryNav: NavItem[] = [
-    { href: `${base}/catalog`, label: 'Tìm lớp' },
-    { href: `${base}/tutors`, label: 'Gia sư' },
-    { href: `${base}/favourites`, label: 'Yêu thích' },
-    { href: `${base}/proposals`, label: isParent ? 'Đề xuất của con' : 'Đề xuất' },
+    find,
+    { href: `${base}/catalog`, label: 'Tìm lớp', icon: I.BookOpen, group: FIND },
+    { href: `${base}/tutors`, label: 'Gia sư', icon: I.Users, group: FIND },
+    { href: `${base}/favourites`, label: 'Yêu thích', icon: I.Heart, group: FIND },
+    {
+      href: `${base}/proposals`,
+      label: isParent ? 'Đề xuất của con' : 'Đề xuất',
+      icon: I.Send,
+      group: FIND,
+    },
     // Learning requests to the centre: matching, free trial (docs/08 §4.2).
-    { href: `${base}/requests`, label: 'Yêu cầu học' },
+    { href: `${base}/requests`, label: 'Yêu cầu học', icon: I.FileText, group: FIND },
   ];
+  const tuition: NavItem = {
+    href: `${base}/billing`,
+    label: 'Học phí',
+    icon: I.Receipt,
+    group: MONEY,
+  };
   const nav: NavItem[] = family?.actingAsChild
     ? learnerNav
     : [
-        ...learnerNav,
+        ...learnerNav.slice(0, 1),
         ...discoveryNav,
-        ...(family?.isPayer
+        ...learnerNav.slice(1),
+        ...(family?.seesTuition || family?.all ? [tuition] : []),
+        ...(family?.isPayer && !family.all
           ? [
-              { href: `${base}/billing`, label: 'Học phí' },
-              { href: `${base}/bank-account`, label: 'Tài khoản ngân hàng' },
+              {
+                href: `${base}/bank-account`,
+                label: 'Tài khoản ngân hàng',
+                icon: I.Landmark,
+                group: MONEY,
+              },
             ]
           : []),
-        { href: `${base}/family`, label: 'Gia đình' },
+        { href: `${base}/family`, label: 'Gia đình', icon: I.ShieldCheck, group: ACCOUNT },
+      ];
+  // Phones (docs/10 G1): the main destinations at the bottom; tuition for whoever sees it.
+  const bottom: NavItem[] = family?.actingAsChild
+    ? [home, activity, learning, calendar]
+    : [
+        home,
+        { ...find, label: 'Tìm' },
+        activity,
+        family?.seesTuition || family?.all ? tuition : learning,
+        { ...calendar, label: 'Lịch' },
       ];
   const onFamilyPage = pathname === `${base}/family` || pathname.startsWith(`${base}/family/`);
   const studentWithoutProfile =
     !isParent && list.error instanceof ApiError && list.error.kind === 'not-found';
+  const sub = pathname.slice(base.length);
+  const needsOneChild = family?.all && !ALL_CHILDREN_PAGES.includes(sub);
+  const unreadNow = family
+    ? family.all
+      ? (badge.data?.total ?? 0)
+      : (unread.get(family.current.id) ?? 0)
+    : 0;
 
   return (
-    <AppShell nav={studentWithoutProfile ? [] : nav}>
+    <AppShell
+      nav={studentWithoutProfile ? [] : nav}
+      bottom={studentWithoutProfile || !family ? undefined : bottom}
+      bell={
+        family
+          ? { href: `${base}/activity`, count: badge.data?.total ?? 0, label: 'Hoạt động mới' }
+          : undefined
+      }
+      counts={{ [`${base}/activity`]: unreadNow }}
+    >
       {list.loading && !list.data ? (
         <Loading />
       ) : studentWithoutProfile ? (
@@ -182,21 +303,20 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
       ) : list.error ? (
         <ErrorBox error={list.error} onRetry={list.reload} />
       ) : !family && !onFamilyPage ? (
-        <Empty>
-          Tài khoản chưa liên kết với học sinh nào.{' '}
+        <EmptyState icon={FAMILY_ICONS.Users} title="Tài khoản chưa liên kết với học sinh nào">
           <Link href={`${base}/family`}>Vào trang Gia đình</Link> để thêm hồ sơ con hoặc nhập mã
           liên kết do con gửi.
-        </Empty>
+        </EmptyState>
       ) : (
         // One tree with or without a family, so the Family page keeps its state when the first
         // child appears. Only the Family page renders without one (useOptionalFamily).
         <FamilyReload.Provider value={list.reload}>
           <FamilyContext.Provider value={family}>
-            {family && family.students.length > 1 && <ChildSwitcher />}
-            {family && isParent && family.current.hasAccount === false && (
+            {family && isParent && family.students.length > 1 && <ChildSwitcher />}
+            {family && isParent && !family.all && family.current.hasAccount === false && (
               <ActAsBar on={family.actingAsChild} name={family.current.fullName} set={setActAs} />
             )}
-            {children}
+            {needsOneChild ? <PickOneChild /> : children}
           </FamilyContext.Provider>
         </FamilyReload.Provider>
       )}
@@ -225,7 +345,7 @@ function ActAsBar({ on, name, set }: { on: boolean; name: string; set(on: boolea
       </span>
     </Notice>
   ) : (
-    <p className="row">
+    <p className="row act-as">
       <button type="button" className="btn secondary small" onClick={() => set(true)}>
         Xem như con
       </button>
@@ -234,20 +354,59 @@ function ActAsBar({ on, name, set }: { on: boolean; name: string; set(on: boolea
   );
 }
 
+/** The Parent's child switcher (docs/10 G3): every child, or "Tất cả". */
 function ChildSwitcher() {
-  const { students, current, select } = useFamily();
+  const { students, current, all, select, unread } = useFamily();
   return (
-    <div className="row" style={{ marginBottom: '0.75rem' }}>
-      <Field label="Đang xem">
-        <select value={current.id} onChange={(e) => select(e.target.value)}>
-          {students.map((s) => (
-            <option key={s.id} value={s.id}>
+    <div className="switcher" role="group" aria-label="Đang xem">
+      <span className="switcher-label" aria-hidden="true">
+        Đang xem
+      </span>
+      <div className="chips">
+        <button type="button" className="chip" aria-pressed={all} onClick={() => select(ALL)}>
+          Tất cả
+        </button>
+        {students.map((s) => {
+          const n = unread.get(s.id) ?? 0;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              className="chip"
+              aria-pressed={!all && current.id === s.id}
+              onClick={() => select(s.id)}
+            >
+              <span className="chip-avatar" aria-hidden="true">
+                {s.fullName.split(' ').pop()?.slice(0, 1)}
+              </span>
               {s.fullName}
-            </option>
-          ))}
-        </select>
-      </Field>
+              {n > 0 && (
+                <span className="count-dot" aria-label={`${n} chưa xem`}>
+                  {n}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
+  );
+}
+
+/** A page about one child, opened with "Tất cả": ask which. */
+function PickOneChild() {
+  const { students, select } = useFamily();
+  return (
+    <EmptyState icon={FAMILY_ICONS.Users} title="Trang này xem cho từng con">
+      <p>Chọn con để tiếp tục:</p>
+      <div className="chips" style={{ justifyContent: 'center' }}>
+        {students.map((s) => (
+          <button key={s.id} type="button" className="chip" onClick={() => select(s.id)}>
+            {s.fullName}
+          </button>
+        ))}
+      </div>
+    </EmptyState>
   );
 }
 
@@ -319,86 +478,6 @@ export function UpcomingSessions() {
         }
       </Loaded>
     </section>
-  );
-}
-
-/** The Payer's billing page: balance and every issued Invoice of the current Student. */
-export function FamilyBilling() {
-  const { isPayer } = useFamily();
-  // Only the Payer loads anything: others are not even asked for (the API would refuse).
-  if (!isPayer) return <Empty>Mục học phí chỉ dành cho người thanh toán của học sinh này.</Empty>;
-  return <PayerBilling />;
-}
-
-function PayerBilling() {
-  const { current, base } = useFamily();
-  const balance = useLoad(
-    () => api.get<BalanceView>(`/billing/students/${current.id}/balance`),
-    [current.id],
-  );
-  const invoices = useLoad(
-    () => api.get<InvoiceView[]>(`/billing/students/${current.id}/invoices`),
-    [current.id],
-  );
-  return (
-    <>
-      <h1>Học phí của {current.fullName}</h1>
-      <Loaded state={balance}>
-        {(b) => (
-          <p className="row">
-            <span>
-              Còn phải trả:{' '}
-              <b>
-                <Money value={b.outstanding} />
-              </b>
-            </span>
-            {b.overdue > 0 && (
-              <span className="badge red">
-                Quá hạn <Money value={b.overdue} />
-              </span>
-            )}
-          </p>
-        )}
-      </Loaded>
-      <Loaded state={invoices}>
-        {(list) =>
-          list.length === 0 ? (
-            <Empty>Chưa có hóa đơn nào.</Empty>
-          ) : (
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Hóa đơn</th>
-                    <th>Hạn thanh toán</th>
-                    <th>Trạng thái</th>
-                    <th className="num">Tổng</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((i) => (
-                    <tr key={i.id}>
-                      <td>
-                        <Link href={`${base}/invoices/${i.id}`}>
-                          {INVOICE_KIND_LABEL[i.kind]} {formatPeriod(i.period)}
-                        </Link>
-                      </td>
-                      <td>{i.dueDate ? <DateText value={i.dueDate} /> : '—'}</td>
-                      <td>
-                        <InvoiceBadge status={i.status} />
-                      </td>
-                      <td className="num">
-                        <Money value={i.total} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )
-        }
-      </Loaded>
-    </>
   );
 }
 

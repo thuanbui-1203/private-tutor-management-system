@@ -52,7 +52,7 @@
 | `/students/{id}/classes` | class-service | Như trên |
 | `/students/{id}/attendance` | schedule-service | Như trên |
 | `/students/**`, `/parents/**`, `/family/**` | student-service | Như trên |
-| `GET /classes/catalog`, `GET /tutors/directory`, `GET /tutors/directory/{id}`, `GET /price-list` | class-service / tutor-service | **Khách** ([docs/10](10-giao-dien.md) 2.5): không token thì chuyển như khách (không `X-User-*`, giới hạn riêng theo IP `RATE_LIMIT_GUEST_PER_MINUTE`, mặc định 60); có token thì xác thực như dòng dưới |
+| `GET /classes/catalog`, `GET /tutors/directory`, `GET /tutors/directory/{id}`, `GET /price-list`, `GET /tutors/locations/provinces[/{code}/wards]` | class-service / tutor-service | **Khách** ([docs/10](10-giao-dien.md) 2.5): không token thì chuyển như khách (không `X-User-*`, giới hạn riêng theo IP `RATE_LIMIT_GUEST_PER_MINUTE`, mặc định 60); có token thì xác thực như dòng dưới |
 | `/classes/**` (kể cả catalog `/classes/catalog`), `/favourites/**`, `/proposals/**`, `/learning-requests/**`, `/price-list/**` | class-service | Như trên |
 | `/schedules/**`, `/sessions/**`, `/leave-requests/**`, `/session-confirmations/**`, `/tutor-ratings/**` | schedule-service | Như trên |
 | `GET /calendar/{token}.ics` | schedule-service | Không (token riêng trong đường dẫn) |
@@ -360,6 +360,7 @@ Lớp học trực tuyến và tiến trình ([docs/08 §5.1](08-trung-tam-spec.
 | POST | `/billing/payments/{id}/reversal` | Bút toán đảo cho khoản ghi sai (kèm `reason`), mỗi khoản chỉ đảo một lần, không đảo bút toán đảo; trạng thái hóa đơn tính lại (có thể về `ISSUED` / `OVERDUE`); không phát `PaymentReceived` | ADMIN, STAFF |
 | POST | `/billing/invoices/{id}/void` | Hủy hóa đơn đã phát hành mà chưa thanh toán (kèm `reason`) và phát hành hóa đơn thay thế cùng các dòng phí, tên / người thanh toán mới nhất, `replaces_invoice_id`, hạn = max(hạn cũ, hôm nay + 7 ngày), phát `InvoiceIssued`. Hóa đơn nháp, đã hủy, hoặc đã có thanh toán → 409 (đảo thanh toán trước) (BR-BI-04) | ADMIN, STAFF |
 | GET | `/billing/students/{id}/balance` | Công nợ học sinh: tổng còn nợ, phần quá hạn, từng hóa đơn chưa trả đủ, và số phí tạm tính của tháng này (chưa phải trả) | ADMIN, STAFF, Payer, học sinh dưới 18 (của mình) |
+| GET | `/billing/students/{id}/invoices` | Hóa đơn đã phát hành của học sinh (không có nháp), mới nhất trước, không có dòng phí; mỗi hóa đơn kèm `paid`, `outstanding` và `payments` (khoản thu, bút toán đảo) cho màn Học phí ([docs/10](10-giao-dien.md) 2.26, 2.32) | ADMIN, STAFF, Payer, học sinh dưới 18 (của mình) |
 | GET | `/billing/payroll/work/summary?period=` | Công tháng của gia sư cho trang chủ (docs/10 2.10): số buổi, `total`, `paid`, `inRun`, `payable` (đủ điều kiện), `waiting` (chờ khóa / chờ gia đình), `disputed`, `withoutRate`, tính từ cùng các dòng với `GET /billing/payroll/work` | TUTOR (của mình), ADMIN |
 | GET | `/billing/reports/revenue?from=YYYY-MM&to=YYYY-MM` | Doanh thu theo tháng: `billed` = các dòng của hóa đơn đã phát hành theo tháng của khoản phí; `collected` = thanh toán trừ bút toán đảo theo tháng nhận tiền (giờ Việt Nam), của cả trung tâm | ADMIN |
 | GET | `/internal/students/{id}/open-invoices` | Hóa đơn chưa `PAID` / `VOID` của học sinh (kể cả nháp có phí), student-service dùng để chặn ẩn danh hóa (BR-ST-08) | Nội bộ |
@@ -422,7 +423,7 @@ Hồ sơ gia sư và việc xác minh ([docs/07](07-gia-su-spec.md) §2). Cổng
 
 | Method | Endpoint | Mô tả | Quyền |
 |---|---|---|---|
-| GET | `/tutors/locations/provinces`, `/tutors/locations/provinces/{code}/wards` | 34 tỉnh và phường/xã sau sắp xếp 2025, cho ô chọn; khu vực `LOCAL` chỉ nhận mã có trong danh sách và phường/xã thuộc đúng tỉnh | Mọi vai trò |
+| GET | `/tutors/locations/provinces`, `/tutors/locations/provinces/{code}/wards` | 34 tỉnh và phường/xã sau sắp xếp 2025, cho ô chọn; khu vực `LOCAL` chỉ nhận mã có trong danh sách và phường/xã thuộc đúng tỉnh; danh mục công khai nên **khách cũng đọc được** (bộ lọc nơi học của trang tìm kiếm công khai, [docs/10](10-giao-dien.md) 2.31) | Mọi vai trò, khách |
 | GET / PUT | `/tutors/me` | Hồ sơ của mình (lần đầu tạo bản `DRAFT`). PUT thay cả danh sách môn, khu vực, giờ rảnh; môn đã duyệt giữ trạng thái, môn mới `PENDING`. Đổi loại, tên, trường khi đã `VERIFIED` thì hồ sơ về `SUBMITTED` | TUTOR, ADMIN |
 | POST | `/tutors/me/credentials` | Minh chứng kèm file (base64 trong JSON): PDF / PNG / JPEG theo byte đầu, tối đa 5 MB (413), kho đầy 507; `score` (điểm / xếp loại của chứng chỉ, không bắt buộc, công khai ở danh bạ khi đã xác minh) | TUTOR, ADMIN |
 | DELETE | `/tutors/me/credentials/{id}` | Xóa minh chứng và nội dung file | TUTOR, ADMIN |

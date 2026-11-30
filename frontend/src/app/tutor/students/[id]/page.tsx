@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { AttendanceHistoryView } from '@/components/attendance-history';
 import { EnrollmentBadge, StudentStatusBadge } from '@/components/badges';
 import { BalanceSection } from '@/components/invoice';
+import { StudentLearning } from '@/components/tutor-student';
 import {
   ActionButton,
   Confirm,
@@ -154,6 +155,11 @@ export default function StudentDetailPage() {
                 </div>
               </section>
             )}
+
+            <StudentLearning
+              studentId={s.id}
+              classNames={new Map((classes.data ?? []).map((c) => [c.class.id, c.class.name]))}
+            />
 
             <h2>Trạng thái</h2>
             <div className="row">

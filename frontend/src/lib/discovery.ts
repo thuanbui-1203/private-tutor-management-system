@@ -32,6 +32,8 @@ export interface CatalogItem {
   weeklySlots: WeeklySlot[];
   nextSessionAt: string | null;
   available: boolean;
+  /** "Khớp x/y khung giờ" when free slots were sent (docs/10 2.4), otherwise null. */
+  slotMatch?: { matched: number; total: number } | null;
 }
 
 export interface TutorStats {
@@ -48,7 +50,13 @@ export interface DirectoryTutor {
   kind: TutorKind | null;
   school: string | null;
   schoolCountry: string | null;
-  subjects: { subject: string; gradeFrom: number | null; gradeTo: number | null }[];
+  subjects: {
+    subject: string;
+    gradeFrom: number | null;
+    gradeTo: number | null;
+    /** From the centre's listed price list (docs/10 2.2), never the Tutor's own pay. */
+    estimatedFee?: { amount: number; feeType: 'PER_SESSION'; mode: ClassMode } | null;
+  }[];
   areas: AreaView[];
   certificates: {
     kind: CredentialKind;
@@ -58,6 +66,9 @@ export interface DirectoryTutor {
     verification: string;
   }[];
   stats: TutorStats;
+  /** The lowest estimated fee per session of the card (docs/10 2.2). */
+  estimatedFeeFrom?: number | null;
+  slotMatch?: { matched: number; total: number } | null;
 }
 
 export interface FreeSlot extends WeeklySlot {

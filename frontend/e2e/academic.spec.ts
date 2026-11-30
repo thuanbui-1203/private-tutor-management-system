@@ -300,7 +300,13 @@ test('the Tutor writes a Session note, gives an assignment and grades the work',
   });
   await signIn(page, tutor);
   await page.goto(`/tutor/classes/${CLASS}/learning`);
-  await expect(main(page)).toContainText('Lớp học trực tuyến: Toán 9 nâng cao');
+  await expect(main(page).getByRole('heading', { name: 'Toán 9 nâng cao' })).toBeVisible();
+  // The class page by week (docs/10 2.28); writing notes and giving work also sit in the last tab.
+  await expect(main(page).getByRole('tab', { name: 'Theo tuần' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await main(page).getByRole('tab', { name: 'Quản lý lớp' }).click();
 
   // BR-AC-02: the Class's meeting link.
   await main(page)

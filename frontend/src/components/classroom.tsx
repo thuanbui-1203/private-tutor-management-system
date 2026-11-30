@@ -6,7 +6,19 @@
  * (BR-AC-03); these screens only show what comes back.
  */
 import Link from 'next/link';
+import {
+  CalendarCheck,
+  CalendarRange,
+  ClipboardCheck,
+  FileText,
+  GraduationCap,
+  ListChecks,
+  NotebookPen,
+  Settings2,
+  Users,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
+import { hueOf } from '@/components/course-card';
 import { useClassNames, useFamily } from '@/components/family';
 import {
   ActionButton,
@@ -14,10 +26,13 @@ import {
   Confirm,
   DateTime,
   Empty,
+  EmptyState,
   ErrorBox,
   Field,
   Loaded,
   Notice,
+  TabPanel,
+  Tabs,
   useLoad,
 } from '@/components/ui';
 import {
@@ -39,7 +54,8 @@ import {
   type WorkStatus,
 } from '@/lib/academic';
 import { api, describeError, downloadFile } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { addDays, formatDate, formatDateTime, mondayOf, todayVn, weekdayOf } from '@/lib/format';
+import { vnDate, type ClassGrades } from '@/lib/timgiasu';
 import { SESSION_STATUS_LABEL } from '@/lib/labels';
 import type { SessionStatus } from '@/lib/types';
 
@@ -172,15 +188,43 @@ const sessionLabel = (status: string) => SESSION_STATUS_LABEL[status as SessionS
 
 // ---------------------------------------------------------------- the Tutor's workspace
 
+type RoomTab = 'weeks' | 'students' | 'grades' | 'setup';
+
+/**
+ * The Tutor's class page (docs/10 G3), organised like a course page: week by week (Sessions with
+ * their notes and Attendance, materials, assignments), the Students, the grades, and the class
+ * settings (meeting link, adding materials and assignments).
+ */
 export function TutorClassroom({ classId, className }: { classId: string; className?: string }) {
   const room = useLoad(() => api.get<ClassroomView>(`/academic/classes/${classId}`), [classId]);
+  const [tab, setTab] = useState<RoomTab>('weeks');
   return (
     <Loaded state={room}>
       {(r) => (
         <>
-          <div className="row between">
-            <h1>Lớp học trực tuyến{className ? `: ${className}` : ''}</h1>
-            <Link href={`/tutor/classes/${classId}`}>← Thông tin lớp</Link>
+          <div
+            className="class-hero"
+            style={{ ['--hue' as string]: hueOf(classId) } as React.CSSProperties}
+          >
+            <div>
+              <p className="class-kicker">{r.kind === 'TRIAL' ? 'Lớp học thử' : 'Lớp học'}</p>
+              <h1>{className ?? 'Lớp học'}</h1>
+              <div className="meta on-dark">
+                <span>
+                  <Users size={14} aria-hidden="true" />
+                  {r.members.filter((m) => !m.leftAt).length} học sinh
+                </span>
+                <span>{r.hasMeeting ? 'Có link phòng học online' : 'Chưa có link phòng học'}</span>
+              </div>
+            </div>
+            <div className="row">
+              <Link className="btn secondary small on-dark" href={`/tutor/classes/${classId}`}>
+                Thông tin lớp
+              </Link>
+              <Link className="btn secondary small on-dark" href="/tutor/calendar">
+                Lịch tháng
+              </Link>
+            </div>
           </div>
           {!r.open && <Notice tone="warning">Lớp đã đóng: chỉ còn xem.</Notice>}
           {!r.canTeach && (
@@ -188,12 +232,305 @@ export function TutorClassroom({ classId, className }: { classId: string; classN
               Bạn đang xem lớp với vai trò Giáo vụ: chỉ gia sư của lớp mới giao bài, chấm bài.
             </Notice>
           )}
-          <MeetingSection room={r} onSaved={room.reload} />
-          <SessionsSection room={r} />
-          <MaterialsSection room={r} />
-          <AssignmentsSection room={r} />
+          <Tabs
+            label="Trang lớp"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { key: 'weeks', label: 'Theo tuần', icon: CalendarRange },
+              { key: 'students', label: 'Học sinh', icon: Users },
+              { key: 'grades', label: 'Điểm', icon: GraduationCap },
+              { key: 'setup', label: 'Quản lý lớp', icon: Settings2 },
+            ]}
+          />
+          <TabPanel id={tab}>
+            {tab === 'weeks' && <WeeksView room={r} />}
+            {tab === 'students' && <StudentsTab room={r} />}
+            {tab === 'grades' && <GradesTab classId={classId} />}
+            {tab === 'setup' && (
+              <>
+                <MeetingSection room={r} onSaved={room.reload} />
+                <SessionsSection room={r} />
+                <MaterialsSection room={r} />
+                <AssignmentsSection room={r} />
+              </>
+            )}
+          </TabPanel>
         </>
       )}
+    </Loaded>
+  );
+}
+
+/** Monday (Vietnam calendar date) of the week of an instant. */
+const weekOf = (iso: string) => mondayOf(vnDate(iso));
+
+interface Week {
+  sessions: ClassSessionView[];
+  materials: MaterialView[];
+  assignments: AssignmentView[];
+}
+
+/** The class week by week, newest first; this week and its neighbours open by themselves. */
+function WeeksView({ room }: { room: ClassroomView }) {
+  const data = useLoad(
+    () =>
+      Promise.all([
+        api.get<ClassSessionView[]>(`/academic/classes/${room.classId}/sessions`),
+        api.get<MaterialView[]>(`/academic/classes/${room.classId}/materials`),
+        api.get<AssignmentView[]>(`/academic/classes/${room.classId}/assignments`),
+      ]),
+    [room.classId],
+  );
+  const [editing, setEditing] = useState<string | null>(null);
+  const [showLater, setShowLater] = useState(false);
+  const thisWeek = mondayOf(todayVn());
+  // Attendance and the meeting link make sense from 15 minutes before a Session.
+  const [now] = useState(() => Date.now());
+  const started = (s: ClassSessionView) => Date.parse(s.startsAt) - 15 * 60_000 <= now;
+  return (
+    <Loaded state={data}>
+      {([sessions, materials, assignments]) => {
+        const weeks = new Map<string, Week>();
+        const at = (w: string) => {
+          let x = weeks.get(w);
+          if (!x) weeks.set(w, (x = { sessions: [], materials: [], assignments: [] }));
+          return x;
+        };
+        for (const s of sessions) at(weekOf(s.startsAt)).sessions.push(s);
+        for (const m of materials) at(weekOf(m.createdAt)).materials.push(m);
+        for (const a of assignments) at(weekOf(a.dueAt)).assignments.push(a);
+        // Oldest first, like a course page; weeks more than two ahead wait behind a button.
+        const all = [...weeks.keys()].sort();
+        const horizon = addDays(thisWeek, 14);
+        const order = showLater ? all : all.filter((w) => w <= horizon);
+        const later = all.length - order.length;
+        if (all.length === 0)
+          return (
+            <EmptyState icon={CalendarRange} title="Lớp chưa có buổi học, tài liệu hay bài tập">
+              Lịch học do trung tâm xếp; tài liệu và bài tập thêm ở tab Quản lý lớp.
+            </EmptyState>
+          );
+        return (
+          <div aria-label="Nội dung buổi học" role="region">
+            {order.map((w) => {
+              const x = weeks.get(w)!;
+              const current = w === thisWeek;
+              const near = Math.abs(Date.parse(w) - Date.parse(thisWeek)) <= 7 * 86_400_000;
+              return (
+                <details key={w} className={`week${current ? ' current' : ''}`} open={near}>
+                  <summary>
+                    <span>
+                      Tuần {formatDate(w).slice(0, 5)} – {formatDate(addDays(w, 6))}
+                      {current && <span className="badge violet">Tuần này</span>}
+                    </span>
+                    <span className="hint">
+                      {x.sessions.length} buổi · {x.materials.length} tài liệu ·{' '}
+                      {x.assignments.length} bài tập
+                    </span>
+                  </summary>
+                  <div className="week-body">
+                    {[...x.sessions]
+                      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+                      .map((s) => (
+                        <article
+                          key={s.sessionId}
+                          id={`s-${s.sessionId}`}
+                          className="activity-row"
+                          aria-label={`Buổi ${formatDateTime(s.startsAt)}`}
+                        >
+                          <CalendarCheck size={20} aria-hidden="true" />
+                          <div className="grow stack">
+                            <div className="row between">
+                              <b>
+                                {weekdayOf(vnDate(s.startsAt))} {formatDateTime(s.startsAt)}
+                              </b>
+                              <Badge
+                                tone={
+                                  s.status === 'COMPLETED'
+                                    ? 'green'
+                                    : s.status === 'CANCELLED'
+                                      ? 'red'
+                                      : 'violet'
+                                }
+                              >
+                                {sessionLabel(s.status)}
+                              </Badge>
+                            </div>
+                            {editing === s.sessionId ? (
+                              <NoteForm
+                                s={s}
+                                onDone={() => {
+                                  setEditing(null);
+                                  data.reload();
+                                }}
+                              />
+                            ) : s.note ? (
+                              <NoteText note={s.note} />
+                            ) : (
+                              <p className="hint">Chưa ghi nội dung buổi.</p>
+                            )}
+                            {room.canTeach && editing !== s.sessionId && (
+                              <div className="row">
+                                {started(s) && s.status !== 'CANCELLED' && (
+                                  <Link
+                                    className="btn secondary small"
+                                    href={`/tutor/sessions/${s.sessionId}/attendance`}
+                                  >
+                                    <ClipboardCheck size={16} aria-hidden="true" />
+                                    Điểm danh
+                                  </Link>
+                                )}
+                                <button
+                                  type="button"
+                                  className="btn secondary small"
+                                  onClick={() => setEditing(s.sessionId)}
+                                >
+                                  <NotebookPen size={16} aria-hidden="true" />
+                                  {s.note ? 'Sửa nội dung' : 'Ghi nội dung buổi'}
+                                </button>
+                                {started(s) && s.status !== 'CANCELLED' && <JoinButton s={s} />}
+                              </div>
+                            )}
+                          </div>
+                        </article>
+                      ))}
+                    {x.materials.map((m) => (
+                      <div key={m.id} className="activity-row">
+                        <FileText size={20} aria-hidden="true" />
+                        <div className="grow">
+                          <b>{m.title}</b>{' '}
+                          {m.kind === 'LINK' && m.url ? (
+                            <a href={m.url} target="_blank" rel="noreferrer noopener">
+                              Mở liên kết
+                            </a>
+                          ) : (
+                            m.file && <FileLinks files={[m.file]} />
+                          )}
+                          <div className="hint">Tài liệu · thêm {formatDateTime(m.createdAt)}</div>
+                        </div>
+                      </div>
+                    ))}
+                    {x.assignments.map((a) => (
+                      <div key={a.id} className="activity-row">
+                        <ListChecks size={20} aria-hidden="true" />
+                        <div className="grow">
+                          <Link href={`/tutor/classes/${room.classId}/learning/${a.id}`}>
+                            <b>{a.title}</b>
+                          </Link>
+                          <div className="hint">
+                            Bài tập · hạn {formatDateTime(a.dueAt)} · đã nộp{' '}
+                            {a.counts?.submitted ?? 0}/{a.counts?.members ?? 0}
+                          </div>
+                        </div>
+                        {(a.counts?.toGrade ?? 0) > 0 && (
+                          <span className="badge amber">{a.counts!.toGrade} chờ chấm</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
+            {later > 0 && (
+              <button type="button" className="btn secondary" onClick={() => setShowLater(true)}>
+                Hiện {later} tuần sau
+              </button>
+            )}
+          </div>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+function StudentsTab({ room }: { room: ClassroomView }) {
+  const now = room.members.filter((m) => !m.leftAt);
+  const left = room.members.filter((m) => m.leftAt);
+  if (room.members.length === 0) return <EmptyState icon={Users} title="Lớp chưa có học sinh" />;
+  return (
+    <ul className="list" aria-label="Học sinh của lớp">
+      {[...now, ...left].map((m) => (
+        <li key={m.studentId}>
+          <div className="row">
+            <span className="avatar" aria-hidden="true">
+              {m.studentName.split(' ').pop()?.slice(0, 1)}
+            </span>
+            <div>
+              <Link className="title" href={`/tutor/students/${m.studentId}`}>
+                {m.studentName}
+              </Link>
+              <div className="hint">
+                Vào lớp {formatDate(m.joinedAt.slice(0, 10))}
+                {m.leftAt && ` · đã rời lớp ${formatDate(m.leftAt.slice(0, 10))}`}
+              </div>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** "Điểm" (docs/10 2.9): every member's score on every assignment, and the 0–10 average. */
+function GradesTab({ classId }: { classId: string }) {
+  const grades = useLoad(
+    () => api.get<ClassGrades>(`/academic/classes/${classId}/grades`),
+    [classId],
+  );
+  return (
+    <Loaded state={grades}>
+      {(g) =>
+        g.assignments.length === 0 ? (
+          <EmptyState icon={GraduationCap} title="Chưa có bài tập nào để chấm" />
+        ) : (
+          <div className="table-wrap">
+            <table className="grades-table">
+              <thead>
+                <tr>
+                  <th scope="col">Học sinh</th>
+                  {g.assignments.map((a) => (
+                    <th key={a.id} scope="col" className="num">
+                      <Link href={`/tutor/classes/${classId}/learning/${a.id}`}>{a.title}</Link>
+                      <div className="hint">/{a.maxScore}</div>
+                    </th>
+                  ))}
+                  <th scope="col" className="num">
+                    TB (thang 10)
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {g.students.map((st) => (
+                  <tr key={st.studentId}>
+                    <th scope="row">
+                      <Link href={`/tutor/students/${st.studentId}`}>{st.studentName}</Link>
+                      {st.left && <div className="hint">Đã rời lớp</div>}
+                    </th>
+                    {g.assignments.map((a) => {
+                      const x = st.scores.find((y) => y.assignmentId === a.id);
+                      return (
+                        <td key={a.id} className="num">
+                          {x?.score != null ? (
+                            x.score
+                          ) : x && (x.status === 'SUBMITTED' || x.status === 'LATE') ? (
+                            <span className="badge amber">Chờ chấm</span>
+                          ) : (
+                            <span className="hint">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td className="num">
+                      <b>{st.average10 === null ? '—' : st.average10.toFixed(1)}</b>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      }
     </Loaded>
   );
 }

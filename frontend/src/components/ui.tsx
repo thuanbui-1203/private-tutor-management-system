@@ -143,13 +143,7 @@ export function Tabs<K extends string>({
   );
 }
 
-export function TabPanel({
-  id,
-  children,
-}: {
-  id: string;
-  children: React.ReactNode;
-}) {
+export function TabPanel({ id, children }: { id: string; children: React.ReactNode }) {
   return (
     <div role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`}>
       {children}
@@ -158,7 +152,15 @@ export function TabPanel({
 }
 
 /** A small figure with its label. */
-export function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
+export function Stat({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: React.ReactNode;
+  hint?: React.ReactNode;
+}) {
   return (
     <div className="stat">
       <div className="label">{label}</div>
