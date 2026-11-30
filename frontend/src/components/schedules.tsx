@@ -73,8 +73,8 @@ export function SchedulesSection({ classId, open }: { classId: string; open: boo
     <section aria-label="Lịch lặp">
       <h2>Lịch lặp</h2>
       <p className="hint">
-        Lịch lặp không sửa được (BR-SC-07): muốn đổi giờ, hãy kết thúc lịch cũ và tạo lịch mới. Hệ
-        thống sinh sẵn buổi học cho 3 tháng tới.
+        Lịch lặp không sửa được: muốn đổi giờ, hãy kết thúc lịch cũ và tạo lịch mới. Hệ thống sinh
+        sẵn buổi học cho 3 tháng tới.
       </p>
       {message && <Notice tone="success">{message}</Notice>}
       <Loaded state={list}>

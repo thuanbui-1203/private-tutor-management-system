@@ -4,7 +4,7 @@ import { InvoiceKind, InvoiceStatus, Period } from '@tms/contracts';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import { InvoiceAccess } from './invoice-access';
-import { invoiceSummary, invoiceView } from './views';
+import { invoiceSummary, invoiceView, invoiceWithPayments } from './views';
 
 export const InvoiceQuery = z.object({
   period: Period.optional(),
@@ -104,9 +104,12 @@ export class InvoicesService {
         studentId,
         status: { not: 'DRAFT' },
       },
+      // With the Payments (docs/10 2.11–2.12): the tuition screen shows paid / still owed and the
+      // payment history from this one call.
+      include: { payments: { orderBy: { createdAt: 'asc' } } },
       orderBy: [{ period: 'desc' }, { createdAt: 'desc' }],
     });
-    return rows.map(invoiceSummary);
+    return rows.map(invoiceWithPayments);
   }
 
   async enrollmentInvoice(actor: AuthUser, enrollmentId: string) {

@@ -105,6 +105,30 @@ export function liveRows(rows: PriceView[], today: string) {
 }
 
 /**
+ * The listed price of a Class with this subject, grade range and mode, in force today: the row
+ * whose grade range covers the Class's, a per-session row first. Null when the centre lists none.
+ * The same rule as the frontend's listedPriceFor (frontend/src/lib/timgiasu.ts).
+ */
+export async function listedPriceOf(
+  db: Pick<PrismaService, 'priceListEntry'>,
+  c: { subject: string; gradeFrom?: number | null; gradeTo?: number | null; mode?: string | null },
+): Promise<PriceView | null> {
+  if (c.gradeFrom == null || c.gradeTo == null || !c.mode) return null;
+  const rows = (
+    await db.priceListEntry.findMany({
+      where: {
+        subject: { equals: c.subject.trim(), mode: 'insensitive' },
+        mode: c.mode as PriceListEntry['mode'],
+        gradeFrom: { lte: c.gradeFrom },
+        gradeTo: { gte: c.gradeTo },
+      },
+    })
+  ).map(view);
+  const { current } = liveRows(rows, todayInVietnam());
+  return current.find((r) => r.feeType === 'PER_SESSION') ?? current[0] ?? null;
+}
+
+/**
  * The centre's listed price list (docs/10, option b): subject × grade range × mode × fee type →
  * amount, from a date. The Admin changes it; Staff read every row; anyone, guests included, reads
  * the rows in force today. Each change publishes the whole live list (PriceListChanged), so

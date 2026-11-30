@@ -44,7 +44,7 @@ export function AttendanceHistoryView({
             {h.records.length === 0 ? (
               <Empty>Không có buổi học nào được điểm danh trong tháng này.</Empty>
             ) : (
-              <div className="table-wrap">
+              <div className="table-wrap stack-sm">
                 <table>
                   <thead>
                     <tr>
@@ -58,15 +58,17 @@ export function AttendanceHistoryView({
                   <tbody>
                     {h.records.map((r) => (
                       <tr key={r.sessionId}>
-                        <td>{formatDate(r.date)}</td>
-                        <td>
+                        <td className="cell-title">
+                          <b>{formatDate(r.date)}</b>
+                        </td>
+                        <td data-label="Giờ">
                           {r.startTime}–{r.endTime}
                         </td>
-                        {classNames && <td>{classNames.get(r.classId) ?? '—'}</td>}
-                        <td>
+                        {classNames && <td data-label="Lớp">{classNames.get(r.classId) ?? '—'}</td>}
+                        <td data-label="Trạng thái">
                           <AttendanceBadge status={r.status} />
                         </td>
-                        <td>{r.note ?? ''}</td>
+                        <td data-label="Ghi chú">{r.note ?? ''}</td>
                       </tr>
                     ))}
                   </tbody>

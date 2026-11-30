@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { SignInPanel } from '@/components/sign-in';
 import { Loading, Notice } from '@/components/ui';
 import { HOME_OF } from '@/lib/labels';
+import { AuthLayout } from '@/components/auth-layout';
 
 const REASONS: Record<string, string> = {
   session:
@@ -18,7 +19,7 @@ function LoginForm() {
   const params = useSearchParams();
   const reason = REASONS[params.get('reason') ?? ''];
   return (
-    <main className="centered">
+    <AuthLayout>
       <h1>Chào mừng bạn</h1>
       <p className="muted lead">Đăng nhập để xem lịch học, học phí và lớp của bạn.</p>
       {reason && <Notice tone="warning">{reason}</Notice>}
@@ -35,7 +36,7 @@ function LoginForm() {
         Lần đầu vào, bạn sẽ chọn vai trò: gia sư, học sinh hoặc phụ huynh. Nếu đã nhận email lời
         mời, hãy mở liên kết trong email đó.
       </p>
-    </main>
+    </AuthLayout>
   );
 }
 

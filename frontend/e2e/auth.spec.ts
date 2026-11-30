@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 import {
   createUser,
+  EMPTY_TIMGIASU,
   expectBearer,
   meOf,
   passwordUser,
@@ -24,8 +25,9 @@ test('a Tutor signs in and lands on the Tutor home; API calls carry the ID token
   await signIn(page, tutor);
   await expect(page).toHaveURL(/\/tutor$/);
   await expect(page.getByRole('heading', { name: 'Tổng quan giáo viên' })).toBeVisible();
-  await expect(page.getByText(`Xin chào ${tutor.email} · Giáo viên.`)).toBeVisible();
-  expect(api.find('GET', '/users/me').length).toBeGreaterThan(0);
+  // The home in one call (docs/10 2.10), in the owner's order.
+  await expect(page.getByRole('heading', { name: 'Hôm nay' })).toBeVisible();
+  expect(api.find('GET', '/academic/tutor/home').length).toBeGreaterThan(0);
   expectBearer(api.calls, tutor);
 });
 
@@ -80,7 +82,10 @@ test('signed out: protected pages send you to sign in, and back afterwards', asy
 
 test('a 401 from the API (revoked session) signs out with an explanation', async ({ page }) => {
   const tutor = await createUser('TUTOR');
-  await stubApi(page, { 'GET /users/me': { status: 401, body: { message: 'revoked' } } });
+  await stubApi(page, {
+    'GET /academic/tutor/home': { status: 401, body: { message: 'revoked' } },
+    'GET /classes': { body: [] },
+  });
   await signIn(page, tutor);
   await expect(page).toHaveURL(/\/login\?reason=session/);
   await expect(page.getByText(/Phiên đăng nhập của bạn đã hết hạn hoặc bị thu hồi/)).toBeVisible();
@@ -90,7 +95,10 @@ test('a 401 from the API (revoked session) signs out with an explanation', async
 
 test('a 403 from the API shows the no-permission view', async ({ page }) => {
   const tutor = await createUser('TUTOR');
-  await stubApi(page, { 'GET /users/me': { status: 403, body: { message: 'forbidden' } } });
+  await stubApi(page, {
+    'GET /academic/tutor/home': { status: 403, body: { message: 'forbidden' } },
+    'GET /classes': { body: [] },
+  });
   await signIn(page, tutor);
   await expect(
     page.getByRole('heading', { name: 'Bạn không có quyền xem nội dung này' }),
@@ -101,13 +109,15 @@ test('a 5xx shows a friendly retry message', async ({ page }) => {
   const tutor = await createUser('TUTOR');
   let healthy = false; // the service is down until the test brings it back
   await stubApi(page, {
-    'GET /users/me': () => (healthy ? { body: meOf(tutor) } : { status: 503 }),
+    'GET /academic/tutor/home': () =>
+      healthy ? EMPTY_TIMGIASU['GET /academic/tutor/home'] : { status: 503 },
+    'GET /classes': { body: [] },
   });
   await signIn(page, tutor);
   await expect(page.getByRole('main').getByRole('alert')).toContainText('tạm thời không phản hồi');
   healthy = true;
   await page.getByRole('button', { name: 'Thử lại' }).click();
-  await expect(page.getByText(`Xin chào ${tutor.email}`)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hôm nay' })).toBeVisible();
 });
 
 for (const [role, label, home] of [

@@ -98,7 +98,7 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
         <Notice tone="warning">
           Đã quá 48 giờ sau buổi học ({formatDateTime(sheet.editableUntil)}): điểm danh bị khóa và
           không sửa được nữa
-          {session.status === 'MISSED' ? '; buổi bỏ lỡ này không tính phí (BR-SC-09)' : ''}.
+          {session.status === 'MISSED' ? '; buổi bỏ lỡ này không tính phí' : ''}.
         </Notice>
       )}
       {!locked && !closed && !notStarted && (
@@ -107,9 +107,7 @@ function Sheet({ sheet, onSaved }: { sheet: AttendanceSheet; onSaved: () => void
           (48 giờ sau buổi học).
         </p>
       )}
-      {notStarted && (
-        <Notice tone="info">Buổi học chưa bắt đầu, chưa điểm danh được (BR-SC-02).</Notice>
-      )}
+      {notStarted && <Notice tone="info">Buổi học chưa bắt đầu, chưa điểm danh được.</Notice>}
       {closed && <Notice tone="info">Buổi học đã hủy hoặc đã dời, không điểm danh.</Notice>}
       {sheet.students.length === 0 ? (
         <Empty>Lớp không có học sinh nào vào ngày này.</Empty>

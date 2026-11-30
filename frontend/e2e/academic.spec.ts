@@ -4,7 +4,7 @@
  * dates, hands work in with a file, then reads the grade and the monthly progress report.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createUser, meOf, signIn, stubApi } from './support';
+import { createUser, meOf, openMore, signIn, stubApi } from './support';
 
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Menu chính' });
 const main = (page: Page) => page.getByRole('main');
@@ -209,6 +209,7 @@ test('a Student sees the to-do list, hands work in with a file and reads the gra
   await expect(done).toContainText('8.5/10');
   await expect(done).toContainText('Trình bày rõ ràng');
 
+  await openMore(page);
   await menu(page).getByRole('link', { name: 'Tiến trình' }).click();
   const summary = main(page).getByRole('region', { name: 'Tổng quan tháng' });
   await expect(summary).toContainText('75%');
@@ -300,7 +301,13 @@ test('the Tutor writes a Session note, gives an assignment and grades the work',
   });
   await signIn(page, tutor);
   await page.goto(`/tutor/classes/${CLASS}/learning`);
-  await expect(main(page)).toContainText('Lớp học trực tuyến: Toán 9 nâng cao');
+  await expect(main(page).getByRole('heading', { name: 'Toán 9 nâng cao' })).toBeVisible();
+  // The class page by week (docs/10 2.28); writing notes and giving work also sit in the last tab.
+  await expect(main(page).getByRole('tab', { name: 'Theo tuần' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await main(page).getByRole('tab', { name: 'Quản lý lớp' }).click();
 
   // BR-AC-02: the Class's meeting link.
   await main(page)

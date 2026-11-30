@@ -64,9 +64,7 @@ export default function SchedulePage() {
       {missedList.length > 0 && (
         <section className="card" aria-label="Buổi bị bỏ lỡ">
           <h2 style={{ marginTop: 0 }}>Buổi bị bỏ lỡ chưa điểm danh</h2>
-          <p className="hint">
-            Điểm danh bổ sung trước khi bị khóa (48 giờ sau giờ kết thúc, BR-SC-09).
-          </p>
+          <p className="hint">Điểm danh bổ sung trước khi bị khóa (48 giờ sau giờ kết thúc).</p>
           <ul style={{ paddingLeft: '1.2rem' }}>
             {missedList.map((s) => (
               <li key={s.id}>
@@ -255,7 +253,7 @@ function SessionCard({
           <Field label="Lý do hủy">
             <input value={reason} onChange={(e) => setReason(e.target.value)} />
           </Field>
-          <p className="hint">Không học sinh nào bị tính phí cho buổi bị hủy (BR-SC-04).</p>
+          <p className="hint">Không học sinh nào bị tính phí cho buổi bị hủy.</p>
           <div className="row">
             <ActionButton
               variant="danger"

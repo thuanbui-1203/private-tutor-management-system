@@ -9,15 +9,22 @@ import {
   type Listing,
 } from '@/components/class-listing';
 import { TutorPicker } from '@/components/tutor-picker';
-import { ActionButton, ErrorBox, Field } from '@/components/ui';
+import { ActionButton, ErrorBox, Field, Notice, useLoad } from '@/components/ui';
 import { api, describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { MODE_LABEL } from '@/lib/discovery';
+import { formatMoney } from '@/lib/format';
+import { listedPriceFor, type PriceList } from '@/lib/timgiasu';
 import type { ClassView, FeeType } from '@/lib/types';
 
 export default function NewClassPage() {
   const router = useRouter();
   const { session } = useAuth();
   const isStaff = session?.role === 'STAFF';
+  // Tuition is the centre's (docs/08 C10, docs/10 G4): a Tutor never sets or sees a Class's fee;
+  // their new Class takes the centre's listed price for its subject, grades and mode.
+  const isTutor = session?.role === 'TUTOR';
+  const prices = useLoad(() => api.get<PriceList>('/price-list'));
   const [tutorId, setTutorId] = useState('');
   const [name, setName] = useState('');
   const [subject, setSubject] = useState('');
@@ -29,15 +36,34 @@ export default function NewClassPage() {
   const [listing, setListing] = useState<Listing>(EMPTY_LISTING);
   const [error, setError] = useState('');
 
+  const listed = listedPriceFor(prices.data?.items ?? [], {
+    subject,
+    gradeFrom: listing.gradeFrom ? Number(listing.gradeFrom) : null,
+    gradeTo: listing.gradeTo ? Number(listing.gradeTo) : null,
+    mode: listing.mode || null,
+  });
+
   async function submit() {
     setError('');
-    const fee = Number(feeAmount);
     if (isStaff && !tutorId) return setError('Cần chọn giáo viên phụ trách lớp.');
     if (!name.trim() || !subject.trim()) return setError('Cần nhập tên lớp và môn học.');
-    if (!Number.isInteger(fee) || fee <= 0)
-      return setError('Học phí phải là số nguyên VND lớn hơn 0.');
     const problem = listingError(listing);
     if (problem) return setError(problem);
+    if (isTutor && (!listing.gradeFrom || !listing.mode))
+      return setError(
+        'Chọn khối lớp và hình thức học ở phần Thông tin tuyển sinh: học phí của lớp theo bảng niêm yết của trung tâm.',
+      );
+    if (isTutor && !listed)
+      return setError(
+        `Trung tâm chưa niêm yết học phí cho ${subject.trim()}, ${
+          listing.gradeFrom === listing.gradeTo
+            ? `lớp ${listing.gradeFrom}`
+            : `lớp ${listing.gradeFrom}–${listing.gradeTo}`
+        }, ${MODE_LABEL[listing.mode as 'ONLINE' | 'OFFLINE'].toLowerCase()}. Nhờ Giáo vụ tạo lớp này.`,
+      );
+    const fee = isTutor ? listed!.amount : Number(feeAmount);
+    if (!Number.isInteger(fee) || fee <= 0)
+      return setError('Học phí phải là số nguyên VND lớn hơn 0.');
     try {
       const res = await api.post<ClassView>('/classes', {
         ...(isStaff && { tutorId }),
@@ -45,9 +71,8 @@ export default function NewClassPage() {
         subject: subject.trim(),
         type,
         ...(type === 'GROUP' && { maxStudents: Number(maxStudents) }),
-        feeType,
-        feeAmount: fee,
-        chargeAbsent,
+        // A Tutor's Class takes the listed price on the server (docs/08 C10): no fee is sent.
+        ...(!isTutor && { feeType, feeAmount: fee, chargeAbsent }),
         // Only what was filled in: a new Class has nothing to clear.
         ...Object.fromEntries(Object.entries(listingBody(listing)).filter(([, v]) => v !== null)),
       });
@@ -93,35 +118,50 @@ export default function NewClassPage() {
               />
             </Field>
           )}
-          <Field label="Cách tính học phí">
-            <select value={feeType} onChange={(e) => setFeeType(e.target.value as FeeType)}>
-              <option value="PER_SESSION">Theo buổi</option>
-              <option value="MONTHLY">Theo tháng</option>
-            </select>
-          </Field>
-          <Field
-            label={feeType === 'MONTHLY' ? 'Học phí mỗi tháng (VND)' : 'Học phí mỗi buổi (VND)'}
-          >
-            <input
-              type="number"
-              min={1}
-              step={1000}
-              value={feeAmount}
-              onChange={(e) => setFeeAmount(e.target.value)}
-            />
-          </Field>
+          {!isTutor && (
+            <>
+              <Field label="Cách tính học phí">
+                <select value={feeType} onChange={(e) => setFeeType(e.target.value as FeeType)}>
+                  <option value="PER_SESSION">Theo buổi</option>
+                  <option value="MONTHLY">Theo tháng</option>
+                </select>
+              </Field>
+              <Field
+                label={feeType === 'MONTHLY' ? 'Học phí mỗi tháng (VND)' : 'Học phí mỗi buổi (VND)'}
+                hint={
+                  listed
+                    ? `Bảng niêm yết: ${formatMoney(listed.amount)}/${listed.feeType === 'MONTHLY' ? 'tháng' : 'buổi'}`
+                    : 'Chọn khối và hình thức để xem giá niêm yết'
+                }
+              >
+                <input
+                  type="number"
+                  min={1}
+                  step={1000}
+                  value={feeAmount}
+                  onChange={(e) => setFeeAmount(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
         </div>
-        {feeType === 'PER_SESSION' && (
+        {isTutor && (
+          <Notice tone="info">
+            Học phí của lớp do trung tâm niêm yết theo môn, khối và hình thức; giáo viên không đặt
+            học phí. Hãy chọn khối lớp và hình thức học ở phần Thông tin tuyển sinh bên dưới.
+          </Notice>
+        )}
+        {!isTutor && feeType === 'PER_SESSION' && (
           <label className="checkbox">
             <input
               type="checkbox"
               checked={chargeAbsent}
               onChange={(e) => setChargeAbsent(e.target.checked)}
             />
-            Tính phí buổi vắng không phép (BR-BI-08)
+            Tính phí buổi vắng không phép
           </label>
         )}
-        {feeType === 'MONTHLY' && (
+        {!isTutor && feeType === 'MONTHLY' && (
           <p className="hint">
             Lớp theo tháng: khi ghi danh, phụ huynh nhận ngay hóa đơn ghi danh cho tháng đầu (tính
             theo tỉ lệ số buổi) và có 7 ngày để thanh toán.

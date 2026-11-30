@@ -332,12 +332,27 @@ export async function newStudent(tutor: Client, fullName = 'Nguyễn An') {
   return r.body as { id: string; fullName: string };
 }
 
+/** The users.id in a client's token (the `userId` custom claim). */
+export const userIdOf = (c: Client): string =>
+  JSON.parse(Buffer.from(c.token.split('.')[1], 'base64url').toString()).userId;
+
+let centreAdmin: Promise<Client> | undefined;
+/** One Admin for the fixtures that need the centre (created on first use). */
+export const fixtureAdmin = () =>
+  (centreAdmin ??= withClaims('ADMIN').then(({ client }) => client));
+
+/**
+ * A Class of this Tutor with this fee. Tuition is the centre's (docs/08 C10): a Tutor's own
+ * Class takes the listed price, so a fixture with a chosen fee is made by an Admin for the Tutor.
+ */
 export async function newClass(
   tutor: Client,
   feeType: 'MONTHLY' | 'PER_SESSION',
   feeAmount: number,
 ) {
-  const r = await tutor.post('/classes', {
+  const admin = await fixtureAdmin();
+  const r = await admin.post('/classes', {
+    tutorId: userIdOf(tutor),
     name: `${feeType} ${randomUUID().slice(0, 4)}`,
     subject: 'Toán',
     type: 'GROUP',

@@ -4,7 +4,7 @@
  * Payer, and the Admin's Tutor administration (BR-CL-08).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createUser, meOf, signIn, stubApi, type Role, type TestUser } from './support';
+import { createUser, meOf, openMore, signIn, stubApi, type Role, type TestUser } from './support';
 
 const AN = '11111111-1111-4111-8111-111111111111';
 const BINH = '12121212-1212-4212-8212-121212121212';
@@ -81,6 +81,7 @@ async function as(role: Role, page: Page, stubs: Parameters<typeof stubApi>[1]) 
   return api;
 }
 const main = (page: Page) => page.getByRole('main');
+const menu = (page: Page) => page.getByRole('navigation', { name: 'Menu chính' });
 
 test('a Parent with two children switches between them; cancelled and moved Sessions stand out', async ({
   page,
@@ -103,13 +104,17 @@ test('a Parent with two children switches between them; cancelled and moved Sess
   });
   await expect(page).toHaveURL(/\/parent$/);
   await expect(main(page).getByRole('heading', { name: 'Lịch học của Nguyễn An' })).toBeVisible();
+  await menu(page).getByRole('link', { name: 'Lịch học' }).click();
   await expect(main(page).getByRole('cell', { name: 'Toán 8 nhóm' }).first()).toBeVisible();
   await expect(main(page).getByText('Lý do: Giáo viên ốm')).toBeVisible();
   await expect(main(page).getByText('Buổi này đã được dời sang giờ khác')).toBeVisible();
   await expect(main(page).getByText('Thứ Năm, 03/12/2026')).toBeVisible();
   expect(api.find('GET', '/sessions').at(-1)!.query.get('studentId')).toBe(AN);
 
-  await page.getByLabel('Đang xem').selectOption(BINH);
+  await page
+    .getByRole('group', { name: 'Đang xem' })
+    .getByRole('button', { name: 'Nguyễn Bình' })
+    .click();
   await expect(main(page).getByRole('heading', { name: 'Lịch học của Nguyễn Bình' })).toBeVisible();
   await expect(main(page).getByText('Không có buổi học nào trong 4 tuần tới.')).toBeVisible();
   expect(api.find('GET', '/sessions').at(-1)!.query.get('studentId')).toBe(BINH);
@@ -181,10 +186,10 @@ test('the paying Parent sees billing: invoices incl. the Enrollment invoice, ove
       },
     },
   });
-  await page.getByRole('link', { name: 'Học phí' }).click();
-  await expect(main(page).getByText('Còn phải trả: 1.000.000 ₫')).toBeVisible();
+  await menu(page).getByRole('link', { name: 'Học phí' }).click();
+  await expect(main(page).getByRole('region', { name: 'Cần đóng' })).toContainText('1.000.000 ₫');
   await expect(main(page).getByText('Quá hạn 1.000.000 ₫')).toBeVisible();
-  await expect(main(page).getByRole('cell', { name: 'Đã thanh toán' })).toBeVisible(); // paid ones are listed too
+  await expect(main(page).getByText('Đã thanh toán')).toBeVisible(); // paid ones are listed too
   await main(page).getByRole('link', { name: 'Hóa đơn ghi danh 11/2026' }).click();
   await expect(main(page).getByText(/Hóa đơn đã quá hạn thanh toán/)).toBeVisible();
   await expect(main(page).getByText('Học phí tháng 11/2026 (3/5 buổi) (ghi danh)')).toBeVisible();
@@ -220,9 +225,10 @@ test('a secondary Parent sees schedule and Attendance but no billing (BR-ST-06)'
       },
     }),
   });
-  await expect(page.getByRole('link', { name: 'Chuyên cần' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Học phí' })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Chuyên cần' }).click();
+  await openMore(page);
+  await expect(menu(page).getByRole('link', { name: 'Chuyên cần' })).toBeVisible();
+  await expect(menu(page).getByRole('link', { name: 'Học phí' })).toHaveCount(0);
+  await menu(page).getByRole('link', { name: 'Chuyên cần' }).click();
   await expect(main(page).getByText('Vắng có phép: 1')).toBeVisible();
   await expect(main(page).getByRole('cell', { name: 'Toán 8 nhóm' })).toBeVisible();
   // The group Class's other Students never appear: only this child's own records are asked for.
@@ -238,7 +244,7 @@ test('a secondary Parent sees schedule and Attendance but no billing (BR-ST-06)'
   expect(api.find('GET', `/billing/students/${AN}/invoices`)).toEqual([]);
 });
 
-test('a Student sees their own schedule; billing only when they pay for themselves', async ({
+test('a Student sees their own schedule; tuition when under 18 (read-only) or paying for themselves', async ({
   page,
 }) => {
   let payer: object = {};
@@ -249,10 +255,14 @@ test('a Student sees their own schedule; billing only when they pay for themselv
   });
   await expect(page).toHaveURL(/\/student$/);
   await expect(main(page).getByRole('heading', { name: 'Lịch học của Lê Hoa' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Học phí' })).toHaveCount(0); // a minor: the Parent pays
+  // Under 18: their own tuition, read-only (docs/10 2.11); the primary Parent pays.
+  await expect(menu(page).getByRole('link', { name: 'Học phí' })).toBeVisible();
+  payer = { dob: '2000-01-01' }; // an adult whose Parent pays: not theirs to see
+  await page.reload();
+  await expect(menu(page).getByRole('link', { name: 'Học phí' })).toHaveCount(0);
   payer = { payer: 'SELF', payerContact: { name: 'Lê Hoa', email: 'hoa@example.com' } };
   await page.reload();
-  await expect(page.getByRole('link', { name: 'Học phí' })).toBeVisible(); // an adult paying for themselves
+  await expect(menu(page).getByRole('link', { name: 'Học phí' })).toBeVisible(); // paying for themselves
 });
 
 test('an account not linked to a Student record is asked to finish it (docs/08 §3.1)', async ({

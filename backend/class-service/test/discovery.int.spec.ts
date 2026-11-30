@@ -14,7 +14,7 @@ import { createEvent, type EventData } from '@tms/contracts';
 import { CatalogService } from '../src/classes/catalog.service';
 import { EnrollmentsService } from '../src/enrollments/enrollments.service';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { as, createTestDb, type TestDb } from './support';
+import { as, createTestDb, creator, type TestDb } from './support';
 
 const DAY = 86_400_000;
 const VN = 7 * 3_600_000;
@@ -131,8 +131,9 @@ describe('Class: catalog, favourites and proposals to Parents (docs/08 P3)', () 
     (
       await http()
         .post('/classes')
-        .set(owner)
+        .set(creator(owner).headers)
         .send({
+          ...creator(owner).body,
           name: 'Lớp',
           subject: 'Toán',
           type: 'GROUP',
@@ -356,11 +357,11 @@ describe('Class: catalog, favourites and proposals to Parents (docs/08 P3)', () 
     await bad({ mode: 'OFFLINE', wardCode: 26740 }).expect(400);
     const updated = await http()
       .patch(`/classes/${math9}`)
-      .set(verifiedTutor)
+      .set(as('STAFF'))
       .send({ gradeFrom: 8 })
       .expect(200);
     expect(updated.body).toMatchObject({ gradeFrom: 8, gradeTo: 9 });
-    await http().patch(`/classes/${math9}`).set(verifiedTutor).send({ mode: 'ONLINE' }).expect(422);
+    await http().patch(`/classes/${math9}`).set(as('STAFF')).send({ mode: 'ONLINE' }).expect(422);
   });
 
   it('favourites: per account, only what families can find, closed ones marked unavailable', async () => {

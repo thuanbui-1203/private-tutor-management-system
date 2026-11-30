@@ -11,7 +11,7 @@ import request from 'supertest';
 import { createEvent, type EventData, type EventType } from '@tms/contracts';
 import { EnrollmentsService } from '../src/enrollments/enrollments.service';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { as, createTestDb, type TestDb } from './support';
+import { as, createTestDb, creator, type TestDb } from './support';
 
 const DAY = 86_400_000;
 
@@ -117,8 +117,9 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
     (
       await http()
         .post('/classes')
-        .set(owner)
+        .set(creator(owner).headers)
         .send({
+          ...creator(owner).body,
           name: 'Toán 9',
           subject: 'Toán',
           type: 'GROUP',

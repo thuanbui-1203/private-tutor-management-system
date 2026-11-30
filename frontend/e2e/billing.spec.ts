@@ -169,9 +169,7 @@ test('recording a payment: more than what is owed is blocked; a partial then a f
   const form = page.getByRole('form', { name: 'Ghi nhận thanh toán' });
   await form.getByLabel('Số tiền (VND)').fill('1300001');
   await form.getByRole('button', { name: 'Ghi nhận' }).click();
-  await expect(form.getByRole('alert')).toHaveText(
-    'Số tiền vượt số còn nợ (1.300.000 ₫) (BR-BI-07).',
-  );
+  await expect(form.getByRole('alert')).toHaveText('Số tiền vượt số còn nợ (1.300.000 ₫).');
   expect(api.find('POST', `/billing/invoices/${INVOICE_ID}/payments`)).toEqual([]);
 
   await form.getByLabel('Số tiền (VND)').fill('500000');
@@ -206,9 +204,7 @@ test("the API's own overpayment refusal (someone paid meanwhile) is explained", 
   const form = page.getByRole('form', { name: 'Ghi nhận thanh toán' });
   await form.getByLabel('Số tiền (VND)').fill('500000');
   await form.getByRole('button', { name: 'Ghi nhận' }).click();
-  await expect(form.getByRole('alert')).toHaveText(
-    'Số tiền vượt số còn nợ (300.000 ₫) (BR-BI-07).',
-  );
+  await expect(form.getByRole('alert')).toHaveText('Số tiền vượt số còn nợ (300.000 ₫).');
 });
 
 test('a wrongly recorded payment is reversed with a reason, never deleted', async ({ page }) => {

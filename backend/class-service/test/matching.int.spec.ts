@@ -15,7 +15,7 @@ import { createEvent } from '@tms/contracts';
 import { CatalogService } from '../src/classes/catalog.service';
 import { EnrollmentsService } from '../src/enrollments/enrollments.service';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { as, createTestDb, type TestDb } from './support';
+import { as, createTestDb, creator, type TestDb } from './support';
 
 type Headers = Record<string, string>;
 
@@ -166,8 +166,9 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
     (
       await http()
         .post('/classes')
-        .set(owner)
+        .set(creator(owner).headers)
         .send({
+          ...creator(owner).body,
           name: 'Toán 8',
           subject: 'Toán',
           type: 'GROUP',

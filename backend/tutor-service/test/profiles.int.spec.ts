@@ -152,7 +152,11 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
       .expect(200);
     expect(wards).toContainEqual({ code: 26740, name: 'Phường Sài Gòn' });
     await http().get('/tutors/locations/provinces/99/wards').set(who).expect(404);
-    await http().get('/tutors/locations/provinces').expect(401);
+    // Guests read them too, for the public search's location filter (docs/10 2.5).
+    await http().get('/tutors/locations/provinces').expect(200);
+    await http().get('/tutors/locations/provinces/79/wards').expect(200);
+    // A half identity still does not pass.
+    await http().get('/tutors/locations/provinces').set('x-user-role', 'PARENT').expect(401);
   });
 
   it('stores a credential file encrypted in the Realtime Database; only its owner and Admins get it back', async () => {

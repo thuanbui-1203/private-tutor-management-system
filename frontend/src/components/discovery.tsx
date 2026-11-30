@@ -35,12 +35,11 @@ import {
   type LearningRequestView,
   type ProposalList,
   type ProposalView,
-  type TutorPublicProfile,
   type WeeklySlot,
 } from '@/lib/discovery';
-import { formatDate, formatDateTime, WEEKDAY_LABEL } from '@/lib/format';
+import { formatDateTime, WEEKDAY_LABEL } from '@/lib/format';
 import { FEE_TYPE_LABEL } from '@/lib/labels';
-import { CREDENTIAL_LABEL, KIND_LABEL } from '@/lib/tutors';
+import { KIND_LABEL } from '@/lib/tutors';
 import type { Page } from '@/lib/types';
 
 /** The catalog and the directory page by 20; at most 50 a page (docs/08 P8). */
@@ -73,8 +72,14 @@ export function useTutorNames(ids: string[]) {
 }
 
 /** The viewer's favourites, with add / remove that keep the list in step. */
-function useFavourites() {
-  const favs = useLoad(() => api.get<Favourites>('/favourites'));
+export function useFavourites(enabled = true) {
+  const favs = useLoad(
+    () =>
+      enabled
+        ? api.get<Favourites>('/favourites')
+        : Promise.resolve<Favourites>({ classes: [], tutorIds: [] }),
+    [enabled],
+  );
   const [error, setError] = useState('');
   async function toggle(kind: 'classes' | 'tutors', id: string, on: boolean) {
     setError('');
@@ -549,149 +554,6 @@ export function DirectoryPage() {
         }
       </Loaded>
     </>
-  );
-}
-
-/** One Tutor's public profile, real free slots and open Classes. */
-export function TutorProfilePage({ tutorId }: { tutorId: string }) {
-  const profile = useLoad(
-    () => api.get<TutorPublicProfile>(`/tutors/directory/${tutorId}`),
-    [tutorId],
-  );
-  const classes = useLoad(
-    () =>
-      api
-        .get<Page<CatalogItem>>('/classes/catalog', { tutorId, pageSize: PAGE_SIZE_MAX })
-        .then((p) => p.items),
-    [tutorId],
-  );
-  const fav = useFavourites();
-  return (
-    <Loaded state={profile}>
-      {(t) => (
-        <>
-          <div className="row between">
-            <h1>{t.displayName ?? 'Gia sư'}</h1>
-            <Badge tone="green">Đã xác minh bởi Trung tâm</Badge>
-          </div>
-          <ErrorBox error={fav.error} />
-          <div className="row">
-            <FavouriteButton
-              on={fav.hasTutor(t.tutorId)}
-              label={t.displayName ?? 'gia sư'}
-              onToggle={(on) => fav.toggle('tutors', t.tutorId, on)}
-            />
-            <ProposeButton target={{ tutorId: t.tutorId }} />
-          </div>
-          <section className="card" style={{ marginTop: '1rem' }}>
-            <div className="grid">
-              <div>
-                <div className="hint">Gia sư</div>
-                {t.kind ? KIND_LABEL[t.kind] : '—'}
-              </div>
-              <div>
-                <div className="hint">Trường</div>
-                {t.school ?? '—'}
-              </div>
-              <div>
-                <div className="hint">Khu vực</div>
-                <AreaList areas={t.areas} />
-              </div>
-              <div>
-                <div className="hint">Thống kê</div>
-                {t.stats.sessionsTaught} buổi đã dạy · {t.stats.studentsTaught} học sinh ·{' '}
-                {t.stats.averageRating === null
-                  ? 'chưa có đánh giá'
-                  : `${t.stats.averageRating.toFixed(1)}/5 (${t.stats.ratingCount} đánh giá)`}
-              </div>
-            </div>
-          </section>
-
-          <section className="card" style={{ marginTop: '1rem' }} aria-label="Môn dạy">
-            <h2 style={{ marginTop: 0 }}>Môn dạy đã duyệt</h2>
-            <ul>
-              {t.subjects.map((s) => (
-                <li key={`${s.subject}-${s.gradeFrom}`}>
-                  {s.subject}: {gradeRange(s)}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="card" style={{ marginTop: '1rem' }} aria-label="Chứng chỉ">
-            <h2 style={{ marginTop: 0 }}>Bằng cấp, chứng chỉ</h2>
-            {t.certificates.length === 0 ? (
-              <Empty>Chưa có chứng chỉ công khai.</Empty>
-            ) : (
-              <ul>
-                {t.certificates.map((c, i) => (
-                  <li key={i}>
-                    {CREDENTIAL_LABEL[c.kind]}: <b>{c.title}</b> ({c.issuer})
-                    {c.score && <> · điểm {c.score}</>} <Badge tone="green">{c.verification}</Badge>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="card" style={{ marginTop: '1rem' }} aria-label="Lịch trống">
-            <h2 style={{ marginTop: 0 }}>Lịch trống 4 tuần tới</h2>
-            <p className="hint">Khung giờ dạy của gia sư, đã trừ các buổi đã xếp.</p>
-            {t.freeSlots.length === 0 ? (
-              <Empty>Gia sư chưa còn giờ trống trong 4 tuần tới.</Empty>
-            ) : (
-              <ul>
-                {t.freeSlots.map((s) => (
-                  <li key={`${s.date}-${s.startTime}`}>
-                    {WEEKDAY_LABEL[s.weekday]} {formatDate(s.date)}: {s.startTime}–{s.endTime}
-                    {s.timezone !== 'Asia/Ho_Chi_Minh' && ` (${s.timezone})`}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          {t.ratings && t.ratings.length > 0 && (
-            <section className="card" style={{ marginTop: '1rem' }} aria-label="Đánh giá">
-              <h2 style={{ marginTop: 0 }}>Đánh giá của học sinh, phụ huynh</h2>
-              <p className="hint">Đã được trung tâm duyệt; không hiện tên người đánh giá.</p>
-              <ul>
-                {t.ratings.map((r, i) => (
-                  <li key={i}>
-                    {'★'.repeat(r.score)}
-                    {'☆'.repeat(5 - r.score)} · tháng {r.month.slice(5)}/{r.month.slice(0, 4)}
-                    {r.comment && <>: “{r.comment}”</>}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <section style={{ marginTop: '1rem' }} aria-label="Lớp đang tuyển sinh">
-            <h2>Lớp đang tuyển sinh</h2>
-            <Loaded state={classes}>
-              {(items) =>
-                items.length === 0 ? (
-                  <Empty>Gia sư chưa có lớp nào đang tuyển sinh.</Empty>
-                ) : (
-                  <div className="stack">
-                    {items.map((c) => (
-                      <ClassCard
-                        key={c.id}
-                        c={c}
-                        tutorName={t.displayName ?? undefined}
-                        favourite={fav.hasClass(c.id)}
-                        onFavourite={(on) => fav.toggle('classes', c.id, on)}
-                      />
-                    ))}
-                  </div>
-                )
-              }
-            </Loaded>
-          </section>
-        </>
-      )}
-    </Loaded>
   );
 }
 

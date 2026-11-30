@@ -1,6 +1,6 @@
 'use client';
-import { FamilyBilling } from '@/components/family';
+import { TuitionPage } from '@/components/family-pages';
 
 export default function Page() {
-  return <FamilyBilling />;
+  return <TuitionPage />;
 }

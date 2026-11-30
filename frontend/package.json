@@ -12,6 +12,7 @@
   "dependencies": {
     "@tms/contracts": "workspace:*",
     "firebase": "catalog:",
+    "lucide-react": "0.468.0",
     "next": "^16.4.6",
     "qrcode": "catalog:",
     "react": "^19.3.1",

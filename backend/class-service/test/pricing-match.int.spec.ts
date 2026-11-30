@@ -14,7 +14,7 @@ import { createEvent, type EventData } from '@tms/contracts';
 import { CatalogService } from '../src/classes/catalog.service';
 import { EnrollmentsService } from '../src/enrollments/enrollments.service';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { as, createTestDb, type TestDb } from './support';
+import { as, createTestDb, creator, type TestDb } from './support';
 
 const DAY = 86_400_000;
 const VN = 7 * 3_600_000;
@@ -216,8 +216,9 @@ describe('Class: price list, guests and the schedule match (docs/10)', () => {
         const { id } = (
           await http()
             .post('/classes')
-            .set(tutor)
+            .set(creator(tutor).headers)
             .send({
+              ...creator(tutor).body,
               name: `Hóa ${String(i).padStart(2, '0')}`,
               subject,
               type: 'GROUP',

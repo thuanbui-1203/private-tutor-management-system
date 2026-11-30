@@ -151,6 +151,58 @@ export const EMPTY_CONSOLE: Record<string, Reply> = {
 };
 
 /**
+ * The TimGiaSu read models every home loads (docs/10 2.6–2.10): nothing new unless a test says
+ * otherwise, so older tests need not stub the bell, the Tutor home or the family timeline.
+ */
+export const EMPTY_TIMGIASU: Record<string, Reply> = {
+  'GET /academic/notifications/badge': {
+    body: { total: 0, toGrade: 0, leaveRequests: 0, disputes: 0, students: [] },
+  },
+  'GET /academic/tutor/home': {
+    body: {
+      date: '2026-11-30',
+      today: [],
+      toGrade: { count: 0, items: [] },
+      leaveRequests: { count: 0, items: [] },
+      disputes: { count: 0, items: [] },
+      classes: [],
+    },
+  },
+  'GET /billing/payroll/work/summary': {
+    body: {
+      period: '2026-11',
+      sessions: 0,
+      total: 0,
+      paid: 0,
+      inRun: 0,
+      payable: 0,
+      waiting: 0,
+      disputed: 0,
+      withoutRate: 0,
+    },
+  },
+  'GET /students/:id/learning-profile': { status: 404, body: { message: 'no profile' } },
+  'GET /academic/students/:id/activity': { body: { items: [], nextCursor: null, unread: 0 } },
+  'GET /academic/students/:id/todo': { body: { todo: [], done: [] } },
+  'GET /billing/students/:id/balance': {
+    body: {
+      studentId: '',
+      studentName: '',
+      outstanding: 0,
+      overdue: 0,
+      currentMonthDraft: 0,
+      invoices: [],
+    },
+  },
+  'GET /tutors/locations/provinces': { body: [] },
+  'GET /classes': { body: [] },
+  // The name in the top bar (a Tutor's or Parent's own profile) and the listed price list.
+  'GET /tutors/me': { body: {} },
+  'GET /parents/me': { status: 404, body: { code: 'PARENT_PROFILE_REQUIRED' } },
+  'GET /price-list': { body: { asOf: '2026-11-30', items: [], upcoming: [] } },
+};
+
+/**
  * Stubs the gateway. Keys are `METHOD /path` (path after `/api`, `:param` segments allowed).
  * Unmatched requests answer 501 and are recorded, so a forgotten stub fails loudly.
  */
@@ -158,11 +210,13 @@ export async function stubApi(page: Page, handlers: Record<string, Handler | Rep
   const calls: Recorded[] = [];
   const unmatched: string[] = [];
   // The Admin and Staff homes load the centre console: an empty one unless a test says otherwise.
-  const table = Object.entries({ ...EMPTY_CONSOLE, ...handlers }).map(([key, h]) => {
-    const [method, pattern] = key.split(' ');
-    const re = new RegExp(`^${pattern.replace(/:[^/]+/g, '[^/]+')}$`);
-    return { method, re, h };
-  });
+  const table = Object.entries({ ...EMPTY_CONSOLE, ...EMPTY_TIMGIASU, ...handlers }).map(
+    ([key, h]) => {
+      const [method, pattern] = key.split(' ');
+      const re = new RegExp(`^${pattern.replace(/:[^/]+/g, '[^/]+')}$`);
+      return { method, re, h };
+    },
+  );
   await page.route(`${API_URL}/**`, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -212,3 +266,10 @@ export const meOf = (u: TestUser) => ({
   status: 'ACTIVE',
   createdAt: '2026-11-01T00:00:00.000Z',
 });
+
+/** Unfolds the drawer's "Thêm" section (docs/10 2.13) unless it is open already. */
+export async function openMore(page: Page) {
+  const more = page.getByRole('navigation', { name: 'Menu chính' }).locator('details.drawer-more');
+  if (!(await more.evaluate((d) => (d as HTMLDetailsElement).open)))
+    await more.locator('summary').click();
+}

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { AttendanceHistoryView } from '@/components/attendance-history';
 import { EnrollmentBadge, StudentStatusBadge } from '@/components/badges';
 import { BalanceSection } from '@/components/invoice';
+import { StudentLearning } from '@/components/tutor-student';
 import {
   ActionButton,
   Confirm,
@@ -31,7 +32,7 @@ const NEXT_STATUS: Record<StudentStatus, StudentStatus[]> = {
 };
 const STATUS_EFFECT: Partial<Record<StudentStatus, string>> = {
   PAUSED: 'Các ghi danh sẽ tạm dừng; sau 60 ngày tạm nghỉ, học sinh tự chuyển sang nghỉ học.',
-  DROPPED: 'Học sinh sẽ được rút khỏi mọi lớp. Các buổi đã học vẫn được tính phí (BR-BI-09).',
+  DROPPED: 'Học sinh sẽ được rút khỏi mọi lớp. Các buổi đã học vẫn được tính phí.',
   GRADUATED: 'Học sinh sẽ được rút khỏi mọi lớp và không thể học lại.',
 };
 /** 403 from student-service: the Student is shared with another Tutor, or no longer taught (docs/08 P1). */
@@ -93,25 +94,30 @@ export default function StudentDetailPage() {
                     <div className="hint">Ngày sinh</div>
                     <DateText value={s.dob} /> ({ageOn(s.dob)} tuổi)
                   </div>
-                  <div>
-                    <div className="hint">Email</div>
-                    {s.email ?? '—'}
-                  </div>
+                  {/* No direct Tutor–family contact (docs/08 G11): only the centre sees it. */}
+                  {centre && (
+                    <div>
+                      <div className="hint">Email</div>
+                      {s.email ?? '—'}
+                    </div>
+                  )}
                   <div>
                     <div className="hint">Trường / lớp</div>
                     {[s.school, s.grade && `Lớp ${s.grade}`].filter(Boolean).join(' · ') || '—'}
                   </div>
-                  <div>
-                    <div className="hint">Người thanh toán</div>
-                    {s.payer === 'SELF'
-                      ? 'Học sinh tự thanh toán'
-                      : `Phụ huynh chính${primary ? `: ${primary.fullName}` : ''}`}
-                    {s.payerContact && (
-                      <div className="hint">
-                        {[s.payerContact.email, s.payerContact.phone].filter(Boolean).join(' · ')}
-                      </div>
-                    )}
-                  </div>
+                  {centre && (
+                    <div>
+                      <div className="hint">Người thanh toán</div>
+                      {s.payer === 'SELF'
+                        ? 'Học sinh tự thanh toán'
+                        : `Phụ huynh chính${primary ? `: ${primary.fullName}` : ''}`}
+                      {s.payerContact && (
+                        <div className="hint">
+                          {[s.payerContact.email, s.payerContact.phone].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
                 {s.note !== undefined && (
                   <div style={{ marginTop: '0.75rem' }}>
@@ -137,7 +143,9 @@ export default function StudentDetailPage() {
                             role: inviteTarget.role,
                           });
                           setMessage(
-                            `Đã gửi lời mời tới ${inviteTarget.who} (${inviteTarget.email}). Lời mời cũ (nếu có) hết hiệu lực.`,
+                            centre
+                              ? `Đã gửi lời mời tới ${inviteTarget.who} (${inviteTarget.email}). Lời mời cũ (nếu có) hết hiệu lực.`
+                              : `Đã gửi lại lời mời tới ${inviteTarget.who}. Lời mời cũ (nếu có) hết hiệu lực.`,
                           );
                         } catch (err) {
                           setError(
@@ -154,6 +162,11 @@ export default function StudentDetailPage() {
                 </div>
               </section>
             )}
+
+            <StudentLearning
+              studentId={s.id}
+              classNames={new Map((classes.data ?? []).map((c) => [c.class.id, c.class.name]))}
+            />
 
             <h2>Trạng thái</h2>
             <div className="row">
@@ -191,8 +204,25 @@ export default function StudentDetailPage() {
             <h2>Phụ huynh</h2>
             {s.parents.length === 0 ? (
               <Empty>Chưa có phụ huynh.</Empty>
+            ) : !centre ? (
+              // No direct contact between a Tutor and a family (docs/10 G11, docs/08 C10): the
+              // Tutor sees who the parents are, never their phone, e-mail or who pays.
+              <div className="card stack">
+                <ul className="plain-list">
+                  {s.parents.map((p) => (
+                    <li key={p.id}>
+                      {p.fullName}{' '}
+                      {p.isPrimary && <span className="badge blue">Phụ huynh chính</span>}
+                    </li>
+                  ))}
+                </ul>
+                <p className="hint">
+                  Cần trao đổi với gia đình? Nhắn Giáo vụ của trung tâm: trung tâm liên hệ phụ huynh
+                  thay bạn.
+                </p>
+              </div>
             ) : (
-              <div className="table-wrap">
+              <div className="table-wrap stack-sm">
                 <table>
                   <thead>
                     <tr>
@@ -205,9 +235,9 @@ export default function StudentDetailPage() {
                   <tbody>
                     {s.parents.map((p) => (
                       <tr key={p.id}>
-                        <td>{p.fullName}</td>
-                        <td>{p.phone ?? '—'}</td>
-                        <td>{p.email ?? '—'}</td>
+                        <td className="cell-title">{p.fullName}</td>
+                        <td data-label="Điện thoại">{p.phone ?? '—'}</td>
+                        <td data-label="Email">{p.email ?? '—'}</td>
                         <td>
                           {p.isPrimary && <span className="badge blue">Phụ huynh chính</span>}
                         </td>
@@ -237,12 +267,12 @@ export default function StudentDetailPage() {
                 list.length === 0 ? (
                   <Empty>Chưa ghi danh lớp nào.</Empty>
                 ) : (
-                  <div className="table-wrap">
+                  <div className="table-wrap stack-sm">
                     <table>
                       <thead>
                         <tr>
                           <th>Lớp</th>
-                          <th>Học phí</th>
+                          {centre && <th>Học phí</th>}
                           <th>Vào lớp</th>
                           <th>Trạng thái</th>
                         </tr>
@@ -250,15 +280,17 @@ export default function StudentDetailPage() {
                       <tbody>
                         {list.map((c) => (
                           <tr key={c.enrollmentId}>
-                            <td>
+                            <td className="cell-title">
                               <Link href={`/tutor/classes/${c.class.id}`}>{c.class.name}</Link>
                               <div className="hint">{c.class.subject}</div>
                             </td>
-                            <td>{FEE_TYPE_LABEL[c.class.feeType]}</td>
-                            <td>
+                            {centre && (
+                              <td data-label="Học phí">{FEE_TYPE_LABEL[c.class.feeType]}</td>
+                            )}
+                            <td data-label="Vào lớp">
                               <DateText value={c.joinedAt} />
                             </td>
-                            <td>
+                            <td data-label="Trạng thái">
                               <EnrollmentBadge status={c.status} />
                             </td>
                           </tr>

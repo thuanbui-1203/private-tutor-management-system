@@ -103,7 +103,7 @@ test('Schedule preview shows the overlaps; saving skips them only when asked', a
     'POST /schedules': { status: 201, body: { sessionsCreated: 1, skipped: [conflict] } },
   });
   await page.goto(`/tutor/classes/${CLASS_ID}`);
-  await expect(main(page).getByText(/Lịch lặp không sửa được \(BR-SC-07\)/)).toBeVisible();
+  await expect(main(page).getByText(/Lịch lặp không sửa được: muốn đổi giờ/)).toBeVisible();
   const form = page.getByRole('form', { name: 'Tạo lịch lặp' });
   await form.getByLabel('Thứ trong tuần').selectOption('1');
   await form.getByLabel('Từ ngày').fill('2026-11-30');
@@ -191,9 +191,7 @@ test('calendar: Sessions by day with their Class and status; cancel suggests a m
   await expect(card).toContainText('Sắp diễn ra');
   await expect(card.getByRole('button', { name: 'Mở buổi học' })).toHaveCount(0); // not yet within 15 minutes
   await card.getByRole('button', { name: 'Hủy buổi' }).click();
-  await expect(
-    card.getByText('Không học sinh nào bị tính phí cho buổi bị hủy (BR-SC-04).'),
-  ).toBeVisible();
+  await expect(card.getByText('Không học sinh nào bị tính phí cho buổi bị hủy.')).toBeVisible();
   await card.getByLabel('Lý do hủy').fill('Giáo viên ốm');
   await card.getByRole('button', { name: 'Xác nhận hủy' }).click();
   await expect(main(page).getByText(/Bạn có thể tạo buổi bù ngay bên dưới/)).toBeVisible();

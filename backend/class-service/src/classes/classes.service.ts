@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -22,6 +23,7 @@ import {
 } from '@tms/contracts';
 import { z } from 'zod';
 import type { Class, Prisma } from '../generated/prisma/client';
+import { listedPriceOf } from '../pricing/pricing.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 type Tx = Prisma.TransactionClient;
@@ -72,8 +74,9 @@ export const CreateClass = z
     type: z.enum(['ONE_ON_ONE', 'GROUP']),
     /** GROUP only, 2–8 (docs/01 §1); ONE_ON_ONE is always 1 (BR-CL-01). */
     maxStudents: z.number().int().min(2).max(8).optional(),
-    feeType: fee.feeType,
-    feeAmount: fee.feeAmount,
+    /** Admin / Staff only: a Tutor's Class takes the centre's listed price (docs/10 2.1, C10). */
+    feeType: fee.feeType.optional(),
+    feeAmount: fee.feeAmount.optional(),
     chargeAbsent: fee.chargeAbsent.default(true),
     ...z.object(listing).partial().shape,
   })
@@ -108,6 +111,23 @@ export class ClassesService {
     // Staff do not teach (docs/08 C2): their Class always belongs to a Tutor they name.
     if (actor.role === 'STAFF' && tutorId === actor.id)
       throw new BadRequestException('Staff must say which Tutor teaches the Class (tutorId)');
+    // Tuition belongs to the centre (docs/08 C10, docs/10 2.1): a Tutor's Class takes the listed
+    // price for its subject, grades and mode, whatever the request says; Admin / Staff set it.
+    let price: { feeType: Class['feeType']; feeAmount: number; chargeAbsent: boolean };
+    if (isCentreRole(actor.role)) {
+      if (body.feeType === undefined || body.feeAmount === undefined)
+        throw new BadRequestException('feeType and feeAmount are required');
+      price = { feeType: body.feeType, feeAmount: body.feeAmount, chargeAbsent: body.chargeAbsent };
+    } else {
+      const listed = await listedPriceOf(this.prisma, body);
+      if (!listed) {
+        throw new UnprocessableEntityException({
+          message: 'the centre lists no price for this subject, grade range and mode',
+          code: 'NO_LISTED_PRICE',
+        });
+      }
+      price = { feeType: listed.feeType, feeAmount: listed.amount, chargeAbsent: true };
+    }
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.class.create({
         data: {
@@ -116,9 +136,7 @@ export class ClassesService {
           subject: body.subject,
           type: body.type,
           maxStudents: body.type === 'ONE_ON_ONE' ? 1 : body.maxStudents!,
-          feeType: body.feeType,
-          feeAmount: body.feeAmount,
-          chargeAbsent: body.chargeAbsent,
+          ...price,
           feeEffectiveFrom: currentPeriod(),
           gradeFrom: body.gradeFrom ?? null,
           gradeTo: body.gradeTo ?? null,
@@ -160,6 +178,14 @@ export class ClassesService {
    * Invoices (BR-CL-04): ClassUpdated carries effectiveFrom = next period.
    */
   async update(actor: AuthUser, id: string, body: UpdateClass): Promise<Class> {
+    if (
+      !isCentreRole(actor.role) &&
+      (body.feeType !== undefined ||
+        body.feeAmount !== undefined ||
+        body.chargeAbsent !== undefined)
+    ) {
+      throw new ForbiddenException('only the centre sets tuition (docs/08 C10)');
+    }
     const current = await this.owned(actor, id);
     if (current.status === 'CLOSED')
       throw new ConflictException('a closed class cannot be changed');
@@ -176,6 +202,26 @@ export class ClassesService {
       });
       if (body.maxStudents < taken) {
         throw new ConflictException(`${taken} seats are taken; maxStudents cannot go below that`);
+      }
+    }
+    // A Tutor who moves the Class to another subject, grade range or mode gets that listing's
+    // price: the listed price cannot be dodged by creating a cheap Class and editing it (C10).
+    if (!isCentreRole(actor.role)) {
+      const next = { ...current, ...body };
+      const keysChanged =
+        next.subject !== current.subject ||
+        next.gradeFrom !== current.gradeFrom ||
+        next.gradeTo !== current.gradeTo ||
+        next.mode !== current.mode;
+      if (keysChanged) {
+        const listed = await listedPriceOf(this.prisma, next);
+        if (!listed) {
+          throw new UnprocessableEntityException({
+            message: 'the centre lists no price for this subject, grade range and mode',
+            code: 'NO_LISTED_PRICE',
+          });
+        }
+        body = { ...body, feeType: listed.feeType, feeAmount: listed.amount };
       }
     }
     const feeChanged =

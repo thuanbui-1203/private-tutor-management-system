@@ -51,6 +51,10 @@ export function invoiceView(invoice: Invoice & { items?: InvoiceItem[]; payments
   };
 }
 
+/** A Student's Invoice list (docs/10 2.11): no lines, but paid / outstanding and the Payments. */
+export const invoiceWithPayments = (invoice: Invoice & { payments: Payment[] }) =>
+  invoiceView({ ...invoice, items: undefined });
+
 /** The list shape of an Invoice: no lines, no Payments. */
 export const invoiceSummary = (invoice: Invoice) =>
   invoiceView({ ...invoice, items: undefined, payments: undefined });

@@ -36,6 +36,13 @@ const EXCEPTIONS: { method?: string; pattern: RegExp; service: ServiceKey; acces
   { method: 'GET', pattern: /^\/classes\/catalog$/, service: 'class', access: 'guest' },
   { method: 'GET', pattern: /^\/price-list$/, service: 'class', access: 'guest' },
   { method: 'GET', pattern: /^\/tutors\/directory(\/[^/]+)?$/, service: 'tutor', access: 'guest' },
+  // The province / ward lists of the public search's location filter (public reference data).
+  {
+    method: 'GET',
+    pattern: /^\/tutors\/locations\/provinces(\/\d+\/wards)?$/,
+    service: 'tutor',
+    access: 'guest',
+  },
   { pattern: /^\/students\/[^/]+\/classes$/, service: 'class', access: 'role' },
   { pattern: /^\/students\/[^/]+\/attendance$/, service: 'schedule', access: 'role' },
   { method: 'GET', pattern: /^\/calendar\/[^/]+\.ics$/, service: 'schedule', access: 'public' },

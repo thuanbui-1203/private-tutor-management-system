@@ -9,6 +9,7 @@ import { useEffect } from 'react';
 import { useIdParam } from '@/components/family-link';
 import { Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
+import { AuthLayout } from '@/components/auth-layout';
 
 export default function FamilyLinkPage() {
   const auth = useAuth();
@@ -26,7 +27,7 @@ export default function FamilyLinkPage() {
   if (auth.loading || familyRole) return <Loading />;
   const next = encodeURIComponent(`/family/link?id=${id}`);
   return (
-    <main className="centered">
+    <AuthLayout>
       <h1>Liên kết gia đình</h1>
       {s?.role ? (
         <Notice tone="warning">
@@ -47,6 +48,6 @@ export default function FamilyLinkPage() {
           </p>
         </>
       )}
-    </main>
+    </AuthLayout>
   );
 }
