@@ -357,11 +357,11 @@ describe('Class: catalog, favourites and proposals to Parents (docs/08 P3)', () 
     await bad({ mode: 'OFFLINE', wardCode: 26740 }).expect(400);
     const updated = await http()
       .patch(`/classes/${math9}`)
-      .set(verifiedTutor)
+      .set(as('STAFF'))
       .send({ gradeFrom: 8 })
       .expect(200);
     expect(updated.body).toMatchObject({ gradeFrom: 8, gradeTo: 9 });
-    await http().patch(`/classes/${math9}`).set(verifiedTutor).send({ mode: 'ONLINE' }).expect(422);
+    await http().patch(`/classes/${math9}`).set(as('STAFF')).send({ mode: 'ONLINE' }).expect(422);
   });
 
   it('favourites: per account, only what families can find, closed ones marked unavailable', async () => {

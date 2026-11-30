@@ -163,6 +163,13 @@ describe('Class: Classes and fee policy (#11)', () => {
     expect(list.body.every((c: object) => !('feeAmount' in c))).toBe(true);
     const staff = await http().get(`/classes/${made.body.id}`).set(as('STAFF')).expect(200);
     expect(staff.body.feeAmount).toBe(180000);
+    // Moving it to a listing without a price is refused; a rename is not a re-pricing.
+    await http()
+      .patch(`/classes/${made.body.id}`)
+      .set(tutor)
+      .send({ gradeFrom: 10, gradeTo: 12 })
+      .expect(422);
+    await http().patch(`/classes/${made.body.id}`).set(tutor).send({ name: 'Sinh 8' }).expect(200);
   });
 
   it('refuses to shrink a class below its taken seats', async () => {

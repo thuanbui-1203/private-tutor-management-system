@@ -204,6 +204,26 @@ export class ClassesService {
         throw new ConflictException(`${taken} seats are taken; maxStudents cannot go below that`);
       }
     }
+    // A Tutor who moves the Class to another subject, grade range or mode gets that listing's
+    // price: the listed price cannot be dodged by creating a cheap Class and editing it (C10).
+    if (!isCentreRole(actor.role)) {
+      const next = { ...current, ...body };
+      const keysChanged =
+        next.subject !== current.subject ||
+        next.gradeFrom !== current.gradeFrom ||
+        next.gradeTo !== current.gradeTo ||
+        next.mode !== current.mode;
+      if (keysChanged) {
+        const listed = await listedPriceOf(this.prisma, next);
+        if (!listed) {
+          throw new UnprocessableEntityException({
+            message: 'the centre lists no price for this subject, grade range and mode',
+            code: 'NO_LISTED_PRICE',
+          });
+        }
+        body = { ...body, feeType: listed.feeType, feeAmount: listed.amount };
+      }
+    }
     const feeChanged =
       (body.feeType !== undefined && body.feeType !== current.feeType) ||
       (body.feeAmount !== undefined && body.feeAmount !== current.feeAmount) ||
