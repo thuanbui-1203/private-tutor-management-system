@@ -24,6 +24,7 @@ import {
   withClaims,
   type Client,
   type Json,
+  userIdOf,
 } from './support';
 
 function bornYearsAgo(age: number) {
@@ -298,7 +299,8 @@ describe('End-to-end: learning request, matching, free trial, switch of Tutor (d
 
     // ---- Staff enroll the Student in Tutor B's regular Monthly Class: the usual flow.
     const regular = ok(
-      await tutorB.post('/classes', {
+      await staff.post('/classes', {
+        tutorId: userIdOf(tutorB),
         name: 'Hình học 8 – nhóm nhỏ',
         subject,
         type: 'GROUP',

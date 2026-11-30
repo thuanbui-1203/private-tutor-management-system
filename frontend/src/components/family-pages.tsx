@@ -1046,13 +1046,16 @@ function OneTuition() {
                   {isPayer && <EmailInvoiceButton invoiceId={next.invoiceId} />}
                 </div>
               </div>
-              <div className="qr-box">
-                <p className="hint">
-                  Mã cho hóa đơn {INVOICE_KIND_LABEL[next.kind].toLowerCase()}{' '}
-                  {formatPeriod(next.period)}: còn {formatMoney(next.outstanding)}
-                </p>
-                <VietQr invoiceId={next.invoiceId} />
-              </div>
+              {/* Read-only for a Student who is not the Payer: no transfer code to act on. */}
+              {isPayer && (
+                <div className="qr-box">
+                  <p className="hint">
+                    Mã cho hóa đơn {INVOICE_KIND_LABEL[next.kind].toLowerCase()}{' '}
+                    {formatPeriod(next.period)}: còn {formatMoney(next.outstanding)}
+                  </p>
+                  <VietQr invoiceId={next.invoiceId} />
+                </div>
+              )}
             </section>
           );
         }}

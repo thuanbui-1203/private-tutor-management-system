@@ -285,9 +285,7 @@ test('a Tutor creates a group Class without a fee: it takes the listed price (do
     subject: 'Toán',
     type: 'GROUP',
     maxStudents: 4,
-    feeType: 'PER_SESSION',
-    feeAmount: 200000,
-    chargeAbsent: true,
+    // No fee: class-service gives a Tutor's Class the listed price itself (docs/08 C10).
     gradeFrom: 8,
     gradeTo: 8,
     mode: 'ONLINE',

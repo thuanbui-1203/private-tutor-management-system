@@ -71,9 +71,8 @@ export default function NewClassPage() {
         subject: subject.trim(),
         type,
         ...(type === 'GROUP' && { maxStudents: Number(maxStudents) }),
-        ...(isTutor
-          ? { feeType: listed!.feeType, feeAmount: fee, chargeAbsent: true }
-          : { feeType, feeAmount: fee, chargeAbsent }),
+        // A Tutor's Class takes the listed price on the server (docs/08 C10): no fee is sent.
+        ...(!isTutor && { feeType, feeAmount: fee, chargeAbsent }),
         // Only what was filled in: a new Class has nothing to clear.
         ...Object.fromEntries(Object.entries(listingBody(listing)).filter(([, v]) => v !== null)),
       });

@@ -94,10 +94,13 @@ export default function StudentDetailPage() {
                     <div className="hint">Ngày sinh</div>
                     <DateText value={s.dob} /> ({ageOn(s.dob)} tuổi)
                   </div>
-                  <div>
-                    <div className="hint">Email</div>
-                    {s.email ?? '—'}
-                  </div>
+                  {/* No direct Tutor–family contact (docs/08 G11): only the centre sees it. */}
+                  {centre && (
+                    <div>
+                      <div className="hint">Email</div>
+                      {s.email ?? '—'}
+                    </div>
+                  )}
                   <div>
                     <div className="hint">Trường / lớp</div>
                     {[s.school, s.grade && `Lớp ${s.grade}`].filter(Boolean).join(' · ') || '—'}

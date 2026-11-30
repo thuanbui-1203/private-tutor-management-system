@@ -918,18 +918,26 @@ tr.overdue td {
   margin-left: auto;
 }
 /* The role's main task (a family's "Tìm gia sư"): a filled call to action at the top. */
+/* The family's main task stands out by its outline; only the page you are on is filled. */
 .drawer a.primary {
-  background: linear-gradient(135deg, var(--primary), var(--nebula));
-  color: #fff;
+  background: var(--primary-tint);
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+  color: var(--primary-strong);
   font-weight: 650;
   margin-bottom: var(--s-1);
 }
 .drawer a.primary svg {
+  color: var(--primary);
+}
+.drawer a.primary:hover {
+  background: var(--primary-soft);
+}
+.drawer a.primary.active {
+  background: linear-gradient(135deg, var(--primary), var(--nebula));
+  box-shadow: none;
   color: #fff;
 }
-.drawer a.primary:hover,
-.drawer a.primary.active {
-  background: var(--primary-strong);
+.drawer a.primary.active svg {
   color: #fff;
 }
 .drawer-more summary {

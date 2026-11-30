@@ -646,7 +646,10 @@ async function firstTutors(admin, staff) {
     console.log(`✓ Tutor ${t.email}`);
     for (const c of t.classes) {
       const { key, slots, ...body } = c;
-      const cls = await api.ok('POST', '/classes', { ...body, chargeAbsent: true });
+      // Tuition is the centre's (docs/08 C10): Staff open the Class for the Tutor with its fee.
+      const cls = await eventually(() =>
+        staff.ok('POST', '/classes', { ...body, tutorId: api.tutorId, chargeAbsent: true }),
+      );
       classes[key] = { ...cls, ...c, api };
       await weekly(api, cls.id, slots);
       console.log(`  ✓ Class "${c.name}" + ${slots.length} weekly schedule(s)`);

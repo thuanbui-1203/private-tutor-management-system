@@ -11,6 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { isCentreRole } from '@tms/contracts';
 import { z } from 'zod';
 import {
   CurrentUser,
@@ -24,6 +25,17 @@ import {
 } from '@tms/common';
 import { CatalogQuery, CatalogService } from './catalog.service';
 import { ClassesService, CreateClass, UpdateClass } from './classes.service';
+
+/**
+ * What a Tutor gets back about a Class: everything but its tuition, which is the centre's
+ * business with the family (docs/08 C10, docs/10 2.1). Admin and Staff see it all.
+ */
+function forActor<T extends object>(actor: AuthUser, c: T): Partial<T> {
+  if (isCentreRole(actor.role)) return c;
+  const rest: Partial<T> = { ...c };
+  for (const k of ['feeAmount', 'feeEffectiveFrom', 'chargeAbsent']) delete rest[k as keyof T];
+  return rest;
+}
 
 const ListQuery = z.object({ status: z.enum(['OPEN', 'CLOSED']).optional() });
 
@@ -56,36 +68,36 @@ export class ClassesController {
   }
 
   @Get()
-  list(
+  async list(
     @CurrentUser() actor: AuthUser,
     @Query(new ZodBody(ListQuery)) query: z.infer<typeof ListQuery>,
   ) {
-    return this.classes.list(actor, query.status);
+    return (await this.classes.list(actor, query.status)).map((c) => forActor(actor, c));
   }
 
   @Post()
-  create(@CurrentUser() actor: AuthUser, @Body(new ZodBody(CreateClass)) body: CreateClass) {
-    return this.classes.create(actor, body);
+  async create(@CurrentUser() actor: AuthUser, @Body(new ZodBody(CreateClass)) body: CreateClass) {
+    return forActor(actor, await this.classes.create(actor, body));
   }
 
   @Get(':id')
-  get(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.classes.owned(actor, id);
+  async get(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return forActor(actor, await this.classes.owned(actor, id));
   }
 
   @Patch(':id')
-  update(
+  async update(
     @CurrentUser() actor: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodBody(UpdateClass)) body: UpdateClass,
   ) {
-    return this.classes.update(actor, id, body);
+    return forActor(actor, await this.classes.update(actor, id, body));
   }
 
   @Post(':id/close')
   @HttpCode(HttpStatus.OK)
-  close(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.classes.close(actor, id);
+  async close(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return forActor(actor, await this.classes.close(actor, id));
   }
 
   @Get(':id/students')

@@ -48,7 +48,9 @@ describe('End-to-end: catalog, Tutor directory, favourites, proposals (docs/08 P
     tutorId = ok(await tutor.get('/tutors/me'), 'me').tutorId;
 
     classId = ok(
-      await tutor.post('/classes', {
+      // The centre sets tuition (docs/08 C10): the Admin opens the Class for the Tutor.
+      await admin.post('/classes', {
+        tutorId,
         name: 'Toán 9 ôn thi vào 10',
         subject,
         type: 'GROUP',

@@ -11,6 +11,15 @@ export const as = (role: string, id: string = randomUUID()) => ({
   'x-user-role': role,
 });
 
+/**
+ * Who creates a test Class: a Tutor's Class takes the centre's listed price (docs/08 C10), so a
+ * fixture with its own fee is created by an Admin for that Tutor; anyone else creates it as is.
+ */
+export const creator = (owner: Record<string, string>) =>
+  owner['x-user-role'] === 'TUTOR'
+    ? { headers: as('ADMIN'), body: { tutorId: owner['x-user-id'] } }
+    : { headers: owner, body: {} };
+
 export interface TestDb {
   db: Pool;
   close(): Promise<void>;
