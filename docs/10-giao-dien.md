@@ -239,6 +239,7 @@ Người đánh giá độc lập chấm vòng đầu và chỉ ra các lỗi d�
 
 - **Là gì:** gia sư tạo lớp ở `/tutor/classes/new` không còn ô "Cách tính học phí", "Học phí mỗi buổi"; học phí của lớp lấy từ bảng học phí niêm yết (2.1) theo môn, khối (cả khoảng khối phải nằm trong một dòng giá) và hình thức, ưu tiên giá theo buổi. Chưa chọn khối hoặc hình thức → nhắc chọn; trung tâm chưa niêm yết giá cho môn, khối, hình thức đó → "Nhờ Giáo vụ tạo lớp này". Giáo vụ, Admin vẫn nhập học phí, có gợi ý "Bảng niêm yết: X đ/buổi". Thẻ lớp trong kết quả tìm kiếm ghi rõ "Học phí lớp"; hồ sơ gia sư giải thích "Học phí dự kiến" là giá cho lớp mới xếp theo yêu cầu.
 - **Mục tiêu:** G4: gia đình chỉ thấy giá niêm yết của trung tâm; C10: gia sư không đặt và không thấy học phí.
+- **Chặn cả ở API (class-service):** gia sư gửi học phí nào cũng bị bỏ qua, lớp lấy giá niêm yết, không có giá thì 422 `NO_LISTED_PRICE`; gia sư đổi môn, khối hoặc hình thức thì lớp lấy lại giá niêm yết (không có giá → 422); gia sư sửa học phí → 403; câu trả lời gửi cho gia sư không có `feeAmount`, `feeEffectiveFrom`, `chargeAbsent`.
 - **Kết quả:** lớp mới của gia sư luôn đúng bảng giá. Lớp cũ (kể cả lớp demo tạo trước khi có bảng giá, ví dụ 1.200.000 đ/tháng) giữ học phí đã có cho tới khi Giáo vụ / Admin đổi.
 
 ### 2.36 Tên trên thanh trên, chữ cái avatar theo tên
