@@ -95,7 +95,7 @@ Mỗi mục: **là gì** – **mục tiêu (vì sao thêm)** – **kết quả �
 - **Mục tiêu:** phụ huynh lưu hoặc chuyển tiếp hóa đơn mà không cần tải PDF (G10).
 - **Kết quả:** nút "Gửi hóa đơn qua email" trên màn học phí; phụ huynh nhận email có mã QR quét được ngay.
 
-### Giai đoạn giao diện (2.13–2.33)
+### Giai đoạn giao diện (2.13–2.42)
 
 Các mục dưới đây là màn hình và thay đổi nhỏ thêm ở giai đoạn giao diện. Mục nào cần thêm API thì ghi rõ (2.30, 2.31); còn lại chỉ dùng API của 2.1–2.12 và API có sẵn.
 
@@ -107,7 +107,7 @@ Các mục dưới đây là màn hình và thay đổi nhỏ thêm ở giai đo
 
 ### 2.14 Khung ứng dụng theo vai trò
 
-- **Là gì:** thanh trên màu trời đêm (logo, chuông thông báo có số chưa xem, tài khoản, đăng xuất); menu trái chia nhóm như danh mục khóa học của Moodle ("Lớp và học sinh", "Tìm gia sư", "Học tập", "Học phí", "Tài khoản"), trên điện thoại thành ngăn kéo trượt; **thanh điều hướng dưới** cho phụ huynh và học sinh trên điện thoại (Trang chủ, Tìm, Hoạt động, Học phí hoặc Bài tập, Lịch).
+- **Là gì:** thanh trên màu trời đêm (logo, chuông thông báo có số chưa xem, tài khoản, đăng xuất); menu trái chia nhóm như danh mục khóa học của Moodle ("Lớp và học sinh", "Tìm và đăng ký", "Học tập", "Học phí", nhóm "Thêm" gập sẵn ở cuối), trên điện thoại thành ngăn kéo trượt; **thanh điều hướng dưới** cho phụ huynh và học sinh trên điện thoại (Trang chủ, Tìm gia sư, Hoạt động, Học phí hoặc Bài tập, Lịch). Thanh trên ghi **tên** người dùng (gia sư: tên trên hồ sơ; phụ huynh, học sinh: họ tên), không ghi email (2.36).
 - **Mục tiêu:** trọng tâm của từng vai trò nằm ở chỗ dễ bấm nhất (G3), dùng tốt bằng một tay trên điện thoại (G1).
 - **Kết quả:** gia sư thấy số việc cần làm trên chuông (bài chờ chấm, đơn xin nghỉ, phản ánh, 2.7); gia đình thấy số hoạt động chưa xem trên chuông, ở mục menu "Hoạt động" và trên thanh dưới.
 
@@ -149,7 +149,7 @@ Các mục dưới đây là màn hình và thay đổi nhỏ thêm ở giai đo
 
 ### 2.21 Chọn con và "Tất cả" (phụ huynh)
 
-- **Là gì:** thanh chọn con dính trên đầu mọi màn phụ huynh có từ hai con: "Tất cả" và từng con (kèm số hoạt động chưa xem của con đó). "Tất cả" mở được Trang chủ (thẻ từng con: chưa xem, cần đóng), Hoạt động (gộp các con, ghi tên con) và Học phí (thẻ từng con); màn chỉ dành cho một con thì hỏi "Chọn con để tiếp tục". Lựa chọn được nhớ trên trình duyệt.
+- **Là gì:** thanh chọn con dính trên đầu mọi màn phụ huynh (có cả khi mới có một con, kèm "+ Thêm con"; "Tất cả" xuất hiện từ hai con): "Tất cả" và từng con (kèm số hoạt động chưa xem của con đó). "Tất cả" mở được Trang chủ (thẻ từng con: chưa xem, cần đóng), Hoạt động (gộp các con, ghi tên con) và Học phí (thẻ từng con); màn chỉ dành cho một con thì hỏi "Chọn con để tiếp tục". Lựa chọn được nhớ trên trình duyệt.
 - **Mục tiêu:** phụ huynh nhiều con không phải đăng xuất / chọn lại mỗi lần (G3).
 - **Kết quả:** mọi màn (tìm gia sư, học phí, lịch, điểm…) theo đúng con đang chọn.
 
@@ -191,13 +191,13 @@ Các mục dưới đây là màn hình và thay đổi nhỏ thêm ở giai đo
 
 ### 2.28 Trang lớp theo tuần (gia sư)
 
-- **Là gì:** `/tutor/classes/{id}/learning`: đầu trang màu của lớp; tab **"Theo tuần"** (mỗi tuần một khối như trang khóa học Moodle: các buổi kèm nội dung, Điểm danh, Ghi nội dung, Vào lớp; tài liệu thêm trong tuần; bài tập có hạn trong tuần với số đã nộp / chờ chấm; tuần này tô màu và mở sẵn, các tuần xa hơn hai tuần nữa ẩn sau "Hiện n tuần sau"), tab **"Học sinh"** (thành viên, ngày vào / rời lớp, mở trang học sinh), tab **"Điểm"** (bảng điểm cả lớp, ô "Chờ chấm", trung bình thang 10), tab **"Quản lý lớp"** (link phòng học, thêm tài liệu, giao bài, như trước).
+- **Là gì:** `/tutor/classes/{id}/learning`: đầu trang màu của lớp; tab **"Theo tuần"** (mỗi tuần một khối như trang khóa học Moodle: các buổi kèm nội dung, Điểm danh, Ghi nội dung, Vào lớp; tài liệu thêm trong tuần; bài tập có hạn trong tuần với số đã nộp / chờ chấm; tuần này tô màu và mở sẵn, các tuần xa hơn hai tuần nữa ẩn sau "Hiện n tuần sau"; **mục lục lớp** liệt kê mọi tuần, 2.38), tab **"Học sinh"** (thành viên, ngày vào / rời lớp, mở trang học sinh), tab **"Điểm"** (bảng điểm cả lớp, ô "Chờ chấm", trung bình thang 10), tab **"Quản lý lớp"** (link phòng học, thêm tài liệu, giao bài, như trước).
 - **Mục tiêu:** G2, G3: một trang lớp tổ chức theo thời gian thay cho các khối rời rạc.
 - **Kết quả:** gia sư thấy cả tiến trình lớp theo tuần và chấm điểm từ một chỗ.
 
 ### 2.29 Trang học sinh (gia sư xem)
 
-- **Là gì:** `/tutor/students/{id}` thêm phần "Điểm theo thời gian" (điểm trung bình, biểu đồ, bảng bài nộp với trạng thái và điểm, chỉ các lớp của gia sư đó) và "Mục tiêu và hồ sơ học tập" (mục tiêu, trường, khối, chương trình, học lực theo môn, hình thức, giờ rảnh). Chuyên cần, ghi chú riêng như trước.
+- **Là gì:** `/tutor/students/{id}` (gia sư không thấy số điện thoại, email phụ huynh, người thanh toán hay học phí: 2.34) thêm phần "Điểm theo thời gian" (điểm trung bình, biểu đồ, bảng bài nộp với trạng thái và điểm, chỉ các lớp của gia sư đó) và "Mục tiêu và hồ sơ học tập" (mục tiêu, trường, khối, chương trình, học lực theo môn, hình thức, giờ rảnh). Chuyên cần, ghi chú riêng như trước.
 - **Mục tiêu:** gia sư hiểu học sinh để dạy đúng chỗ yếu (G3).
 - **Kết quả:** một trang đủ để chuẩn bị buổi học.
 
@@ -224,6 +224,64 @@ Các mục dưới đây là màn hình và thay đổi nhỏ thêm ở giai đo
 - **Là gì:** bố cục hai nửa trên máy tính (trái: trời đêm, logo, ba lợi ích; phải: biểu mẫu), một cột có logo trên điện thoại; dùng cho đăng nhập, đăng ký, kích hoạt lời mời và liên kết gia đình. Cách đăng nhập không đổi (Google, email + mật khẩu, xác minh email, đặt lại mật khẩu).
 - **Mục tiêu:** G1: lần gặp đầu tiên đã đúng thương hiệu.
 - **Kết quả:** đường dẫn "Xem lớp và gia sư" cho người chưa muốn tạo tài khoản.
+
+### Vòng sửa sau đánh giá thiết kế (2.34–2.42)
+
+Người đánh giá độc lập chấm vòng đầu và chỉ ra các lỗi dưới đây; mỗi mục là một thay đổi người dùng thấy được.
+
+### 2.34 Gia sư không thấy liên lạc gia đình và học phí
+
+- **Là gì:** trên trang học sinh (gia sư xem) bỏ "Người thanh toán", số điện thoại và email của phụ huynh (chỉ còn tên và nhãn "Phụ huynh chính", kèm dòng "Cần trao đổi với gia đình? Nhắn Giáo vụ của trung tâm") và cột "Học phí" của các lớp; danh sách lớp và trang thông tin lớp của gia sư không còn học phí và nút "Đổi học phí"; gửi lại lời mời không hiện email người nhận. Giáo vụ và Admin mở cùng trang vẫn thấy đủ.
+- **Mục tiêu:** C10 (gia sư không thấy học phí) và G11 (không có kênh liên lạc trực tiếp gia sư – gia đình để giao dịch không đi ra ngoài trung tâm). docs/08 P4 nói gia sư đang dạy "liên lạc gia đình"; hai quy tắc này mâu thuẫn, giao diện chọn cách chặt hơn. **Cần chủ dự án xác nhận**; API student-service vẫn trả số điện thoại cho gia sư đang dạy (chưa đổi ở vòng này).
+- **Kết quả:** mọi việc giữa gia sư và gia đình đi qua Giáo vụ; gia sư vẫn thấy đủ để dạy (chuyên cần, điểm, mục tiêu, ghi chú riêng).
+
+### 2.35 Học phí lớp do trung tâm niêm yết, gia sư không nhập
+
+- **Là gì:** gia sư tạo lớp ở `/tutor/classes/new` không còn ô "Cách tính học phí", "Học phí mỗi buổi"; học phí của lớp lấy từ bảng học phí niêm yết (2.1) theo môn, khối (cả khoảng khối phải nằm trong một dòng giá) và hình thức, ưu tiên giá theo buổi. Chưa chọn khối hoặc hình thức → nhắc chọn; trung tâm chưa niêm yết giá cho môn, khối, hình thức đó → "Nhờ Giáo vụ tạo lớp này". Giáo vụ, Admin vẫn nhập học phí, có gợi ý "Bảng niêm yết: X đ/buổi". Thẻ lớp trong kết quả tìm kiếm ghi rõ "Học phí lớp"; hồ sơ gia sư giải thích "Học phí dự kiến" là giá cho lớp mới xếp theo yêu cầu.
+- **Mục tiêu:** G4: gia đình chỉ thấy giá niêm yết của trung tâm; C10: gia sư không đặt và không thấy học phí.
+- **Kết quả:** lớp mới của gia sư luôn đúng bảng giá. Lớp cũ (kể cả lớp demo tạo trước khi có bảng giá, ví dụ 1.200.000 đ/tháng) giữ học phí đã có cho tới khi Giáo vụ / Admin đổi.
+
+### 2.36 Tên trên thanh trên, chữ cái avatar theo tên
+
+- **Là gì:** thanh trên hiện tên (gia sư `GET /tutors/me`, phụ huynh `GET /parents/me`, học sinh `GET /students/me`), email chỉ còn ở chú thích khi rê chuột; Admin, Giáo vụ không có hồ sơ tên nên vẫn hiện email. Chữ cái trong avatar lấy từ **tên** (chữ cuối), bỏ danh xưng "Thầy", "Cô"…: "Thầy Nguyễn Văn Minh" → M, "Cô Trần Thị Lan" → L. Trang chủ gia sư bỏ email khỏi dòng phụ.
+- **Mục tiêu:** G1: giao diện thân thiện, đúng cách gọi tên của người Việt.
+- **Kết quả:** danh sách gia sư không còn toàn chữ T và C.
+
+### 2.37 Menu gia đình gọn, "Tìm gia sư" nổi bật
+
+- **Là gì:** một mục "Tìm gia sư" (tô màu như nút chính, đứng đầu nhóm) thay cho ba mục "Tìm gia sư", "Tìm lớp", "Gia sư" (trang tìm lớp và danh bạ cũ vẫn mở được, mục "Tìm gia sư" sáng khi đang ở đó); các màn ít dùng (Tiến trình, Chuyên cần, Hồ sơ học tập, Khảo sát đầu vào, Gia đình, Tài khoản ngân hàng) gom vào nhóm **"Thêm"** gập sẵn, tự mở khi đang ở một trang trong nhóm. Thanh dưới ghi "Tìm gia sư" thay cho "Tìm".
+- **Mục tiêu:** G3: trọng tâm "tìm gia sư" của học sinh, phụ huynh không bị loãng giữa gần 20 mục.
+- **Kết quả:** menu trái còn khoảng 12 mục nhìn thấy.
+
+### 2.38 Mục lục lớp (trang lớp theo tuần)
+
+- **Là gì:** trên trang lớp của gia sư, cạnh các tuần là "Mục lục" liệt kê mọi tuần (ngày, số mục, "Tuần này"), như ngăn mục lục khóa học của Moodle: cột dính bên trái trên máy tính, hàng nút cuộn ngang trên điện thoại. Bấm một tuần là mở tuần đó và cuộn tới (kể cả tuần đang ẩn sau "Hiện n tuần sau").
+- **Mục tiêu:** G2: đi nhanh tới một tuần bất kỳ của khóa học.
+- **Kết quả:** không phải cuộn qua từng tuần để tìm buổi học xa.
+
+### 2.39 Bảng gọn trên điện thoại
+
+- **Là gì:** dưới 640 px các bảng chính (bảng học phí niêm yết trên trang chủ và `/price-list`, bảng điểm, bài tập, chuyên cần, lớp của gia sư, lớp và phụ huynh trên trang học sinh) chuyển thành thẻ: dòng tiêu đề (tên bài, môn, ngày) rồi từng cột có nhãn bên trái; bảng học phí thành dòng "môn, khối, hình thức — giá". Trang học sinh (gia sư xem) không còn tràn ngang ở 390 px (bảng ẩn của biểu đồ gây tràn đã được bọc lại).
+- **Mục tiêu:** G1: dùng tốt trên điện thoại, không phải kéo ngang để thấy cột "Học phí" hay "Điểm".
+- **Kết quả:** mọi trang đã kiểm tra rộng đúng 390 px.
+
+### 2.40 Thứ trong lịch tháng viết đúng
+
+- **Là gì:** đầu cột lịch tháng ghi "T2, T3, T4, T5, T6, T7, CN" (rê chuột thấy tên đầy đủ) thay cho "THai, TBa…".
+- **Mục tiêu:** chữ tiếng Việt đúng chuẩn (G1).
+- **Kết quả:** lịch tháng của mọi vai trò đọc tự nhiên.
+
+### 2.41 Hộp thoại giữ phím Tab bên trong
+
+- **Là gì:** mọi hộp thoại (mời đăng nhập, xác nhận, gửi yêu cầu…) giữ focus bên trong: Tab ở nút cuối quay về nút đầu, Shift+Tab ngược lại, Esc đóng (hộp xác nhận cũng vậy) và focus trở lại nút đã mở hộp thoại.
+- **Mục tiêu:** WCAG 2.1.2 / 2.4.3 cho hộp thoại `aria-modal`.
+- **Kết quả:** người dùng bàn phím, trình đọc màn hình không lạc ra trang phía sau.
+
+### 2.42 Bỏ mã quy tắc nội bộ và các chỗ trống khó hiểu
+
+- **Là gì:** bỏ các mã như "(BR-BI-08)", "(BR-ST-07)" khỏi chữ người dùng thấy (form tạo lớp, thêm học sinh, lịch dạy, điểm danh, hóa đơn, thông báo lỗi); trang chủ gia sư chỉ hiện thẻ lớp đang mở (hoặc đã đóng nhưng còn bài chờ chấm), kèm dòng "n lớp đã đóng không hiện ở đây"; lớp không còn tên trong danh sách (lớp học thử đã xong) ghi "Lớp học thử" / "Lớp đã kết thúc" thay cho "Lớp học"; bảng điểm bỏ lớp học thử đã kết thúc không có bài, lớp chưa có bài ghi "Lớp này chưa có bài tập nào" thay cho bảng trống.
+- **Mục tiêu:** G1, G3: chữ dành cho người dùng, không cho lập trình viên; trang chủ tập trung vào lớp đang dạy.
+- **Kết quả:** không còn mã nội bộ hay bảng trống trên màn hình.
 
 ## 3. Ghi chú cho giai đoạn giao diện
 
@@ -253,7 +311,7 @@ Mã nguồn: `frontend/src/app/globals.css` (token và thành phần), `frontend
 
 **Khoảng cách và bo góc:** lưới 4 px (`--s-1` … `--s-10`), bo góc 6 / 10 / 16 px theo cấp (ô nhập và nút / thẻ / khối lớn), ba mức bóng.
 
-**Thành phần:** nút (`primary`, `secondary`, `ghost`, `danger`, `star`, cỡ `small` / `large`), thẻ, nhãn trạng thái (`green`, `red`, `amber`, `violet`, `star`), số đếm đỏ, tab có phím mũi tên (WAI-ARIA), bảng cuộn ngang trên điện thoại, trạng thái trống có hướng dẫn, khung chờ (skeleton), thông báo nổi (toast, `aria-live`), hộp thoại (focus vào trong, Esc để đóng), chip lọc (`aria-pressed`), nhãn khớp lịch, dòng thời gian, lịch tháng, biểu đồ điểm SVG.
+**Thành phần:** nút (`primary`, `secondary`, `ghost`, `danger`, `star`, cỡ `small` / `large`), thẻ, nhãn trạng thái (`green`, `red`, `amber`, `violet`, `star`), số đếm đỏ, tab có phím mũi tên (WAI-ARIA), bảng thành thẻ trên điện thoại (`.table-wrap.stack-sm`, nhãn cột qua `data-label`; bảng khác cuộn ngang trong khung), trạng thái trống có hướng dẫn, khung chờ (skeleton), thông báo nổi (toast, `aria-live`), hộp thoại (focus vào trong và giữ trong, Esc để đóng, focus trả về chỗ cũ), chip lọc (`aria-pressed`), nhãn khớp lịch, dòng thời gian, lịch tháng, biểu đồ điểm SVG.
 
 **Truy cập:** viền focus 3 px `--focus` mọi phần tử; liên kết "Bỏ qua menu, đến nội dung"; mọi nút chỉ có icon đều có `aria-label`; chấm "chưa xem" có chữ ẩn cho trình đọc màn hình; biểu đồ có bảng số liệu ẩn; `prefers-reduced-motion` tắt mọi chuyển động.
 
@@ -264,8 +322,8 @@ Mã nguồn: `frontend/src/app/globals.css` (token và thành phần), `frontend
 | Vai trò | Trang (đường dẫn) |
 |---|---|
 | Khách | Trang chủ `/` · Tìm kiếm `/search` · Hồ sơ gia sư `/tutors/{id}` · Bảng học phí `/price-list` · Đăng nhập `/login` · Đăng ký `/register` |
-| Học sinh | Trang chủ `/student` · Tìm gia sư `/student/find` (+ Tìm lớp, Gia sư, Yêu thích, Đề xuất, Yêu cầu học) · Hoạt động `/student/activity` · Lịch học `/student/schedule` · Lịch tháng `/student/calendar` · Bài tập `/student/learning` · Bảng điểm `/student/grades` · Tiến trình, Chuyên cần, Xin nghỉ, Xác nhận buổi học · Học phí `/student/billing` (dưới 18 tuổi: chỉ đọc; tự trả: đầy đủ) · Hồ sơ học tập, Khảo sát, Gia đình |
-| Phụ huynh | Như học sinh dưới `/parent`, thêm thanh chọn con (Tất cả / từng con), Đề xuất của con, Học phí đầy đủ với VietQR và gửi email, Tài khoản ngân hàng |
-| Gia sư | Tổng quan `/tutor` · Học sinh `/tutor/students` (trang học sinh có biểu đồ) · Lớp học `/tutor/classes` → trang lớp theo tuần `/tutor/classes/{id}/learning` (Theo tuần, Học sinh, Điểm, Quản lý lớp) · Lịch dạy · Lịch tháng `/tutor/calendar` · Yêu cầu học · Công dạy · TK nhận lương · Hồ sơ |
+| Học sinh | Trang chủ `/student` · Tìm gia sư `/student/find` (gồm lớp và gia sư; trang cũ `/student/catalog`, `/student/tutors` vẫn mở được) · Yêu cầu học · Đề xuất · Yêu thích · Hoạt động `/student/activity` · Lịch học `/student/schedule` · Lịch tháng `/student/calendar` · Bài tập `/student/learning` · Bảng điểm `/student/grades` · Xin nghỉ, Xác nhận buổi học · Học phí `/student/billing` (dưới 18 tuổi: chỉ đọc; tự trả: đầy đủ) · nhóm "Thêm": Tiến trình, Chuyên cần, Hồ sơ học tập, Khảo sát, Gia đình |
+| Phụ huynh | Như học sinh dưới `/parent`, thêm thanh chọn con (từng con, "Tất cả" từ hai con, "+ Thêm con"), Đề xuất của con, Học phí đầy đủ với VietQR và gửi email, Tài khoản ngân hàng (nhóm "Thêm") |
+| Gia sư | Tổng quan `/tutor` · Học sinh `/tutor/students` (trang học sinh có biểu đồ) · Lớp học `/tutor/classes` (không có cột học phí) → trang lớp theo tuần `/tutor/classes/{id}/learning` (Mục lục, Theo tuần, Học sinh, Điểm, Quản lý lớp) · Lịch dạy · Lịch tháng `/tutor/calendar` · Yêu cầu học · Công dạy · TK nhận lương · Hồ sơ |
 | Giáo vụ | Tổng quan `/staff` · Yêu cầu học · Phản ánh · Duyệt đánh giá · Duyệt gia sư · Người dùng · Bảng học phí (chỉ xem) · Học sinh · Lớp học · Lịch dạy · Hóa đơn (bố cục cũ, hệ thống thiết kế mới) |
 | Admin | Như Giáo vụ, thêm Giáo viên, Nhật ký, Trả công, Doanh thu, TK phụ huynh, Bảng học phí (sửa được) và các màn của gia sư |

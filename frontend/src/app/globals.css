@@ -136,8 +136,12 @@ dl dd {
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
   overflow: hidden;
   clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 .skip-link {
@@ -621,6 +625,15 @@ button.link {
   min-width: 18px;
   height: 18px;
 }
+.chip.ghost {
+  border-style: dashed;
+  color: var(--primary);
+  background: transparent;
+}
+.chip.ghost:hover {
+  background: var(--primary-tint);
+  text-decoration: none;
+}
 
 /* ------------------------------------------------------------------ tables */
 .table-wrap {
@@ -662,6 +675,85 @@ th.num,
 }
 tr.overdue td {
   background: var(--danger-soft);
+}
+
+/*
+ * Stacked tables on phones: a `.table-wrap.stack-sm` turns each row into a small card, every cell
+ * labelled by its `data-label` (the column header), so nothing hides behind a sideways scroll.
+ * The cell marked `.cell-title` leads the card, full width and without a label.
+ */
+@media (max-width: 640px) {
+  .stack-sm {
+    overflow-x: visible;
+  }
+  .stack-sm table,
+  .stack-sm tbody,
+  .stack-sm tr,
+  .stack-sm td {
+    display: block;
+    width: 100%;
+  }
+  .stack-sm thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .stack-sm tr {
+    padding: var(--s-3) var(--s-4);
+    border-bottom: 1px solid var(--border);
+  }
+  .stack-sm tr:last-child {
+    border-bottom: 0;
+  }
+  /* Label on the left; every part of the cell (text, badges, hints) stacked on the right. */
+  .stack-sm td {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--s-3);
+    justify-items: end;
+    align-items: baseline;
+    padding: var(--s-1) 0;
+    border: 0;
+    text-align: right;
+    white-space: normal;
+  }
+  .stack-sm td::before {
+    content: attr(data-label);
+    grid-row: 1 / span 12;
+    justify-self: start;
+    color: var(--muted);
+    font-size: var(--fs-sm);
+    text-align: left;
+  }
+  .stack-sm td.cell-title,
+  .stack-sm td.cell-title > * {
+    display: block;
+    justify-items: start;
+    text-align: left;
+    padding-bottom: var(--s-2);
+  }
+  .stack-sm td.cell-title > * {
+    padding-bottom: 0;
+  }
+  .stack-sm td.cell-title::before,
+  .stack-sm td:empty::before {
+    content: none;
+  }
+  .stack-sm td:empty {
+    display: none;
+  }
+  .stack-sm tbody tr:hover td {
+    background: transparent;
+  }
+}
+
+.plain-list {
+  list-style: none;
+  display: grid;
+  gap: var(--s-2);
 }
 
 /* ------------------------------------------------------------------ dialog */
@@ -824,6 +916,49 @@ tr.overdue td {
 }
 .drawer .count-dot {
   margin-left: auto;
+}
+/* The role's main task (a family's "Tìm gia sư"): a filled call to action at the top. */
+.drawer a.primary {
+  background: linear-gradient(135deg, var(--primary), var(--nebula));
+  color: #fff;
+  font-weight: 650;
+  margin-bottom: var(--s-1);
+}
+.drawer a.primary svg {
+  color: #fff;
+}
+.drawer a.primary:hover,
+.drawer a.primary.active {
+  background: var(--primary-strong);
+  color: #fff;
+}
+.drawer-more summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--radius-sm);
+}
+.drawer-more summary::-webkit-details-marker {
+  display: none;
+}
+.drawer-more summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  margin-top: -3px;
+}
+.drawer-more[open] summary::after {
+  transform: rotate(-135deg);
+  margin-top: 3px;
+}
+.drawer-more summary:hover {
+  background: var(--primary-tint);
 }
 .app-main {
   flex: 1;
@@ -1187,6 +1322,95 @@ tr.overdue td {
 }
 
 /* Weeks (class page) */
+/*
+ * The class page's course index (Moodle's course-index drawer): every week, this week marked.
+ * A sticky column beside the weeks on wide screens; a row of week chips above them on phones.
+ */
+.course-layout {
+  display: grid;
+  gap: var(--s-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+.course-index {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--s-3);
+}
+.course-index-title {
+  display: block;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: var(--ink-2);
+  padding: 0 var(--s-2) var(--s-2);
+}
+.course-index ol {
+  list-style: none;
+  display: flex;
+  gap: var(--s-2);
+  overflow-x: auto;
+  padding-bottom: var(--s-1);
+}
+.course-index button {
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 44px;
+  white-space: nowrap;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.course-index button:hover {
+  background: var(--primary-tint);
+}
+.course-index button.current {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+.course-index .hint {
+  font-weight: 400;
+  font-size: var(--fs-xs);
+}
+@media (min-width: 1100px) {
+  .course-layout {
+    grid-template-columns: 232px minmax(0, 1fr);
+    align-items: start;
+  }
+  .course-index {
+    position: sticky;
+    top: calc(var(--topbar-h) + var(--s-4));
+    max-height: calc(100vh - var(--topbar-h) - var(--s-8));
+    overflow-y: auto;
+  }
+  .course-index ol {
+    flex-direction: column;
+    overflow-x: visible;
+  }
+  .course-index button {
+    width: 100%;
+    gap: var(--s-2);
+    padding: var(--s-2);
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    border-color: transparent;
+    background: transparent;
+  }
+}
+.week {
+  scroll-margin-top: calc(var(--topbar-h) + var(--s-4));
+}
+
 .week {
   background: var(--surface);
   border: 1px solid var(--border);

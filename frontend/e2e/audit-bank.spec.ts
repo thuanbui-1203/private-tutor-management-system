@@ -2,7 +2,7 @@
  * Bank details with consent (ADR-0006) and the Admin audit trail (ADR-0005), #57.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createUser, meOf, signIn, stubApi, type Role, type TestUser } from './support';
+import { createUser, meOf, openMore, signIn, stubApi, type Role, type TestUser } from './support';
 
 const POLICY = '2026-11-29';
 const AN = '11111111-1111-4111-8111-111111111111';
@@ -130,6 +130,7 @@ test('the paying Parent withdraws consent after confirming and then only sees th
       return { body: { policyVersion: POLICY, account: masked } };
     },
   });
+  await openMore(page); // folded under "Thêm" (docs/10 2.37)
   await expect(page.getByRole('link', { name: 'Tài khoản ngân hàng' })).toBeVisible();
   await page.getByRole('link', { name: 'Tài khoản ngân hàng' }).click();
   await expect(main(page).getByText('Đang dùng (đã đồng ý)')).toBeVisible();

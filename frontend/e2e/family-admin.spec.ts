@@ -4,7 +4,7 @@
  * Payer, and the Admin's Tutor administration (BR-CL-08).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createUser, meOf, signIn, stubApi, type Role, type TestUser } from './support';
+import { createUser, meOf, openMore, signIn, stubApi, type Role, type TestUser } from './support';
 
 const AN = '11111111-1111-4111-8111-111111111111';
 const BINH = '12121212-1212-4212-8212-121212121212';
@@ -225,6 +225,7 @@ test('a secondary Parent sees schedule and Attendance but no billing (BR-ST-06)'
       },
     }),
   });
+  await openMore(page);
   await expect(menu(page).getByRole('link', { name: 'Chuyên cần' })).toBeVisible();
   await expect(menu(page).getByRole('link', { name: 'Học phí' })).toHaveCount(0);
   await menu(page).getByRole('link', { name: 'Chuyên cần' }).click();

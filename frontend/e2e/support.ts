@@ -196,6 +196,10 @@ export const EMPTY_TIMGIASU: Record<string, Reply> = {
   },
   'GET /tutors/locations/provinces': { body: [] },
   'GET /classes': { body: [] },
+  // The name in the top bar (a Tutor's or Parent's own profile) and the listed price list.
+  'GET /tutors/me': { body: {} },
+  'GET /parents/me': { status: 404, body: { code: 'PARENT_PROFILE_REQUIRED' } },
+  'GET /price-list': { body: { asOf: '2026-11-30', items: [], upcoming: [] } },
 };
 
 /**
@@ -262,3 +266,10 @@ export const meOf = (u: TestUser) => ({
   status: 'ACTIVE',
   createdAt: '2026-11-01T00:00:00.000Z',
 });
+
+/** Unfolds the drawer's "Thêm" section (docs/10 2.13) unless it is open already. */
+export async function openMore(page: Page) {
+  const more = page.getByRole('navigation', { name: 'Menu chính' }).locator('details.drawer-more');
+  if (!(await more.evaluate((d) => (d as HTMLDetailsElement).open)))
+    await more.locator('summary').click();
+}

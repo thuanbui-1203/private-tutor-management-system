@@ -21,7 +21,7 @@ import {
   type FreeSlot,
   type TutorPublicProfile,
 } from '@/lib/discovery';
-import { formatDate, formatMoney, WEEKDAY_LABEL } from '@/lib/format';
+import { formatDate, formatMoney, initialOf, WEEKDAY_LABEL } from '@/lib/format';
 import { CREDENTIAL_LABEL, KIND_LABEL } from '@/lib/tutors';
 import type { Page } from '@/lib/types';
 
@@ -63,7 +63,7 @@ export function TutorProfileView({
           <>
             <header className="profile-head">
               <span className="avatar huge" aria-hidden="true">
-                {name.slice(0, 1)}
+                {initialOf(name)}
               </span>
               <div className="stack">
                 <h1>{name}</h1>
@@ -163,7 +163,9 @@ export function TutorProfileView({
                   </ul>
                   <p className="hint">
                     Học phí dự kiến lấy từ bảng học phí niêm yết của trung tâm
-                    {family?.grade ? ` cho lớp ${family.grade}` : ''}; học phí đóng cho trung tâm.
+                    {family?.grade ? ` cho lớp ${family.grade}` : ''}, áp dụng khi trung tâm xếp lớp
+                    mới theo yêu cầu của bạn. Lớp đang tuyển sinh có học phí riêng của lớp (cũng do
+                    trung tâm niêm yết). Học phí luôn đóng cho trung tâm.
                   </p>
                 </section>
 

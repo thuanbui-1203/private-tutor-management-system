@@ -36,7 +36,14 @@ export interface NavItem {
   icon?: LucideIcon;
   /** The drawer section it is listed under. */
   group?: string;
+  /** Other pages this entry stands for: it is shown active on them too. */
+  also?: string[];
+  /** The role's main task (a Student's or Parent's "Tìm gia sư"): drawn as a call to action. */
+  primary?: boolean;
 }
+
+/** The drawer section that starts folded (opened while one of its pages is shown). */
+export const MORE_GROUP = 'Thêm';
 
 const CLASSES = 'Lớp và học sinh';
 const CENTRE = 'Trung tâm';

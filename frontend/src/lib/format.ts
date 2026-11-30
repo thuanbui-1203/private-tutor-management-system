@@ -73,6 +73,17 @@ export function isoWeekday(date: string): number {
 /** Monday of the week containing `date`. */
 export const mondayOf = (date: string) => addDays(date, 1 - isoWeekday(date));
 
+/** The short weekday names of a calendar header: T2 … T7, CN (Vietnamese convention). */
+export const WEEKDAY_SHORT: Record<number, string> = {
+  1: 'T2',
+  2: 'T3',
+  3: 'T4',
+  4: 'T5',
+  5: 'T6',
+  6: 'T7',
+  7: 'CN',
+};
+
 export const WEEKDAY_LABEL: Record<number, string> = {
   1: 'Thứ Hai',
   2: 'Thứ Ba',
@@ -87,4 +98,31 @@ export const WEEKDAY_LABEL: Record<number, string> = {
 export function monthEnd(date: string): string {
   const [y, m] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+/** Titles in front of a name ("Thầy Nguyễn Văn Minh"): not part of the avatar letter. */
+const HONORIFICS = new Set([
+  'thầy',
+  'cô',
+  'gs',
+  'ts',
+  'ths',
+  'pgs',
+  'gia',
+  'sư',
+  'anh',
+  'chị',
+  'bạn',
+]);
+
+/**
+ * The avatar letter of a Vietnamese name: the first letter of the given name (its last word),
+ * so "Thầy Nguyễn Văn Minh" is "M" and "Cô Trần Thị Lan" is "L", never the honorific.
+ */
+export function initialOf(name: string | null | undefined): string {
+  const words = (name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w && !HONORIFICS.has(w.toLocaleLowerCase('vi').replace(/\.$/, '')));
+  return (words.pop() ?? name?.trim() ?? '?').slice(0, 1).toLocaleUpperCase('vi') || '?';
 }

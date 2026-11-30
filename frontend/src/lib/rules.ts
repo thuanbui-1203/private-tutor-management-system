@@ -26,9 +26,9 @@ export function studentFormProblems(dob: string, email: string, parents: ParentR
   }
   const primaries = filled.filter((p) => p.isPrimary).length;
   if (dob && ageOn(dob) < 18 && primaries === 0) {
-    problems.push('Học sinh dưới 18 tuổi phải có một phụ huynh chính (BR-ST-04).');
+    problems.push('Học sinh dưới 18 tuổi phải có một phụ huynh chính.');
   }
-  if (primaries > 1) problems.push('Chỉ được chọn đúng một phụ huynh chính (BR-ST-06).');
+  if (primaries > 1) problems.push('Chỉ được chọn đúng một phụ huynh chính.');
   if (dob && ageOn(dob) >= 18 && primaries === 0 && !email.trim()) {
     problems.push(
       'Học sinh đã trưởng thành tự thanh toán cần có email để nhận hóa đơn và lời mời.',

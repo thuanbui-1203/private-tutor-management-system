@@ -73,12 +73,12 @@ Câu chuyện xuyên suốt: **gia đình gửi yêu cầu → trung tâm ghép 
 
 1. Mở `/` khi chưa đăng nhập: trang chủ công khai, ô tìm kiếm lớn (môn, khối, hình thức, học phí, tỉnh / phường, giờ rảnh). Tìm "Toán", lớp 9 → `/search`: tab lớp và tab gia sư, "Học phí dự kiến" theo bảng giá niêm yết, "Khớp x/y khung giờ" khi chọn giờ rảnh.
 2. Bấm "Đăng ký học" hoặc "Gửi yêu cầu" → hộp thoại mời đăng nhập; đăng nhập xong quay lại đúng bộ lọc.
-3. `/price-list`: bảng học phí niêm yết (seed phần 3 tạo 11 dòng mẫu nếu trung tâm chưa có bảng giá). Danh sách màn hình mới ở [docs/10](10-giao-dien.md) mục 2.13–2.33.
+3. `/price-list`: bảng học phí niêm yết (seed phần 3 tạo 11 dòng mẫu nếu trung tâm chưa có bảng giá). Danh sách màn hình mới ở [docs/10](10-giao-dien.md) mục 2.13–2.42.
 
 ### 4.1 Phụ huynh: `ph.trang@tms.demo`
 
 1. Đăng nhập → **Gia đình**: Linh là con, Trang là phụ huynh chính (liên kết bằng mã 6 số, hai bên xác nhận).
-2. **Tìm lớp**: lọc Môn "Toán", Khối 9 → danh sách có phân trang (20 lớp mỗi trang, có tổng số). **Gia sư**: hồ sơ công khai cô Hạnh (chứng chỉ "Đã xác minh bởi Trung tâm", lịch trống, đánh giá), không có số điện thoại hay email.
+2. **Tìm gia sư** (một mục cho cả lớp và gia sư; trang cũ `/parent/catalog`, `/parent/tutors` vẫn mở được): lọc Môn "Toán", Khối 9 → danh sách có phân trang (20 lớp mỗi trang, có tổng số). Tab **Gia sư**: hồ sơ công khai cô Hạnh (chứng chỉ "Đã xác minh bởi Trung tâm", lịch trống, đánh giá), không có số điện thoại hay email.
 3. **Yêu cầu học**: yêu cầu Toán 9 đã `ENROLLED`; mở ra thấy từng bước (gửi phiếu, Giáo vụ đề xuất 2 gia sư, gia đình chọn cô Hạnh, học thử, đánh giá đầu vào, ghi danh) và điểm phù hợp gia đình đã chấm.
 4. **Xin nghỉ**: đơn của Linh (gửi trước hơn 24 giờ) đã được mẹ đồng ý → buổi đó tính nghỉ có phép, không thu phí. Gửi thêm một đơn cho buổi khác để demo trực tiếp.
 5. **Bài tập** / **Tiến trình**: bài tập Linh nộp, điểm 8,5 và nhận xét; báo cáo tháng in được.
@@ -105,6 +105,7 @@ Câu chuyện xuyên suốt: **gia đình gửi yêu cầu → trung tâm ghép 
 3. **Yêu cầu học**: yêu cầu cô được đề xuất (chỉ phường/xã, không có liên lạc hay ngân sách của gia đình) và đánh giá đầu vào đã nộp.
 4. **Công dạy** (`/tutor/pay`): công từng buổi theo đơn giá Admin đặt; buổi học thử được trả đủ đơn giá. Gia sư **không** thấy hóa đơn, học phí hay thanh toán của gia đình (menu không có, mở thẳng đường dẫn thì báo không có quyền).
 5. **TK nhận lương**: tài khoản ngân hàng chỉ để trung tâm chuyển tiền công, không dùng cho VietQR học phí.
+6. **Học sinh** → Đỗ Khánh Linh: điểm theo thời gian, mục tiêu, chuyên cần; phụ huynh chỉ có tên (không số điện thoại, email, người thanh toán), muốn trao đổi thì nhắn Giáo vụ ([docs/10](10-giao-dien.md) 2.34). **Tạo lớp**: không có ô học phí, lớp lấy giá niêm yết theo môn, khối, hình thức (2.35).
 
 ### 4.5 Admin: tài khoản của chủ dự án
 

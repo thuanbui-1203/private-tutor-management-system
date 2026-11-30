@@ -721,11 +721,42 @@
 .btn {
   white-space: nowrap;
 }
-.price-table td {
-  white-space: nowrap;
+@media (min-width: 641px) {
+  .price-table td {
+    white-space: nowrap;
+  }
 }
 @media (max-width: 560px) {
   .search-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* The listed prices on a phone: subject, grades and mode on the left, the price on the right. */
+@media (max-width: 640px) {
+  .price-table.stack-sm tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--s-3);
+    align-items: center;
+  }
+  .price-table.stack-sm td {
+    display: block;
+    justify-items: start;
+    padding: 0;
+    text-align: left;
+  }
+  .price-table.stack-sm td::before {
+    content: none;
+  }
+  .price-table.stack-sm td:not(.cell-title):not(.num) {
+    grid-column: 1;
+    color: var(--muted);
+    font-size: var(--fs-sm);
+  }
+  .price-table.stack-sm td.num {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    text-align: right;
   }
 }

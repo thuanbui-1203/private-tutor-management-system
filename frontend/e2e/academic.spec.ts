@@ -4,7 +4,7 @@
  * dates, hands work in with a file, then reads the grade and the monthly progress report.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createUser, meOf, signIn, stubApi } from './support';
+import { createUser, meOf, openMore, signIn, stubApi } from './support';
 
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Menu chính' });
 const main = (page: Page) => page.getByRole('main');
@@ -209,6 +209,7 @@ test('a Student sees the to-do list, hands work in with a file and reads the gra
   await expect(done).toContainText('8.5/10');
   await expect(done).toContainText('Trình bày rõ ràng');
 
+  await openMore(page);
   await menu(page).getByRole('link', { name: 'Tiến trình' }).click();
   const summary = main(page).getByRole('region', { name: 'Tổng quan tháng' });
   await expect(summary).toContainText('75%');

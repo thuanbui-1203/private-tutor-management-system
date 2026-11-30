@@ -9,7 +9,15 @@ import { useState } from 'react';
 import { EmptyState, Loaded, useLoad } from '@/components/ui';
 import { WORK_STATUS_LABEL } from '@/lib/academic';
 import { api } from '@/lib/api';
-import { addDays, formatDate, monthEnd, todayVn, weekdayOf, WEEKDAY_LABEL } from '@/lib/format';
+import {
+  addDays,
+  formatDate,
+  monthEnd,
+  todayVn,
+  weekdayOf,
+  WEEKDAY_LABEL,
+  WEEKDAY_SHORT,
+} from '@/lib/format';
 import { SESSION_STATUS_LABEL } from '@/lib/labels';
 import { vnDate, vnTime, type CalendarEvent, type CalendarView } from '@/lib/timgiasu';
 
@@ -122,8 +130,8 @@ export function MonthCalendar({
               <div className="cal">
                 <div className="cal-head" aria-hidden="true">
                   {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-                    <div key={d}>
-                      {WEEKDAY_LABEL[d].replace('Thứ ', 'T').replace('Chủ nhật', 'CN')}
+                    <div key={d} title={WEEKDAY_LABEL[d]}>
+                      {WEEKDAY_SHORT[d]}
                     </div>
                   ))}
                 </div>

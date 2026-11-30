@@ -765,6 +765,9 @@ export function GradesPage() {
     () => api.get<StudentGrades>(`/academic/students/${current.id}/grades`),
     [current.id],
   );
+  // A Class the Student no longer takes (a finished free trial) is not in their class list.
+  const classLabel = (c: { classId: string; left: boolean }) =>
+    names.get(c.classId) ?? (c.left ? 'Lớp đã kết thúc' : 'Lớp học');
   return (
     <>
       <PageHead
@@ -793,16 +796,18 @@ export function GradesPage() {
                     <small>/10</small>
                   </div>
                 </div>
-                {g.classes.map((c) => (
-                  <div className="stat" key={c.classId}>
-                    <div className="label">{names.get(c.classId) ?? 'Lớp học'}</div>
-                    <div className="value">
-                      {c.average10 === null ? '—' : c.average10.toFixed(1)}
-                      <small>/10</small>
+                {g.classes
+                  .filter((c) => c.items.length > 0)
+                  .map((c) => (
+                    <div className="stat" key={c.classId}>
+                      <div className="label">{classLabel(c)}</div>
+                      <div className="value">
+                        {c.average10 === null ? '—' : c.average10.toFixed(1)}
+                        <small>/10</small>
+                      </div>
+                      {c.left && <div className="hint">Đã rời lớp</div>}
                     </div>
-                    {c.left && <div className="hint">Đã rời lớp</div>}
-                  </div>
-                ))}
+                  ))}
               </div>
               {graded.length > 1 && (
                 <section
@@ -821,44 +826,51 @@ export function GradesPage() {
                   />
                 </section>
               )}
-              {g.classes.map((c) => (
-                <section key={c.classId} aria-label={names.get(c.classId) ?? 'Lớp học'}>
-                  <SectionTitle icon={BookOpen} title={names.get(c.classId) ?? 'Lớp học'} />
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Bài</th>
-                          <th>Hạn nộp</th>
-                          <th>Trạng thái</th>
-                          <th className="num">Điểm</th>
-                          <th className="num">Thang 10</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {c.items.map((i) => (
-                          <tr key={i.assignmentId}>
-                            <td>
-                              <Link href={`${base}/learning/${i.assignmentId}`}>{i.title}</Link>
-                              {i.comment && <div className="hint">“{i.comment}”</div>}
-                            </td>
-                            <td>{formatDateTime(i.dueAt)}</td>
-                            <td>
-                              <WorkBadge status={i.status} />
-                            </td>
-                            <td className="num">
-                              {i.score === null ? '—' : `${i.score}/${i.maxScore}`}
-                            </td>
-                            <td className="num">
-                              <b>{i.score10 === null ? '—' : i.score10.toFixed(1)}</b>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              ))}
+              {g.classes
+                // A finished free trial with no assignment has nothing to show.
+                .filter((c) => c.items.length > 0 || !c.left)
+                .map((c) => (
+                  <section key={c.classId} aria-label={classLabel(c)}>
+                    <SectionTitle icon={BookOpen} title={classLabel(c)} />
+                    {c.items.length === 0 ? (
+                      <p className="empty">Lớp này chưa có bài tập nào.</p>
+                    ) : (
+                      <div className="table-wrap stack-sm">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Bài</th>
+                              <th>Hạn nộp</th>
+                              <th>Trạng thái</th>
+                              <th className="num">Điểm</th>
+                              <th className="num">Thang 10</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {c.items.map((i) => (
+                              <tr key={i.assignmentId}>
+                                <td className="cell-title">
+                                  <Link href={`${base}/learning/${i.assignmentId}`}>{i.title}</Link>
+                                  {i.comment && <div className="hint">“{i.comment}”</div>}
+                                </td>
+                                <td data-label="Hạn nộp">{formatDateTime(i.dueAt)}</td>
+                                <td data-label="Trạng thái">
+                                  <WorkBadge status={i.status} />
+                                </td>
+                                <td className="num" data-label="Điểm">
+                                  {i.score === null ? '—' : `${i.score}/${i.maxScore}`}
+                                </td>
+                                <td className="num" data-label="Thang 10">
+                                  <b>{i.score10 === null ? '—' : i.score10.toFixed(1)}</b>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+                ))}
             </>
           );
         }}

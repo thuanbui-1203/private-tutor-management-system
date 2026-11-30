@@ -152,7 +152,7 @@ export default function NewStudentPage() {
             </select>
           </Field>
         </div>
-        <Field label="Ghi chú riêng" hint="Chỉ giáo viên và quản trị viên thấy (BR-ST-07)">
+        <Field label="Ghi chú riêng" hint="Chỉ giáo viên và quản trị viên thấy">
           <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
 

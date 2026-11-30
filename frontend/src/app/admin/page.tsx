@@ -124,7 +124,7 @@ export default function AdminHome() {
                 : undefined;
             setError(
               open?.length
-                ? `Không vô hiệu hóa được: giáo viên còn ${open.length} lớp đang mở. Hãy chuyển hoặc đóng các lớp đó trước (BR-CL-08).`
+                ? `Không vô hiệu hóa được: giáo viên còn ${open.length} lớp đang mở. Hãy chuyển hoặc đóng các lớp đó trước.`
                 : describeError(err),
             );
           }

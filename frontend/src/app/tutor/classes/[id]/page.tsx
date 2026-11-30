@@ -20,6 +20,7 @@ import {
   useLoad,
 } from '@/components/ui';
 import { ApiError, api, describeError, request } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { familyErrorText } from '@/lib/family';
 import { formatDateTime, formatPeriod, nextPeriod, todayVn } from '@/lib/format';
 import { FEE_TYPE_LABEL } from '@/lib/labels';
@@ -27,6 +28,8 @@ import type { ClassView, EnrollmentView, Page, StudentView } from '@/lib/types';
 
 export default function ClassDetailPage() {
   const { id } = useParams<{ id: string }>();
+  // Tuition is the centre's (docs/08 C10): a Tutor neither sees nor changes a Class's fee.
+  const centre = useAuth().session?.role !== 'TUTOR';
   const cls = useLoad(() => api.get<ClassView>(`/classes/${id}`), [id]);
   const roster = useLoad(() => api.get<EnrollmentView[]>(`/classes/${id}/students`), [id]);
   const [message, setMessage] = useState<{
@@ -76,27 +79,36 @@ export default function ClassDetailPage() {
                 <div className="hint">Loại</div>
                 {c.type === 'GROUP' ? `Nhóm, tối đa ${c.maxStudents} học sinh` : '1-1'}
               </div>
-              <div>
-                <div className="hint">Học phí hiện hành</div>
-                <Money value={c.feeAmount} /> / {c.feeType === 'MONTHLY' ? 'tháng' : 'buổi'} (
-                {FEE_TYPE_LABEL[c.feeType]})
-                <div className="hint">Áp dụng từ kỳ {formatPeriod(c.feeEffectiveFrom)}</div>
-              </div>
-              <div>
-                <div className="hint">Buổi vắng không phép</div>
-                {c.chargeAbsent ? 'Có tính phí' : 'Không tính phí'}
-              </div>
+              {centre ? (
+                <>
+                  <div>
+                    <div className="hint">Học phí hiện hành</div>
+                    <Money value={c.feeAmount} /> / {c.feeType === 'MONTHLY' ? 'tháng' : 'buổi'} (
+                    {FEE_TYPE_LABEL[c.feeType]})
+                    <div className="hint">Áp dụng từ kỳ {formatPeriod(c.feeEffectiveFrom)}</div>
+                  </div>
+                  <div>
+                    <div className="hint">Buổi vắng không phép</div>
+                    {c.chargeAbsent ? 'Có tính phí' : 'Không tính phí'}
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <div className="hint">Học phí</div>
+                  Trung tâm niêm yết và thu; công dạy của bạn ở mục Công dạy.
+                </div>
+              )}
             </div>
           </section>
 
-          {c.status === 'OPEN' && (
+          {centre && c.status === 'OPEN' && (
             <FeeEditor
               cls={c}
               onSaved={(updated) => {
                 cls.setData(updated);
                 setMessage({
                   tone: 'info',
-                  text: `Đã lưu học phí mới. Mức mới áp dụng từ kỳ ${formatPeriod(updated.feeEffectiveFrom)}; các hóa đơn của kỳ trước không thay đổi (BR-CL-04).`,
+                  text: `Đã lưu học phí mới. Mức mới áp dụng từ kỳ ${formatPeriod(updated.feeEffectiveFrom)}; các hóa đơn của kỳ trước không thay đổi.`,
                 });
               }}
             />

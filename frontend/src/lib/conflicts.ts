@@ -12,7 +12,7 @@ export function conflictText(err: unknown, classNames: Map<string, string>): str
           `${formatDate(c.date)} ${c.startTime}–${c.endTime} trùng với lớp ${classNames.get(c.conflictsWith.classId) ?? '(khác)'} ${c.conflictsWith.startTime}–${c.conflictsWith.endTime}`,
       )
       .join('; ');
-    return `Trùng giờ với buổi khác của bạn (BR-SC-01): ${list}.`;
+    return `Trùng giờ với buổi khác của bạn: ${list}.`;
   }
   return describeError(err);
 }

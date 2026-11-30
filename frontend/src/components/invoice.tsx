@@ -329,8 +329,7 @@ function ReverseButton({
         </Field>
         <ErrorBox error={reasonError} />
         <p className="hint">
-          Thanh toán không bao giờ bị sửa hay xóa (BR-BI-07); bút toán đảo ghi nhận việc hủy khoản
-          ghi sai.
+          Thanh toán không bao giờ bị sửa hay xóa; bút toán đảo ghi nhận việc hủy khoản ghi sai.
         </p>
       </Confirm>
     </>
@@ -385,7 +384,7 @@ function RecordPayment({
           if (!Number.isInteger(value) || value <= 0)
             return setError('Số tiền phải là số nguyên VND lớn hơn 0.');
           if (value > outstanding) {
-            return setError(`Số tiền vượt số còn nợ (${formatMoney(outstanding)}) (BR-BI-07).`);
+            return setError(`Số tiền vượt số còn nợ (${formatMoney(outstanding)}).`);
           }
           try {
             const res = await api.post<{ invoiceStatus: string }>(
@@ -408,7 +407,7 @@ function RecordPayment({
                 : undefined;
             setError(
               rest !== undefined
-                ? `Số tiền vượt số còn nợ (${formatMoney(rest)}) (BR-BI-07).`
+                ? `Số tiền vượt số còn nợ (${formatMoney(rest)}).`
                 : describeError(err),
             );
           }

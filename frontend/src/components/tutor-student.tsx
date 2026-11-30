@@ -75,7 +75,7 @@ export function StudentLearning({
                     <p className="hint">Chưa có bài nào được chấm.</p>
                   )}
                 </div>
-                <div className="table-wrap" aria-label="Bài nộp">
+                <div className="table-wrap stack-sm" aria-label="Bài nộp">
                   <table>
                     <thead>
                       <tr>
@@ -90,17 +90,17 @@ export function StudentLearning({
                         .sort((a, b) => b.dueAt.localeCompare(a.dueAt))
                         .map((i) => (
                           <tr key={i.assignmentId}>
-                            <td>
+                            <td className="cell-title">
                               <Link href={`/tutor/classes/${i.classId}/learning/${i.assignmentId}`}>
                                 {i.title}
                               </Link>
                               <div className="hint">{classNames.get(i.classId) ?? 'Lớp học'}</div>
                             </td>
-                            <td>{formatDateTime(i.dueAt)}</td>
-                            <td>
+                            <td data-label="Hạn nộp">{formatDateTime(i.dueAt)}</td>
+                            <td data-label="Bài nộp">
                               <WorkBadge status={i.status} />
                             </td>
-                            <td className="num">
+                            <td className="num" data-label="Điểm">
                               {i.score === null ? '—' : `${i.score}/${i.maxScore}`}
                             </td>
                           </tr>

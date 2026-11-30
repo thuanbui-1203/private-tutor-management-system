@@ -70,17 +70,20 @@ export function ScoreChart({
       <figcaption id={`${id}-cap`} className="hint">
         {caption}
       </figcaption>
-      <table className="sr-only">
-        <caption>{caption}</caption>
-        <tbody>
-          {points.map((p, i) => (
-            <tr key={i}>
-              <th scope="row">{p.title}</th>
-              <td>{p.value}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* A table sizes to its content whatever its width: the clipping box is a wrapper. */}
+      <div className="sr-only">
+        <table>
+          <caption>{caption}</caption>
+          <tbody>
+            {points.map((p, i) => (
+              <tr key={i}>
+                <th scope="row">{p.title}</th>
+                <td>{p.value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

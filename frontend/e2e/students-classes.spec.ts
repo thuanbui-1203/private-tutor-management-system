@@ -47,8 +47,10 @@ const cls = (over: object = {}) => ({
 });
 
 let tutor: TestUser;
+let staff: TestUser;
 test.beforeAll(async () => {
   tutor = await createUser('TUTOR');
+  staff = await createUser('STAFF');
 });
 async function asTutor(page: Page, stubs: Parameters<typeof stubApi>[1]) {
   const api = await stubApi(page, { 'GET /users/me': { body: meOf(tutor) }, ...stubs });
@@ -56,6 +58,29 @@ async function asTutor(page: Page, stubs: Parameters<typeof stubApi>[1]) {
   await expect(page).toHaveURL(/\/tutor$/);
   return api;
 }
+/** Staff (Giáo vụ) open the same Student and Class screens, with the centre's money on them. */
+async function asStaff(page: Page, stubs: Parameters<typeof stubApi>[1]) {
+  const api = await stubApi(page, { 'GET /users/me': { body: meOf(staff) }, ...stubs });
+  await signIn(page, staff);
+  await expect(page).toHaveURL(/\/staff$/);
+  return api;
+}
+/** The centre's listed price list (docs/10 2.1). */
+const PRICES = {
+  asOf: '2026-11-30',
+  items: [
+    {
+      id: 'pr1',
+      subject: 'Toán',
+      gradeFrom: 6,
+      gradeTo: 9,
+      mode: 'ONLINE',
+      feeType: 'PER_SESSION',
+      amount: 200_000,
+      effectiveFrom: '2026-11-01',
+    },
+  ],
+};
 const main = (page: Page) => page.getByRole('main');
 
 test('students list: search, status filter and paging go to the API', async ({ page }) => {
@@ -135,36 +160,45 @@ test('creating a Student with a primary Parent sends the right body and reports 
   });
 });
 
-test('student detail: payer, private note, Parents; status change asks first; invitation resent', async ({
+const enrolledIn = {
+  body: [
+    {
+      enrollmentId: 'e1',
+      status: 'AWAITING_PAYMENT',
+      joinedAt: '2026-11-18',
+      paymentDeadline: '2026-11-25T03:00:00.000Z',
+      class: {
+        id: CLASS_ID,
+        name: 'Toán 8',
+        subject: 'Toán',
+        type: 'GROUP',
+        feeType: 'MONTHLY',
+        tutorId: 't',
+      },
+    },
+  ],
+};
+
+test('student detail as the Tutor: no family contact, payer or fee (docs/10 G11, C10); status change asks first; invitation resent', async ({
   page,
 }) => {
   const api = await asTutor(page, {
     'GET /students/:id': { body: student() },
-    'GET /students/:id/classes': {
-      body: [
-        {
-          enrollmentId: 'e1',
-          status: 'AWAITING_PAYMENT',
-          joinedAt: '2026-11-18',
-          paymentDeadline: '2026-11-25T03:00:00.000Z',
-          class: {
-            id: CLASS_ID,
-            name: 'Toán 8',
-            subject: 'Toán',
-            type: 'GROUP',
-            feeType: 'MONTHLY',
-            tutorId: 't',
-          },
-        },
-      ],
-    },
+    'GET /students/:id/classes': enrolledIn,
     'POST /students/:id/status': { status: 201, body: {} },
     'POST /auth/invitations': { status: 201, body: {} },
   });
   await page.goto(`/tutor/students/${STUDENT_ID}`);
-  await expect(main(page).getByText('Phụ huynh chính: Trần Lan')).toBeVisible();
   await expect(main(page).getByText('Cần luyện thêm hình học')).toBeVisible();
   await expect(main(page).getByText('Chờ thanh toán')).toBeVisible();
+  // The parents by name only: who pays, phone numbers and e-mail addresses stay with the centre.
+  await expect(main(page).getByText('Trần Lan')).toBeVisible();
+  await expect(main(page).getByText('Nhắn Giáo vụ của trung tâm', { exact: false })).toBeVisible();
+  await expect(main(page).getByText('Người thanh toán')).toHaveCount(0);
+  await expect(main(page).getByText('0901234567')).toHaveCount(0);
+  await expect(main(page).getByText('0907654321')).toHaveCount(0);
+  await expect(main(page).getByText('lan@example.com')).toHaveCount(0);
+  await expect(main(page).getByRole('columnheader', { name: 'Học phí' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Chuyển sang “Tạm nghỉ”' }).click();
   await expect(page.getByRole('dialog')).toContainText('sau 60 ngày tạm nghỉ');
@@ -176,14 +210,26 @@ test('student detail: payer, private note, Parents; status change asks first; in
   expect(api.find('POST', `/students/${STUDENT_ID}/status`)[0].body).toEqual({ status: 'PAUSED' });
 
   await page.getByRole('button', { name: 'Gửi lại lời mời' }).click();
-  await expect(
-    main(page).getByText(/Đã gửi lời mời tới phụ huynh chính \(lan@example.com\)/),
-  ).toBeVisible();
+  await expect(main(page).getByText('Đã gửi lại lời mời tới phụ huynh chính.')).toBeVisible();
+  await expect(main(page).getByText('lan@example.com')).toHaveCount(0);
   expect(api.find('POST', '/auth/invitations')[0].body).toEqual({
     email: 'lan@example.com',
     fullName: 'Trần Lan',
     role: 'PARENT',
   });
+});
+
+test('student detail as Staff: the payer, the contact of the parents and the fee type', async ({
+  page,
+}) => {
+  await asStaff(page, {
+    'GET /students/:id': { body: student() },
+    'GET /students/:id/classes': enrolledIn,
+  });
+  await page.goto(`/tutor/students/${STUDENT_ID}`);
+  await expect(main(page).getByText('Phụ huynh chính: Trần Lan')).toBeVisible();
+  await expect(main(page).getByRole('cell', { name: '0907654321' })).toBeVisible();
+  await expect(main(page).getByRole('columnheader', { name: 'Học phí' })).toBeVisible();
 });
 
 test('a Student shared with another Tutor: the refused status change says who can make it', async ({
@@ -202,20 +248,36 @@ test('a Student shared with another Tutor: the refused status change says who ca
   ).toBeVisible();
 });
 
-test('creating a group Class sends its seats and fee, then opens it', async ({ page }) => {
+test('a Tutor creates a group Class without a fee: it takes the listed price (docs/10 G4)', async ({
+  page,
+}) => {
   const api = await asTutor(page, {
+    'GET /price-list': { body: PRICES },
     'POST /classes': { status: 201, body: cls() },
     'GET /classes/:id': { body: cls() },
     'GET /classes/:id/students': { body: [] },
     'GET /students': { body: { items: [], total: 0, page: 1, pageSize: 100 } },
   });
   await page.goto('/tutor/classes/new');
+  await expect(page.getByLabel('Cách tính học phí')).toHaveCount(0);
+  await expect(page.getByText('Học phí mỗi', { exact: false })).toHaveCount(0);
   await page.getByLabel('Tên lớp').fill('Toán 8 – nhóm tối thứ 2');
   await page.getByLabel('Môn học').fill('Toán');
   await page.getByLabel('Loại lớp').selectOption('GROUP');
   await page.getByLabel('Sĩ số tối đa').fill('4');
-  await page.getByLabel('Cách tính học phí').selectOption('MONTHLY');
-  await page.getByLabel('Học phí mỗi tháng (VND)').fill('1200000');
+  await page.getByRole('button', { name: 'Tạo lớp' }).click();
+  await expect(main(page).getByRole('alert')).toContainText('Chọn khối lớp và hình thức học');
+  // No listed price for Toán 10–12: Staff create that one.
+  await page.getByLabel('Khối từ').selectOption('10');
+  await page.getByLabel('Khối đến').selectOption('12');
+  await page.getByLabel('Hình thức học').selectOption('ONLINE');
+  await page.getByRole('button', { name: 'Tạo lớp' }).click();
+  await expect(main(page).getByRole('alert')).toContainText(
+    'Trung tâm chưa niêm yết học phí cho Toán, lớp 10–12, học online. Nhờ Giáo vụ tạo lớp này.',
+  );
+  expect(api.find('POST', '/classes')).toHaveLength(0);
+  await page.getByLabel('Khối từ').selectOption('8');
+  await page.getByLabel('Khối đến').selectOption('8');
   await page.getByRole('button', { name: 'Tạo lớp' }).click();
   await expect(page).toHaveURL(new RegExp(`/tutor/classes/${CLASS_ID}$`));
   expect(api.find('POST', '/classes')[0].body).toEqual({
@@ -223,11 +285,17 @@ test('creating a group Class sends its seats and fee, then opens it', async ({ p
     subject: 'Toán',
     type: 'GROUP',
     maxStudents: 4,
-    feeType: 'MONTHLY',
-    feeAmount: 1200000,
+    feeType: 'PER_SESSION',
+    feeAmount: 200000,
     chargeAbsent: true,
+    gradeFrom: 8,
+    gradeTo: 8,
+    mode: 'ONLINE',
   });
-  await expect(main(page).getByText('1.200.000 ₫')).toBeVisible(); // VND formatting
+  // The Class page shows the Tutor no fee and no way to change it (docs/08 C10).
+  await expect(main(page).getByText('Trung tâm niêm yết và thu', { exact: false })).toBeVisible();
+  await expect(main(page).getByText('1.200.000 ₫')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Đổi học phí' })).toHaveCount(0);
 });
 
 test.describe('enrolling a Student', () => {
@@ -283,10 +351,10 @@ test.describe('enrolling a Student', () => {
   }
 });
 
-test('changing the fee says it applies from the next period; closing asks first', async ({
+test('Staff change the fee: it applies from the next period; closing asks first', async ({
   page,
 }) => {
-  const api = await asTutor(page, {
+  const api = await asStaff(page, {
     'GET /classes/:id': { body: cls() },
     'GET /classes/:id/students': {
       body: [

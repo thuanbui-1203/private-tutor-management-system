@@ -17,7 +17,7 @@ import {
   Settings2,
   Users,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { hueOf } from '@/components/course-card';
 import { useClassNames, useFamily } from '@/components/family';
 import {
@@ -284,6 +284,20 @@ function WeeksView({ room }: { room: ClassroomView }) {
   );
   const [editing, setEditing] = useState<string | null>(null);
   const [showLater, setShowLater] = useState(false);
+  // The course index (Moodle's course-index drawer): open a week and scroll to it; a week still
+  // behind "Hiện n tuần sau" is shown first, then opened once it is rendered.
+  const pending = useRef<string | null>(null);
+  const openWeek = (w: string) => {
+    const el = document.getElementById(`w-${w}`) as HTMLDetailsElement | null;
+    if (!el) return false;
+    el.open = true;
+    el.scrollIntoView({ block: 'start' });
+    el.querySelector('summary')?.focus();
+    return true;
+  };
+  useEffect(() => {
+    if (pending.current && openWeek(pending.current)) pending.current = null;
+  }, [showLater]);
   const thisWeek = mondayOf(todayVn());
   // Attendance and the meeting link make sense from 15 minutes before a Session.
   const [now] = useState(() => Date.now());
@@ -312,131 +326,168 @@ function WeeksView({ room }: { room: ClassroomView }) {
             </EmptyState>
           );
         return (
-          <div aria-label="Nội dung buổi học" role="region">
-            {order.map((w) => {
-              const x = weeks.get(w)!;
-              const current = w === thisWeek;
-              const near = Math.abs(Date.parse(w) - Date.parse(thisWeek)) <= 7 * 86_400_000;
-              return (
-                <details key={w} className={`week${current ? ' current' : ''}`} open={near}>
-                  <summary>
-                    <span>
-                      Tuần {formatDate(w).slice(0, 5)} – {formatDate(addDays(w, 6))}
-                      {current && <span className="badge violet">Tuần này</span>}
-                    </span>
-                    <span className="hint">
-                      {x.sessions.length} buổi · {x.materials.length} tài liệu ·{' '}
-                      {x.assignments.length} bài tập
-                    </span>
-                  </summary>
-                  <div className="week-body">
-                    {[...x.sessions]
-                      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
-                      .map((s) => (
-                        <article
-                          key={s.sessionId}
-                          id={`s-${s.sessionId}`}
-                          className="activity-row"
-                          aria-label={`Buổi ${formatDateTime(s.startsAt)}`}
-                        >
-                          <CalendarCheck size={20} aria-hidden="true" />
-                          <div className="grow stack">
-                            <div className="row between">
-                              <b>
-                                {weekdayOf(vnDate(s.startsAt))} {formatDateTime(s.startsAt)}
-                              </b>
-                              <Badge
-                                tone={
-                                  s.status === 'COMPLETED'
-                                    ? 'green'
-                                    : s.status === 'CANCELLED'
-                                      ? 'red'
-                                      : 'violet'
-                                }
-                              >
-                                {sessionLabel(s.status)}
-                              </Badge>
-                            </div>
-                            {editing === s.sessionId ? (
-                              <NoteForm
-                                s={s}
-                                onDone={() => {
-                                  setEditing(null);
-                                  data.reload();
-                                }}
-                              />
-                            ) : s.note ? (
-                              <NoteText note={s.note} />
-                            ) : (
-                              <p className="hint">Chưa ghi nội dung buổi.</p>
-                            )}
-                            {room.canTeach && editing !== s.sessionId && (
-                              <div className="row">
-                                {started(s) && s.status !== 'CANCELLED' && (
-                                  <Link
-                                    className="btn secondary small"
-                                    href={`/tutor/sessions/${s.sessionId}/attendance`}
-                                  >
-                                    <ClipboardCheck size={16} aria-hidden="true" />
-                                    Điểm danh
-                                  </Link>
-                                )}
-                                <button
-                                  type="button"
-                                  className="btn secondary small"
-                                  onClick={() => setEditing(s.sessionId)}
+          <div className="course-layout">
+            <nav className="course-index" aria-label="Mục lục lớp">
+              <span className="course-index-title">Mục lục</span>
+              <ol>
+                {all.map((w) => {
+                  const x = weeks.get(w)!;
+                  const n = x.sessions.length + x.materials.length + x.assignments.length;
+                  return (
+                    <li key={w}>
+                      <button
+                        type="button"
+                        className={w === thisWeek ? 'current' : undefined}
+                        aria-current={w === thisWeek ? 'date' : undefined}
+                        onClick={() => {
+                          if (openWeek(w)) return;
+                          pending.current = w;
+                          setShowLater(true);
+                        }}
+                      >
+                        <span>
+                          {formatDate(w).slice(0, 5)} – {formatDate(addDays(w, 6)).slice(0, 5)}
+                        </span>
+                        <span className="hint">{w === thisWeek ? 'Tuần này' : `${n} mục`}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
+            <div aria-label="Nội dung buổi học" role="region" className="course-weeks">
+              {order.map((w) => {
+                const x = weeks.get(w)!;
+                const current = w === thisWeek;
+                const near = Math.abs(Date.parse(w) - Date.parse(thisWeek)) <= 7 * 86_400_000;
+                return (
+                  <details
+                    key={w}
+                    id={`w-${w}`}
+                    className={`week${current ? ' current' : ''}`}
+                    open={near}
+                  >
+                    <summary>
+                      <span>
+                        Tuần {formatDate(w).slice(0, 5)} – {formatDate(addDays(w, 6))}
+                        {current && <span className="badge violet">Tuần này</span>}
+                      </span>
+                      <span className="hint">
+                        {x.sessions.length} buổi · {x.materials.length} tài liệu ·{' '}
+                        {x.assignments.length} bài tập
+                      </span>
+                    </summary>
+                    <div className="week-body">
+                      {[...x.sessions]
+                        .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+                        .map((s) => (
+                          <article
+                            key={s.sessionId}
+                            id={`s-${s.sessionId}`}
+                            className="activity-row"
+                            aria-label={`Buổi ${formatDateTime(s.startsAt)}`}
+                          >
+                            <CalendarCheck size={20} aria-hidden="true" />
+                            <div className="grow stack">
+                              <div className="row between">
+                                <b>
+                                  {weekdayOf(vnDate(s.startsAt))} {formatDateTime(s.startsAt)}
+                                </b>
+                                <Badge
+                                  tone={
+                                    s.status === 'COMPLETED'
+                                      ? 'green'
+                                      : s.status === 'CANCELLED'
+                                        ? 'red'
+                                        : 'violet'
+                                  }
                                 >
-                                  <NotebookPen size={16} aria-hidden="true" />
-                                  {s.note ? 'Sửa nội dung' : 'Ghi nội dung buổi'}
-                                </button>
-                                {started(s) && s.status !== 'CANCELLED' && <JoinButton s={s} />}
+                                  {sessionLabel(s.status)}
+                                </Badge>
                               </div>
+                              {editing === s.sessionId ? (
+                                <NoteForm
+                                  s={s}
+                                  onDone={() => {
+                                    setEditing(null);
+                                    data.reload();
+                                  }}
+                                />
+                              ) : s.note ? (
+                                <NoteText note={s.note} />
+                              ) : (
+                                <p className="hint">Chưa ghi nội dung buổi.</p>
+                              )}
+                              {room.canTeach && editing !== s.sessionId && (
+                                <div className="row">
+                                  {started(s) && s.status !== 'CANCELLED' && (
+                                    <Link
+                                      className="btn secondary small"
+                                      href={`/tutor/sessions/${s.sessionId}/attendance`}
+                                    >
+                                      <ClipboardCheck size={16} aria-hidden="true" />
+                                      Điểm danh
+                                    </Link>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="btn secondary small"
+                                    onClick={() => setEditing(s.sessionId)}
+                                  >
+                                    <NotebookPen size={16} aria-hidden="true" />
+                                    {s.note ? 'Sửa nội dung' : 'Ghi nội dung buổi'}
+                                  </button>
+                                  {started(s) && s.status !== 'CANCELLED' && <JoinButton s={s} />}
+                                </div>
+                              )}
+                            </div>
+                          </article>
+                        ))}
+                      {x.materials.map((m) => (
+                        <div key={m.id} className="activity-row">
+                          <FileText size={20} aria-hidden="true" />
+                          <div className="grow">
+                            <b>{m.title}</b>{' '}
+                            {m.kind === 'LINK' && m.url ? (
+                              <a href={m.url} target="_blank" rel="noreferrer noopener">
+                                Mở liên kết
+                              </a>
+                            ) : (
+                              m.file && <FileLinks files={[m.file]} />
                             )}
+                            <div className="hint">
+                              Tài liệu · thêm {formatDateTime(m.createdAt)}
+                            </div>
                           </div>
-                        </article>
+                        </div>
                       ))}
-                    {x.materials.map((m) => (
-                      <div key={m.id} className="activity-row">
-                        <FileText size={20} aria-hidden="true" />
-                        <div className="grow">
-                          <b>{m.title}</b>{' '}
-                          {m.kind === 'LINK' && m.url ? (
-                            <a href={m.url} target="_blank" rel="noreferrer noopener">
-                              Mở liên kết
-                            </a>
-                          ) : (
-                            m.file && <FileLinks files={[m.file]} />
-                          )}
-                          <div className="hint">Tài liệu · thêm {formatDateTime(m.createdAt)}</div>
-                        </div>
-                      </div>
-                    ))}
-                    {x.assignments.map((a) => (
-                      <div key={a.id} className="activity-row">
-                        <ListChecks size={20} aria-hidden="true" />
-                        <div className="grow">
-                          <Link href={`/tutor/classes/${room.classId}/learning/${a.id}`}>
-                            <b>{a.title}</b>
-                          </Link>
-                          <div className="hint">
-                            Bài tập · hạn {formatDateTime(a.dueAt)} · đã nộp{' '}
-                            {a.counts?.submitted ?? 0}/{a.counts?.members ?? 0}
+                      {x.assignments.map((a) => (
+                        <div key={a.id} className="activity-row">
+                          <ListChecks size={20} aria-hidden="true" />
+                          <div className="grow">
+                            <Link href={`/tutor/classes/${room.classId}/learning/${a.id}`}>
+                              <b>{a.title}</b>
+                            </Link>
+                            <div className="hint">
+                              Bài tập · hạn {formatDateTime(a.dueAt)} · đã nộp{' '}
+                              {a.counts?.submitted ?? 0}/{a.counts?.members ?? 0}
+                            </div>
                           </div>
+                          {(a.counts?.toGrade ?? 0) > 0 && (
+                            <span className="badge amber">{a.counts!.toGrade} chờ chấm</span>
+                          )}
                         </div>
-                        {(a.counts?.toGrade ?? 0) > 0 && (
-                          <span className="badge amber">{a.counts!.toGrade} chờ chấm</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              );
-            })}
-            {later > 0 && (
-              <button type="button" className="btn secondary" onClick={() => setShowLater(true)}>
-                Hiện {later} tuần sau
-              </button>
-            )}
+                      ))}
+                    </div>
+                  </details>
+                );
+              })}
+              {later > 0 && (
+                <button type="button" className="btn secondary" onClick={() => setShowLater(true)}>
+                  Hiện {later} tuần sau
+                </button>
+              )}
+            </div>
           </div>
         );
       }}
@@ -1142,11 +1193,11 @@ export function FamilyLearning() {
   );
   const row = (t: TodoItem, done: boolean) => (
     <tr key={t.assignmentId}>
-      <td>
+      <td className="cell-title">
         <Link href={`${base}/learning/${t.assignmentId}`}>{t.title}</Link>
       </td>
-      <td>{names.get(t.classId) ?? '—'}</td>
-      <td>
+      <td data-label="Lớp">{names.get(t.classId) ?? '—'}</td>
+      <td data-label="Hạn nộp">
         <DateTime value={t.dueAt} />
         {!done && t.overdue && (
           <div className="hint warn">
@@ -1154,11 +1205,11 @@ export function FamilyLearning() {
           </div>
         )}
       </td>
-      <td>
+      <td data-label="Trạng thái">
         <WorkBadge status={t.status} />
       </td>
       {done && (
-        <td>
+        <td data-label="Điểm">
           {t.score === null ? '—' : `${t.score}/${t.maxScore}`}
           {t.comment && <div className="hint">{t.comment}</div>}
         </td>
@@ -1176,7 +1227,7 @@ export function FamilyLearning() {
               {t.todo.length === 0 ? (
                 <Empty>Không có bài tập nào cần làm.</Empty>
               ) : (
-                <div className="table-wrap">
+                <div className="table-wrap stack-sm">
                   <table>
                     <thead>
                       <tr>
@@ -1196,7 +1247,7 @@ export function FamilyLearning() {
               {t.done.length === 0 ? (
                 <Empty>Chưa nộp bài nào.</Empty>
               ) : (
-                <div className="table-wrap">
+                <div className="table-wrap stack-sm">
                   <table>
                     <thead>
                       <tr>

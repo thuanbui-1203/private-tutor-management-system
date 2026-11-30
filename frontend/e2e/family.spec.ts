@@ -3,7 +3,7 @@
  * guardian, a Parent confirming a code, adding a child and acting for them ("Xem như con").
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createUser, meOf, signIn, stubApi } from './support';
+import { createUser, meOf, openMore, signIn, stubApi } from './support';
 
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Menu chính' });
 const emptyProfile = (studentId: string, fullName: string) => ({
@@ -67,6 +67,7 @@ test('a Student without a profile finishes it, then invites a guardian with a co
     dob: '2010-06-01',
   });
 
+  await openMore(page);
   await menu(page).getByRole('link', { name: 'Gia đình' }).click();
   await expect(page.getByText(/Bạn dưới 18 tuổi và chưa có phụ huynh chính/)).toBeVisible();
   await page.getByLabel('Email phụ huynh').fill('me.guardian@example.com');
@@ -187,6 +188,7 @@ test('a Parent confirms a code, adds a child and acts for them ("Xem như con")'
   await page.getByRole('button', { name: 'Xem như con' }).click();
   await expect(page.getByText(/Đang xem như con/)).toBeVisible();
   await expect(menu(page).getByRole('link', { name: 'Gia đình' })).toHaveCount(0);
+  await openMore(page);
   await menu(page).getByRole('link', { name: 'Hồ sơ học tập' }).click();
   await expect(page.getByRole('heading', { name: 'Hồ sơ học tập của Ngô Bé' })).toBeVisible();
   await page.getByLabel('Chương trình').selectOption('MOET');

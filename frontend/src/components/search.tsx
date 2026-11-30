@@ -49,7 +49,7 @@ import {
   type DirectoryTutor,
   type WeeklySlot,
 } from '@/lib/discovery';
-import { formatDateTime, formatMoney, WEEKDAY_LABEL } from '@/lib/format';
+import { formatDateTime, formatMoney, initialOf, WEEKDAY_LABEL } from '@/lib/format';
 import {
   apiQuery,
   DAY_PARTS,
@@ -596,6 +596,7 @@ export function ClassResult({
           </div>
         </div>
         <div className="price">
+          <span className="hint">Học phí lớp</span>
           <span className="fee">{formatMoney(c.feeAmount)}</span>
           <span className="hint">/{c.feeType === 'MONTHLY' ? 'tháng' : 'buổi'}</span>
         </div>
@@ -647,7 +648,7 @@ function TutorResult({
       <div className="result-head">
         <div className="tutor-id">
           <span className="avatar big" aria-hidden="true">
-            {name.slice(0, 1)}
+            {initialOf(name)}
           </span>
           <div>
             <h3>

@@ -302,7 +302,7 @@ export function PriceTable({ limit, mode }: { limit?: number; mode?: string }) {
 
 function PriceRows({ rows, withDate }: { rows: PriceRow[]; withDate?: boolean }) {
   return (
-    <div className="table-wrap price-table">
+    <div className="table-wrap price-table stack-sm">
       <table>
         <thead>
           <tr>
@@ -316,16 +316,18 @@ function PriceRows({ rows, withDate }: { rows: PriceRow[]; withDate?: boolean })
         <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
-              <td>
+              <td className="cell-title">
                 <b>{r.subject}</b>
               </td>
-              <td>{gradeText(r)}</td>
-              <td>{MODE_LABEL[r.mode]}</td>
-              <td className="num">
-                <span className="fee">{formatMoney(r.amount)}</span>
-                <span className="hint">/{FEE_UNIT[r.feeType]}</span>
+              <td data-label="Khối">{gradeText(r)}</td>
+              <td data-label="Hình thức">{MODE_LABEL[r.mode]}</td>
+              <td className="num" data-label="Học phí">
+                <span>
+                  <span className="fee">{formatMoney(r.amount)}</span>
+                  <span className="hint">/{FEE_UNIT[r.feeType]}</span>
+                </span>
               </td>
-              {withDate && <td>{formatDate(r.effectiveFrom)}</td>}
+              {withDate && <td data-label="Áp dụng từ">{formatDate(r.effectiveFrom)}</td>}
             </tr>
           ))}
         </tbody>

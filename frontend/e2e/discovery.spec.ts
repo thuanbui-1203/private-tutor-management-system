@@ -120,7 +120,8 @@ test('a Student filters the catalog, saves a favourite, sees a Tutor and propose
     }),
   });
   await signIn(page, user);
-  await menu(page).getByRole('link', { name: 'Tìm lớp' }).click();
+  // The drawer has one "Tìm gia sư" entry now (docs/10 2.13); the catalog page stays.
+  await page.goto('/student/catalog');
   await expect(page.getByRole('heading', { name: 'Tìm lớp' })).toBeVisible();
   const card = main(page).getByRole('article', { name: 'Toán 9 ôn thi vào 10' });
   await expect(card).toContainText('Thứ Tư 18:00–19:30');
@@ -292,7 +293,8 @@ test('the catalog and the directory page by 20: the pager asks for the next page
     'GET /favourites': { body: { classes: [], tutorIds: [] } },
   });
   await signIn(page, user);
-  await menu(page).getByRole('link', { name: 'Tìm lớp' }).click();
+  // The drawer has one "Tìm gia sư" entry now (docs/10 2.13); the catalog page stays.
+  await page.goto('/student/catalog');
   const pager = main(page).getByRole('navigation', { name: 'Trang danh mục lớp' });
   await expect(pager).toContainText('45 lớp · trang 1/3');
   await expect(main(page).getByText('45 lớp phù hợp')).toBeVisible();
@@ -315,7 +317,7 @@ test('the catalog and the directory page by 20: the pager asks for the next page
   await filters.getByRole('button', { name: 'Tìm lớp' }).click();
   await expect(pager).toContainText('trang 1/3');
 
-  await menu(page).getByRole('link', { name: 'Gia sư', exact: true }).click();
+  await page.goto('/student/tutors');
   const tutors = main(page).getByRole('navigation', { name: 'Trang danh bạ gia sư' });
   await expect(tutors).toContainText('21 gia sư · trang 1/2');
   await tutors.getByRole('button', { name: 'Trang sau' }).click();

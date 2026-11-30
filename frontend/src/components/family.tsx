@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import type { Audience } from '@/components/search';
-import { FAMILY_ICONS } from '@/lib/nav';
+import { FAMILY_ICONS, MORE_GROUP } from '@/lib/nav';
 import type { FamilyBadge } from '@/lib/timgiasu';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { SessionBadge } from '@/components/badges';
@@ -19,7 +19,7 @@ import { InvoiceDetail } from '@/components/invoice';
 import { Empty, EmptyState, ErrorBox, Loaded, Loading, Notice, useLoad } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { addDays, ageOn, formatDate, todayVn, weekdayOf } from '@/lib/format';
+import { addDays, ageOn, formatDate, initialOf, todayVn, weekdayOf } from '@/lib/format';
 import type { InvoiceView, SessionView, StudentClassView, StudentView } from '@/lib/types';
 
 interface Family {
@@ -180,9 +180,11 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
 
   const I = FAMILY_ICONS;
   const LEARN = 'Học tập';
-  const FIND = 'Tìm gia sư';
+  const FIND = 'Tìm và đăng ký';
   const MONEY = 'Học phí';
-  const ACCOUNT = 'Tài khoản';
+  // Less frequent screens, folded under "Thêm" (docs/10 2.13): the drawer leads with finding a
+  // tutor and the week's learning, not with every page there is.
+  const MORE = MORE_GROUP;
   const home: NavItem = { href: base, label: 'Trang chủ', icon: I.Home };
   const activity: NavItem = {
     href: `${base}/activity`,
@@ -202,7 +204,16 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
     icon: I.ListChecks,
     group: LEARN,
   };
-  const find: NavItem = { href: `${base}/find`, label: 'Tìm gia sư', icon: I.Search, group: FIND };
+  // One search for classes and tutors (docs/10 2.4); the older catalog and directory pages stay
+  // reachable from it and from links, but are not listed twice.
+  const find: NavItem = {
+    href: `${base}/find`,
+    label: 'Tìm gia sư',
+    icon: I.Search,
+    group: FIND,
+    also: [`${base}/catalog`, `${base}/tutors`],
+    primary: true,
+  };
   const learnerNav: NavItem[] = [
     home,
     activity,
@@ -211,8 +222,6 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
     // The online classroom: assignments, notes and materials, progress (docs/08 §5.1).
     learning,
     { href: `${base}/grades`, label: 'Bảng điểm', icon: I.GraduationCap, group: LEARN },
-    { href: `${base}/progress`, label: 'Tiến trình', icon: I.LineChart, group: LEARN },
-    { href: `${base}/attendance`, label: 'Chuyên cần', icon: I.BadgeCheck, group: LEARN },
     // Before and after a Session: leave requests, confirmation or dispute (docs/08 §5.2).
     { href: `${base}/leave`, label: 'Xin nghỉ', icon: I.CalendarX, group: LEARN },
     {
@@ -221,23 +230,23 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
       icon: I.MessageSquareWarning,
       group: LEARN,
     },
-    { href: `${base}/profile`, label: 'Hồ sơ học tập', icon: I.UserRound, group: ACCOUNT },
-    { href: `${base}/survey`, label: 'Khảo sát đầu vào', icon: I.ClipboardList, group: ACCOUNT },
+    { href: `${base}/progress`, label: 'Tiến trình', icon: I.LineChart, group: MORE },
+    { href: `${base}/attendance`, label: 'Chuyên cần', icon: I.BadgeCheck, group: MORE },
+    { href: `${base}/profile`, label: 'Hồ sơ học tập', icon: I.UserRound, group: MORE },
+    { href: `${base}/survey`, label: 'Khảo sát đầu vào', icon: I.ClipboardList, group: MORE },
   ];
   // Finding Classes and Tutors, and proposals to Parents (docs/08 §4.1, docs/10 G3).
   const discoveryNav: NavItem[] = [
     find,
-    { href: `${base}/catalog`, label: 'Tìm lớp', icon: I.BookOpen, group: FIND },
-    { href: `${base}/tutors`, label: 'Gia sư', icon: I.Users, group: FIND },
-    { href: `${base}/favourites`, label: 'Yêu thích', icon: I.Heart, group: FIND },
+    // Learning requests to the centre: matching, free trial (docs/08 §4.2).
+    { href: `${base}/requests`, label: 'Yêu cầu học', icon: I.FileText, group: FIND },
     {
       href: `${base}/proposals`,
       label: isParent ? 'Đề xuất của con' : 'Đề xuất',
       icon: I.Send,
       group: FIND,
     },
-    // Learning requests to the centre: matching, free trial (docs/08 §4.2).
-    { href: `${base}/requests`, label: 'Yêu cầu học', icon: I.FileText, group: FIND },
+    { href: `${base}/favourites`, label: 'Yêu thích', icon: I.Heart, group: FIND },
   ];
   const tuition: NavItem = {
     href: `${base}/billing`,
@@ -258,18 +267,18 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
                 href: `${base}/bank-account`,
                 label: 'Tài khoản ngân hàng',
                 icon: I.Landmark,
-                group: MONEY,
+                group: MORE,
               },
             ]
           : []),
-        { href: `${base}/family`, label: 'Gia đình', icon: I.ShieldCheck, group: ACCOUNT },
+        { href: `${base}/family`, label: 'Gia đình', icon: I.ShieldCheck, group: MORE },
       ];
   // Phones (docs/10 G1): the main destinations at the bottom; tuition for whoever sees it.
   const bottom: NavItem[] = family?.actingAsChild
     ? [home, activity, learning, calendar]
     : [
         home,
-        { ...find, label: 'Tìm' },
+        find,
         activity,
         family?.seesTuition || family?.all ? tuition : learning,
         { ...calendar, label: 'Lịch' },
@@ -312,7 +321,7 @@ export function FamilyShell({ children }: { children: React.ReactNode }) {
         // child appears. Only the Family page renders without one (useOptionalFamily).
         <FamilyReload.Provider value={list.reload}>
           <FamilyContext.Provider value={family}>
-            {family && isParent && family.students.length > 1 && <ChildSwitcher />}
+            {family && isParent && <ChildSwitcher />}
             {family && isParent && !family.all && family.current.hasAccount === false && (
               <ActAsBar on={family.actingAsChild} name={family.current.fullName} set={setActAs} />
             )}
@@ -354,18 +363,23 @@ function ActAsBar({ on, name, set }: { on: boolean; name: string; set(on: boolea
   );
 }
 
-/** The Parent's child switcher (docs/10 G3): every child, or "Tất cả". */
+/**
+ * The Parent's child switcher (docs/10 G3): every child, or "Tất cả" with two or more. Shown with
+ * one child too, so a Parent always sees whose screens these are and where to add another.
+ */
 function ChildSwitcher() {
-  const { students, current, all, select, unread } = useFamily();
+  const { students, current, all, select, unread, base } = useFamily();
   return (
     <div className="switcher" role="group" aria-label="Đang xem">
       <span className="switcher-label" aria-hidden="true">
         Đang xem
       </span>
       <div className="chips">
-        <button type="button" className="chip" aria-pressed={all} onClick={() => select(ALL)}>
-          Tất cả
-        </button>
+        {students.length > 1 && (
+          <button type="button" className="chip" aria-pressed={all} onClick={() => select(ALL)}>
+            Tất cả
+          </button>
+        )}
         {students.map((s) => {
           const n = unread.get(s.id) ?? 0;
           return (
@@ -377,7 +391,7 @@ function ChildSwitcher() {
               onClick={() => select(s.id)}
             >
               <span className="chip-avatar" aria-hidden="true">
-                {s.fullName.split(' ').pop()?.slice(0, 1)}
+                {initialOf(s.fullName)}
               </span>
               {s.fullName}
               {n > 0 && (
@@ -388,6 +402,11 @@ function ChildSwitcher() {
             </button>
           );
         })}
+        {students.length === 1 && (
+          <Link className="chip ghost" href={`${base}/family`}>
+            + Thêm con
+          </Link>
+        )}
       </div>
     </div>
   );

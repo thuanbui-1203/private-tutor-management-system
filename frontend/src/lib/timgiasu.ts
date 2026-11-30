@@ -215,3 +215,25 @@ export const vnDate = (iso: string) =>
 /** HH:MM in Vietnam time. */
 export const vnTime = (iso: string) =>
   new Date(Date.parse(iso) + 7 * 3_600_000).toISOString().slice(11, 16);
+
+const norm = (s: string) => s.normalize('NFC').trim().toLocaleLowerCase('vi');
+
+/**
+ * The centre's listed price of a Class (docs/10 2.1): the current row for its subject and mode
+ * whose grade range covers all of the Class's grades; per Session before monthly. Null when the
+ * centre lists no price for it, or the Class spans grades priced differently.
+ */
+export function listedPriceFor(
+  rows: PriceRow[],
+  c: { subject: string; gradeFrom: number | null; gradeTo: number | null; mode: ClassMode | null },
+): PriceRow | null {
+  if (!c.subject.trim() || c.gradeFrom === null || c.gradeTo === null || !c.mode) return null;
+  const fits = rows.filter(
+    (r) =>
+      norm(r.subject) === norm(c.subject) &&
+      r.mode === c.mode &&
+      r.gradeFrom <= c.gradeFrom! &&
+      c.gradeTo! <= r.gradeTo,
+  );
+  return fits.find((r) => r.feeType === 'PER_SESSION') ?? fits[0] ?? null;
+}
