@@ -1,14 +1,14 @@
 # 01. Nghiệp vụ hệ thống
 
-> Hệ thống quản lý học sinh quy mô nhỏ cho gia sư / gia sư dạy kèm (Tutor Management System – TMS).
-> Sơ đồ liên quan: [use-case](diagrams/01-usecase.puml), [activity](diagrams/04-activity-attendance-billing.puml), [state](diagrams/09-state-lifecycle.puml).
+> Hệ thống quản lý trung tâm gia sư TimGiaSu (Tutor Management System – TMS).
+> Sơ đồ liên quan: [use-case](diagrams/01-usecase.puml), [activity](diagrams/04-activity-attendance-billing.puml), [state](diagrams/09-state-lifecycle.puml), tuyển dụng / vi phạm / lên cấp / trả công / gia đình ([10](diagrams/10-activity-tuyen-dung.puml)–[14](diagrams/14-activity-gia-dinh.puml)); danh sách ở [docs/README](README.md).
 
 ## 1. Bối cảnh
 
 | Mục | Mô tả |
 |---|---|
-| Đối tượng dùng | 1 gia sư độc lập hoặc nhóm / trung tâm nhỏ 1–5 gia sư |
-| Quy mô | Mỗi gia sư khoảng 10–100 học sinh; lớp 1-1 hoặc lớp nhóm 2–8 em |
+| Đối tượng dùng | Một trung tâm gia sư ([ADR-0001](adr/0001-single-tenant-deployment.md), [docs/08](08-trung-tam-spec.md)): Admin (chủ trung tâm), Giáo vụ, gia sư được trung tâm tuyển, học sinh và phụ huynh là khách hàng của trung tâm |
+| Quy mô | Vài chục gia sư, mỗi gia sư khoảng 10–100 học sinh; lớp 1-1 hoặc lớp nhóm 2–8 em |
 | Vấn đề | Lịch chồng chéo, quên buổi dạy bù, tính học phí theo buổi dễ sai, khó báo tiến độ cho phụ huynh |
 | Mục tiêu | Một nơi duy nhất quản lý học sinh, lịch, điểm danh, điểm số, học phí; tự động nhắc lịch và nhắc phí |
 
@@ -21,15 +21,21 @@
 | `TUTOR` | Gia sư | Lớp, lịch do mình dạy (`tutor_id = mình`); học sinh mình dạy hoặc đã dạy (suy ra từ ghi danh vào lớp của mình) hoặc mình vừa thêm (chỉ đổi trạng thái và ghi danh khi không có gia sư khác đang dạy em và mình đang dạy hoặc đã thêm em; **không** sửa thông tin học sinh, phụ huynh hay liên hệ phụ huynh, BR-ST-09); tiền công của mình (`/tutor/pay`); **không** xem hóa đơn, thanh toán, công nợ hay doanh thu học phí của gia đình (học phí là của trung tâm, [docs/08 C10](08-trung-tam-spec.md), BR-BI-10); lý do xin nghỉ / phản ánh của học sinh trong buổi của lớp mình. Học sinh thuộc trung tâm, không thuộc riêng gia sư nào ([docs/08 C9](08-trung-tam-spec.md)) |
 | `PARENT` | Phụ huynh | Chỉ dữ liệu của con mình (bảng `student_parents`); chỉ phụ huynh chính xem học phí |
 | `STUDENT` | Học sinh | Chỉ dữ liệu của bản thân; xem học phí khi là người thanh toán (Payer) của chính mình, hoặc **dưới 18 tuổi** (chỉ đọc hóa đơn của mình, phụ huynh chính vẫn là Payer, [docs/10](10-giao-dien.md)) |
-| `SYSTEM` | Tác vụ định kỳ (cron) | Chốt hóa đơn, nhắc lịch, đánh dấu quá hạn |
+| `SYSTEM` | Tác vụ định kỳ (cron) | Chốt hóa đơn, nhắc lịch, đánh dấu quá hạn, tự phát hiện vi phạm và tự động trừ khi quá hạn giải trình, tự xác nhận buổi sau 48 giờ |
 
 **Ma trận quyền (rút gọn):**
 
 | Chức năng | ADMIN | STAFF | TUTOR | PARENT | STUDENT |
 |---|:-:|:-:|:-:|:-:|:-:|
 | Quản lý gia sư (vô hiệu hóa), phân quyền | ✔ | | | | |
-| Duyệt hồ sơ gia sư | ✔ | ✔ | | | |
-| Thêm / sửa học sinh | ✔ | ✔ | ✔ | | |
+| Duyệt hồ sơ gia sư (minh chứng, môn) | ✔ | ✔ | | | |
+| Tuyển dụng: vòng CV, email mời, kết quả, nhận / từ chối ([docs/11 §4](11-rank-vi-pham-spec.md)) | ✔ | | | | |
+| Ghi vi phạm bằng tay / xét giải trình, cho thôi việc ([docs/11 §5](11-rank-vi-pham-spec.md)) | ✔ / ✔ | ✔ / | | | |
+| Giải trình vi phạm của mình | | | ✔ | | |
+| Lên rank, Duyệt Up Rank, đơn giá riêng của lớp ([docs/11 §1, §6](11-rank-vi-pham-spec.md)) | ✔ | | | | |
+| Duyệt phụ huynh ([docs/11 §15.2](11-rank-vi-pham-spec.md)) | ✔ | ✔ | | | |
+| Thêm học sinh | ✔ | ✔ | ✔ | ✔ (con) | |
+| Sửa học sinh, phụ huynh, liên kết phụ huynh (S6) | ✔ | ✔ | | | |
 | Tạo lớp, ghi danh | ✔ | ✔ | ✔ | | |
 | Thiết lập lịch, hủy / dạy bù | ✔ | ✔ | ✔ | | |
 | Điểm danh, nhập điểm, nhận xét | | ✔ (xem, sửa) | ✔ | | |
@@ -38,8 +44,9 @@
 | Gửi hóa đơn qua email | ✔ | ✔ | | ✔ (phụ huynh chính) | ✔ (Payer) |
 | Bảng học phí niêm yết: xem / sửa | ✔ / ✔ | ✔ / | ✔ / | ✔ / | ✔ / |
 | Ghi nhận thanh toán | ✔ | ✔ | | | |
-| Báo cáo doanh thu | ✔ | | ✔ (của mình) | | |
-| Chi trả công gia sư, số tài khoản ngân hàng, nhật ký | ✔ | | | | |
+| Báo cáo doanh thu | ✔ | | | | |
+| Chi trả công gia sư (trả công theo lớp, kỳ chi trả), số tài khoản ngân hàng, nhật ký | ✔ | | | | |
+| Xem tiền công (theo giờ, tiền phạt) của mình | | | ✔ | | |
 
 Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 
@@ -138,6 +145,17 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
   - BR-BI-09: học sinh `DROPPED` vẫn bị tính các buổi đã học; hóa đơn nháp vẫn được chốt bình thường.
   - BR-BI-10 (docs/08 C10, P8): học phí **luôn** về tài khoản trung tâm. Mã VietQR của mọi hóa đơn dùng `BILLING_BANK_*` dù `PAYOUT_MODE` bật hay không; chưa cấu hình → 503. Tài khoản ngân hàng của gia sư chỉ dùng để trung tâm trả công (payout), không bao giờ nhận học phí. Hóa đơn, thanh toán, công nợ chỉ Giáo vụ / Admin và người thanh toán của học sinh xem; doanh thu chỉ Admin; gia sư → 403.
 
+### 3.6b. Gia sư: tuyển dụng, cấp độ, tiền công, vi phạm (tutor-service, billing-service)
+
+Chi tiết và lý do ở [docs/11](11-rank-vi-pham-spec.md); sơ đồ [10](diagrams/10-activity-tuyen-dung.puml)–[13](diagrams/13-activity-tra-cong.puml).
+
+- **Tuyển dụng:** ứng viên gửi hồ sơ + CV + minh chứng → Admin duyệt vòng CV → **một** email mời phỏng vấn và dạy thử → Admin ghi hai kết quả (Đạt / Không đạt) → nhận (cấp `C`, mã `GS.C.<YY><XXX>`) hoặc từ chối (email lý do). Gia sư đã nhận có menu "Nội quy & Quy định" và "Vi phạm của tôi".
+- **Cấp độ và tiền công:** `C` 50.000, `TC` 70.000, `TT` 85.000 VND/giờ; tiền công một buổi = đơn giá × số giờ **theo lịch**. Đơn giá mới áp dụng từ tháng sau; đơn giá riêng Admin đặt ở "Đề xuất gia sư" chỉ cho lớp đó và đúng gia sư đó. Buổi học thử trả cấp độ × giờ, ghi "Phí học thử". Cấp độ không bao giờ giảm.
+- **Mã định danh:** gia sư `GS.<C|TC|TT>.<YY><XXX>` (lên cấp chỉ đổi tiền tố), học sinh `HS.<YY><XXX>`; UNIQUE trong database, có lịch sử mã.
+- **Vi phạm:** tự phát hiện (bắt đầu muộn từ 15 phút, kết thúc sớm, thiếu nội dung buổi sau 24 giờ, bài tập chưa chấm 7 ngày sau hạn, hủy dưới 3 giờ) hoặc ghi tay (thái độ, bỏ lớp, nghỉ việc, tự ý nghỉ dạy); đếm cộng dồn theo loại; giải trình trong 3 ngày, chỉ Admin xét; tiền phạt trừ vào công tháng đó; chạm mức cho thôi việc thì Admin quyết định và chuyển lớp (BR-CL-08), không tự động.
+- **Duyệt Up Rank:** hệ thống tự xét thâm niên (3 / 4 tháng), đánh giá (≥ 4,5 với ≥ 5 đánh giá), 0 vi phạm, trách nhiệm; Admin duyệt → lên một cấp, đơn giá mới từ tháng sau.
+- **Trang trả công theo lớp:** tiền công, học phí phát sinh, thực thu và phần của trung tâm (= thực thu − tiền công) cho từng lớp, mỗi tháng.
+
 ### 3.7. Thông báo (Notification)
 
 | Sự kiện | Người nhận | Kênh | Thời điểm |
@@ -157,27 +175,28 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 ## 4. Các luồng nghiệp vụ chính
 
 ### 4.1. Bắt đầu với một học sinh mới
-1. Gia sư tạo hồ sơ học sinh và nhập thông tin phụ huynh.
-2. Hệ thống gửi lời mời kích hoạt tài khoản cho phụ huynh (tùy chọn).
-3. Gia sư ghi danh học sinh vào một lớp có sẵn hoặc tạo lớp 1-1 mới.
-4. Hệ thống thêm học sinh vào các buổi sắp tới và gửi email chào mừng kèm lịch học.
+1. Gia đình tự đăng ký và liên kết bằng mã gia đình, hoặc Giáo vụ tạo hồ sơ học sinh và phụ huynh (sơ đồ [14](diagrams/14-activity-gia-dinh.puml)); phụ huynh tự khai thì chờ "Duyệt phụ huynh".
+2. Gia đình tìm lớp / gia sư hoặc gửi phiếu yêu cầu học; Giáo vụ đề xuất gia sư, xếp học thử, rồi ghi danh chính thức (docs/08 §4.2).
+3. Ghi danh lớp có phí cần người thanh toán hợp lệ (BR-ST-11, BR-ST-12, `PAYER_REQUIRED`); lớp `MONTHLY` có hóa đơn ghi danh (sơ đồ [07](diagrams/07-sequence-enrollment-saga.puml)).
+4. Hệ thống thêm học sinh vào các buổi sắp tới và roster lớp học trực tuyến.
 
 ### 4.2. Một buổi học
-1. Trước 1 giờ: học sinh và phụ huynh nhận nhắc lịch.
-2. Đến giờ, gia sư mở buổi rồi điểm danh.
-3. Billing tự cộng khoản phí; phụ huynh của học sinh vắng không phép nhận tin báo.
-4. Gia sư nhập nhận xét và giao bài tập (tùy chọn).
+1. Gia sư bấm Vào lớp / Bắt đầu, điểm danh, bấm Kết thúc, ghi nội dung buổi (sơ đồ [04](diagrams/04-activity-attendance-billing.puml)); bắt đầu muộn, kết thúc sớm, thiếu nội dung buổi sau 24 giờ thành vi phạm.
+2. Billing tự cộng khoản phí theo điểm danh (lớp `PER_SESSION`).
+3. Gia đình xác nhận buổi hoặc phản ánh trong 48 giờ, kèm đánh giá sao; buổi `CLEARED` mới có tiền công (đơn giá giờ × giờ theo lịch).
+4. Gia sư giao và chấm bài tập; chưa chấm 7 ngày sau hạn thành vi phạm.
 
 ### 4.3. Cuối tháng
-1. Ngày 1: Billing chốt hóa đơn, phụ huynh nhận email hóa đơn kèm mã QR chuyển khoản.
+1. Ngày 1: Billing chốt hóa đơn, phụ huynh nhận email hóa đơn kèm mã VietQR của tài khoản trung tâm.
 2. Học sinh và phụ huynh xem báo cáo tiến độ tháng trên trang Tiến trình (academic-service, chưa gửi email).
-3. Khi phụ huynh chuyển khoản, gia sư ghi nhận thủ công, hoặc hệ thống tự đối soát qua webhook ngân hàng nếu đã tích hợp (xem [04-tich-hop-ben-ngoai.md](04-tich-hop-ben-ngoai.md)).
+3. Khi gia đình chuyển khoản, Giáo vụ / Admin ghi nhận thanh toán (gia sư không thu học phí, BR-BI-10).
 4. Từ ngày 11, hóa đơn chưa thanh toán chuyển `OVERDUE` và hệ thống gửi nhắc.
+5. Admin xem trang trả công theo lớp, tạo và duyệt kỳ chi trả tiền công tháng trước (tiền phạt vi phạm đã trừ), chuyển một QR tổng, hệ thống chia cho từng gia sư (sơ đồ [13](diagrams/13-activity-tra-cong.puml)).
 
 ### 4.4. Hủy buổi và dạy bù
-1. Gia sư hủy buổi và nhập lý do. Hệ thống phát `SessionCancelled`, Notification báo cho học sinh và phụ huynh.
-2. Gia sư chọn "Tạo buổi bù" và chọn giờ mới; hệ thống kiểm tra trùng lịch.
-3. Buổi bù được tạo với `makeup_of` trỏ về buổi gốc, kèm `SessionScheduled` để nhắc lịch.
+1. Gia sư hoặc Giáo vụ hủy buổi và nhập lý do. Hệ thống phát `SessionCancelled`. Gia sư tự hủy từ 3 giờ trước = nghỉ có xin phép (tối đa 3 lần / tháng), dưới 3 giờ = vi phạm "hủy muộn" (docs/11 §5).
+2. Chọn "Tạo buổi bù" và chọn giờ mới; hệ thống kiểm tra trùng lịch.
+3. Buổi bù được tạo với `makeup_of` trỏ về buổi gốc, kèm `SessionScheduled` để nhắc lịch (sơ đồ [05](diagrams/05-activity-schedule.puml)).
 
 ## 5. Danh mục event nghiệp vụ
 

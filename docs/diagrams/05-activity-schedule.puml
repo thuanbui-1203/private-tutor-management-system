@@ -1,65 +1,82 @@
+' Activity diagram - Thiết lập lịch lặp, sinh buổi học, hủy buổi và dạy bù (schedule-service).
+' Activity diagram không dùng Graphviz: mũi tên luôn thẳng.
+
 @startuml 05-activity-schedule
-' Activity diagram - Thiết lập lịch lặp và sinh buổi học
-title Activity Diagram - Thiết lập lịch học lặp và sinh buổi học
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+skinparam ActivityBackgroundColor #F5F9FF
+skinparam ActivityBorderColor #3A6EA5
+title Activity - Lịch học lặp, sinh buổi, hủy buổi và dạy bù
 
-|Giáo viên|
+|Gia sư / Giáo vụ|
 start
-:Chọn lớp học;
-:Nhập lịch lặp
-(thứ trong tuần, giờ bắt đầu - kết thúc,
-từ ngày - đến ngày);
+:Chọn lớp, nhập lịch lặp
+(thứ, giờ bắt đầu – kết thúc, từ ngày – đến ngày);
 
-|Schedule & Attendance Service|
-:Validate dữ liệu
-(start < end, from_date >= hôm nay);
-if (Hợp lệ?) then (có)
-else (không)
-  |Giáo viên|
-  :Hiển thị lỗi nhập liệu;
+|Schedule service|
+:Kiểm tra dữ liệu (giờ bắt đầu < kết thúc, từ hôm nay);
+:Tra class_view (bản sao từ ClassCreated / Updated / Closed):
+lớp còn mở, đúng gia sư của lớp;
+if (Lớp TRIAL?) then (có)
+  :Không cho lịch lặp: học thử tối đa 2 buổi lẻ;
   stop
-endif
-
-|Schedule & Attendance Service|
-:Gọi Class Service: lớp tồn tại & OPEN?;
-if (Lớp hợp lệ?) then (có)
 else (không)
-  |Giáo viên|
-  :Báo "Lớp không tồn tại / đã đóng";
-  stop
 endif
-
-|Schedule & Attendance Service|
-:Sinh danh sách buổi dự kiến
-từ from_date đến to_date (tối đa 3 tháng);
-:Kiểm tra trùng lịch với các session
-khác của cùng tutor_id;
-
-if (Có buổi bị trùng?) then (có)
-  |Giáo viên|
-  :Xem danh sách buổi trùng;
-  if (Lựa chọn?) then (bỏ qua buổi trùng)
-    |Schedule & Attendance Service|
-    :Loại các buổi trùng khỏi danh sách;
-  else (hủy thao tác)
+:POST /schedules/preview: sinh buổi dự kiến (tối đa 3 tháng tới);
+:Kiểm tra trùng giờ với các buổi khác của cùng gia sư (BR-SC-01);
+if (Có buổi trùng?) then (có)
+  |Gia sư / Giáo vụ|
+  if (Bỏ qua buổi trùng?) then (có)
+    |Schedule service|
+    :skipConflicts = true;
+  else (không)
     stop
   endif
 else (không)
 endif
 
-|Schedule & Attendance Service|
-:BEGIN TRANSACTION;
-:Lưu schedules;
-:Lưu sessions (status = SCHEDULED);
-:Ghi outbox: SessionScheduled (mỗi buổi);
-:COMMIT;
+|Schedule service|
+:Transaction: kiểm tra trùng lần nữa,
+lưu schedules + sessions (SCHEDULED),
+outbox SessionScheduled + SessionChanged (mỗi buổi);
 
-|Notification Service|
-:Nhận SessionScheduled;
-:Tạo delayed job trong Redis
-(nhắc trước 1 giờ);
+fork
+  |Billing service|
+  :session_calendar (phí MONTHLY theo tỉ lệ)
+  và session_times (giờ theo lịch để tính tiền công);
+fork again
+  |Tutor service|
+  :tutor_sessions: lịch trống thực tế
+  trên danh bạ gia sư;
+fork again
+  |Class / Academic service|
+  :Bản sao buổi: lọc catalog theo thứ và giờ,
+  danh sách buổi của lớp học trực tuyến;
+end fork
 
-|Giáo viên|
-:Xem lịch tuần / tháng đã cập nhật;
+|Schedule service|
+:Job hằng ngày gia hạn lịch lặp (luôn đủ 3 tháng tới);
+
+|Gia sư / Giáo vụ|
+if (Cần nghỉ một buổi?) then (có)
+  :Hủy buổi kèm lý do (SessionCancelled, không tính phí);
+  |Tutor service|
+  if (Gia sư tự hủy?) then (có)
+    if (Hủy từ 3 giờ trước giờ học?) then (có)
+      :Ghi "Nghỉ có xin phép" (tối đa 3 lần / tháng:
+      0, 50.000, 100.000 VND, lần 4 = nghỉ không phép);
+    else (không)
+      :Ghi vi phạm nhẹ "Hủy muộn";
+    endif
+  else (Giáo vụ hủy hộ gia đình)
+    :Không ghi vi phạm;
+  endif
+  |Gia sư / Giáo vụ|
+  :Tạo buổi bù (makeup_of = buổi gốc),
+  kiểm tra trùng lịch như trên;
+else (không)
+endif
+:Xem lịch tuần, lịch tháng đã cập nhật;
 stop
-
 @enduml

@@ -1,145 +1,90 @@
+' Architecture diagram - TimGiaSu (TMS) sau S1–S6: 9 service sau một API Gateway.
+' Mỗi service có database riêng (ghi trong khung của service) để sơ đồ ít đường nối, mũi tên thẳng.
+' Máy không có Graphviz nên dùng smetana; smetana không vẽ được ortho nên dùng polyline.
+
 @startuml 02-architecture
-' Architecture diagram - Microservices
-' Bỏ dòng pragma nếu máy đã cài Graphviz
 !pragma layout smetana
-title Architecture Diagram - Tutor Management System (Microservices)
-top to bottom direction
-skinparam componentStyle rectangle
+skinparam linetype polyline
 skinparam shadowing false
-skinparam nodesep 40
-skinparam ranksep 60
+skinparam componentStyle rectangle
+skinparam nodesep 20
+skinparam ranksep 70
 skinparam component {
   BackgroundColor #F5F9FF
   BorderColor #3A6EA5
-}
-skinparam database {
-  BackgroundColor #FFF8E7
-  BorderColor #B8860B
 }
 skinparam queue {
   BackgroundColor #FCEFEF
   BorderColor #B03A2E
 }
-skinparam package {
-  BorderColor #888888
+skinparam database {
+  BackgroundColor #FFF8E7
+  BorderColor #B8860B
+}
+top to bottom direction
+title Kiến trúc tổng thể - TimGiaSu (microservice, database per service)
+
+actor "Khách, học sinh, phụ huynh,\ngia sư, Giáo vụ, Admin" as Users
+
+component "Web TimGiaSu\nNext.js 16 :5173\n(chỉ gọi API Gateway)" as Web
+component "Firebase Authentication\n(Google / email, ID token,\ncustom claim userId + role)" as FBA
+
+component "API Gateway :8080\nxác thực ID token (checkRevoked)\nđường dẫn khách cho tìm kiếm công khai\nrate limit (Redis) · CORS · Access record" as GW
+database "Redis\n(rate limit)" as Redis
+
+rectangle "Business services (mạng Docker tms-net)" as Services {
+  component "identity-service :3001\nidentity_db\ntài khoản, vai trò, lời mời,\ngửi email (SMTP)" as IdS
+  component "student-service :3002\nstudent_db\nhọc sinh (mã HS), phụ huynh,\nDuyệt phụ huynh, mã gia đình" as StS
+  component "class-service :3003\nclass_db\nlớp, ghi danh, catalog,\nyêu cầu học, bảng học phí" as ClS
+  component "schedule-service :3004\nschedule_db\nlịch, buổi, điểm danh, xin nghỉ,\nxác nhận buổi, đánh giá" as ScS
+  component "academic-service :3005\nacademic_db + RTDB\nnội dung buổi, tài liệu,\nbài tập, tiến trình" as AcS
+  component "billing-service :3006\nbilling_db\nhóa đơn, VietQR, tiền công\ntheo giờ, kỳ chi trả" as BiS
+  component "audit-service :3008\naudit_db\nAccess record,\ngộp Change record" as AuS
+  component "tutor-service :3009\ntutor_db + RTDB\nhồ sơ (mã GS, cấp độ), tuyển dụng,\nvi phạm, Duyệt Up Rank" as TuS
 }
 
-actor "Giáo viên / Admin\nPhụ huynh / Học sinh" as Users
-
-rectangle "Client" {
-  component "Web App\n(Next.js)" as Web
+rectangle "Hạ tầng dùng chung" as Infra {
+  database "PostgreSQL 18\n(1 container, mỗi service\n1 database + 1 login role)" as PG
+  queue "RabbitMQ\ntms.events (topic) · tms.audit · tms.dlx\nOutbox + consumer idempotent" as MQ
+  component "Firebase Realtime Database\n(file mã hóa AES-256-GCM,\nqua @tms/files)" as RTDB
+  component "Mailpit / SMTP\n(email mời, hóa đơn,\ntuyển dụng)" as Mail
 }
 
-rectangle "Edge" {
-  component "API Gateway\nrouting · verify Firebase ID token · rate limit · CORS\n/auth /students /classes /schedules\n/sessions /academic /billing" as GW
-  database "Redis\n(rate limit,\ndelayed jobs)" as Redis
-}
-
-rectangle "Business Services (Docker network: tms-net)" {
-  package "Identity" as PI {
-    component "Identity Service\n:3001" as IdS
-    database "identity_db\nPostgreSQL" as IdDB
-  }
-  package "Student" as PS {
-    component "Student Service\n:3002" as StS
-    database "student_db\nPostgreSQL" as StDB
-  }
-  package "Class" as PC {
-    component "Class Service\n:3003" as ClS
-    database "class_db\nPostgreSQL" as ClDB
-  }
-  package "Schedule & Attendance" as PSc {
-    component "Schedule Service\n:3004" as ScS
-    database "schedule_db\nPostgreSQL" as ScDB
-  }
-  package "Academic" as PA {
-    component "Academic Service\n:3005" as AcS
-    database "academic_db\nMongoDB" as AcDB
-  }
-  package "Billing" as PB {
-    component "Billing Service\n:3006" as BiS
-    database "billing_db\nPostgreSQL" as BiDB
-  }
-}
-
-queue "RabbitMQ\nexchange: tms.events (topic)\n+ Dead Letter Queue" as MQ
-
-package "Notification" as PN {
-  component "Notification Service\n:3007" as NoS
-  database "notification_db\nPostgreSQL" as NoDB
-}
-
-rectangle "External" {
-  component "Firebase\nAuthentication" as FBA
-  component "SMTP / SendGrid" as SMTP
-  component "SMS / Zalo OA" as SMS
-}
-
-rectangle "Observability" {
-  component "Loki / ELK\n(log tập trung,\ncorrelationId)" as Log
-  component "Prometheus\n+ Grafana" as Mon
-}
-
-' --- client -> edge
 Users --> Web
-Web --> GW : HTTPS / REST\n(Bearer ID token)
-Web --> FBA : đăng nhập (Firebase SDK)
-GW --> FBA : verifyIdToken
-IdS --> FBA : custom claims, tạo / vô hiệu hóa user
+Web -right-> FBA : đăng nhập\n(Firebase SDK)
+Web --> GW : HTTPS / REST\nBearer ID token
 GW -right-> Redis
 
-' --- gateway -> services (đồng bộ)
-GW --> IdS
-GW --> StS
-GW --> ClS
-GW --> ScS
-GW --> AcS
-GW --> BiS
-
-' --- database per service
-IdS --> IdDB
-StS --> StDB
-ClS --> ClDB
-ScS --> ScDB
-AcS --> AcDB
-BiS --> BiDB
-NoS --> NoDB
-
-' --- sync calls giữa service
-ClS -left-> StS : validate\nstudent
-ScS -left-> ClS : danh sách\nhọc sinh
-
-' --- async events (gộp: publish / consume)
-StDB -[hidden]-> MQ
-StS ..> MQ : publish
-ClS ..> MQ : publish
-ScS ..> MQ : publish / consume
-AcS ..> MQ : publish / consume
-BiS ..> MQ : publish / consume
-
-MQ ..> NoS : consume
-NoS --> Redis : hẹn giờ nhắc lịch
-NoS --> SMTP
-NoS --> SMS
-
-PN -[hidden]right-> Log
-Log -[hidden]right-> Mon
+GW --> Services : REST /api/...\nX-User-Id · X-User-Role · X-Correlation-Id
+Services --> Infra : Prisma 7 tới database riêng · event qua RabbitMQ\nfile (tutor, academic) · email (identity, billing)
 
 legend right
   **Ký hiệu**
-  ——>  gọi đồng bộ REST / truy cập DB
-  - - ->  event bất đồng bộ qua RabbitMQ
+  mũi tên liền: REST đồng bộ (gateway chuyển X-User-Id,
+  X-User-Role, X-Correlation-Id; /internal không qua gateway)
+  Không service nào đọc database của service khác;
+  dữ liệu của service khác đến qua event (bản sao cục bộ).
+  Gateway gửi Access record lên tms.audit cho audit-service.
 
-  **Event chính**
-  Student: StudentCreated, StudentUpdated
-  Class: ClassCreated/Updated, StudentEnrolled, StudentWithdrawn
-  Schedule: SessionScheduled, SessionCancelled, AttendanceRecorded
-  Academic: GradeRecorded
-  Billing: InvoiceIssued, PaymentReceived
+  **Gọi đồng bộ giữa service** (/internal, timeout 2s,
+  retry 2 lần, circuit breaker)
+  class → student: kiểm tra học sinh, người thanh toán
+  schedule, billing → student: quyền xem học sinh
+  identity → class: lớp còn mở trước khi vô hiệu hóa
+  tutor → student: giờ rảnh của học sinh (khớp lịch)
+  academic → class, schedule: chép roster, buổi lần đầu
+  audit → mọi service: GET /internal/audit
+  identity → Firebase Auth: claim, vô hiệu hóa, thu hồi token
 
-  Mỗi service một DB riêng (Database per Service).
-  Event ghi qua Outbox table rồi mới publish.
-  Mọi service đẩy log/metrics lên khối Observability.
+  **Event mới sau S1–S6** (docs/01 §5)
+  tutor: TutorRankChanged, TutorRecruitmentChanged,
+    TutorPenaltyApplied, TutorContactChanged (mã GS)
+  class: ClassPayRateSet, ClassTutorChanged
+  student: FamilyContactChanged (mã HS)
+  academic: HomeworkGradingOverdue
+  schedule: SessionChanged (giờ Bắt đầu / Kết thúc, hủy)
+
+  Mỗi service mở /health, /metrics (Prometheus + Grafana).
+  notification-service chưa làm (BR-SYS-03).
 endlegend
-
 @enduml

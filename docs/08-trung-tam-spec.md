@@ -9,14 +9,14 @@
 |---|---|---|
 | C1 | Đăng nhập **Google hoặc email + mật khẩu đã xác minh** (ADR-0004 bản 2026-11-27). **Không** làm theo câu "chỉ Google" của bản đề xuất | Chủ dự án, 2026-11-29 |
 | C2 | Thêm vai trò **`STAFF` (Giáo vụ)**: duyệt hồ sơ gia sư, tiếp nhận yêu cầu học, ghép gia sư, xếp học thử, quản lý lớp, học sinh, hóa đơn, khiếu nại. **Không** xem số tài khoản ngân hàng đầy đủ, không chi lương, không xem nhật ký audit, không phân quyền. Chỉ ADMIN cấp hoặc thu hồi vai trò STAFF. Không ai tự chọn STAFF hay ADMIN khi đăng ký | Chủ dự án |
-| C3 | **Học thử** (1–2 buổi mỗi yêu cầu): miễn phí cho gia đình; trung tâm trả gia sư **đủ** đơn giá buổi của phân công đó | Chủ dự án |
+| C3 | **Học thử** (1–2 buổi mỗi yêu cầu): miễn phí cho gia đình; trung tâm trả gia sư "Phí học thử" = đơn giá cấp độ × số giờ của buổi (từ S2, [docs/11 §1](11-rank-vi-pham-spec.md); trước đó là đơn giá buổi của phân công) | Chủ dự án |
 | C4 | **Vắng không phép, hoặc báo nghỉ dưới 24 giờ trước giờ học**: thu phí gia đình (theo `chargeAbsent` của lớp, BR-BI-08); gia sư **không** được công cho học sinh đó. Quy tắc cũ "cả lớp không ai đến thì không có công" (BR-PY-01) giữ nguyên | Chủ dự án |
 | C5 | Báo nghỉ **từ 24 giờ trở lên** trước giờ bắt đầu thì là nghỉ có phép (`EXCUSED`): không thu phí, không tính công | Mặc định, theo khung 24h ở C4 |
 | C6 | Sau buổi học, học sinh hoặc phụ huynh **xác nhận hoàn thành** hoặc **gửi phản ánh trong 48 giờ**. Quá 48 giờ thì tự xác nhận. Buổi đang bị phản ánh thì công **chưa** đủ điều kiện chi trả cho đến khi Giáo vụ xử lý xong | Đề xuất + trùng khung 48 giờ sửa điểm danh đang có |
 | C7 | Chu kỳ chốt lương: **theo tháng**, giữ luồng sandbox một QR tự chia ([docs/07 §6](07-gia-su-spec.md)) | Đã có |
 | C8 | Lưu file: **giữ RTDB qua port `FileStorage`** (docs/07 §5), không thêm MinIO. Nếu cần S3 thì thêm `S3FileStorage` mà không phải sửa nghiệp vụ | Quyết định trước của chủ dự án; đĩa VPS đã dùng 81% |
 | C9 | Một trung tâm (ADR-0001). Học sinh và phụ huynh là **khách hàng của trung tâm**. Một học sinh học nhiều lớp với nhiều gia sư; bỏ `Student.tutorId` | Đề xuất |
-| C10 | Hóa đơn học phí thu về **tài khoản trung tâm**. Gia đình chỉ thấy học phí niêm yết; gia sư chỉ thấy đơn giá công của mình (`PayRate`), không thấy học phí hay biên lợi nhuận. **Đã cài đặt đầy đủ ở P8**: VietQR luôn là `BILLING_BANK_*`, gia sư không mở được hóa đơn, thanh toán, công nợ, doanh thu, tài khoản phụ huynh (403); tài khoản của gia sư chỉ để nhận lương | Đề xuất + docs/07 C1 + chủ dự án 2026-11-29 |
+| C10 | Hóa đơn học phí thu về **tài khoản trung tâm**. Gia đình chỉ thấy học phí niêm yết; gia sư chỉ thấy đơn giá công của mình (đơn giá giờ theo cấp độ hoặc giá riêng của lớp, docs/11 §1), không thấy học phí hay biên lợi nhuận. **Đã cài đặt đầy đủ ở P8**: VietQR luôn là `BILLING_BANK_*`, gia sư không mở được hóa đơn, thanh toán, công nợ, doanh thu, tài khoản phụ huynh (403); tài khoản của gia sư chỉ để nhận lương | Đề xuất + docs/07 C1 + chủ dự án 2026-11-29 |
 
 ## 2. So sánh phần gia sư với những gì đã có (chỉ ghi lại)
 

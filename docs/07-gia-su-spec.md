@@ -93,9 +93,9 @@ Giới hạn cần nói thẳng: không thiết kế nào làm RTDB gói miễn 
 
 ## 6. Công và chi trả (billing-service): đã cài đặt
 
-**Công hợp lệ** (BR-PY-01) khi đủ: buổi đã điểm danh; đã qua hạn sửa 48 giờ (tính từ cuối ngày học); có **ít nhất một học sinh `PRESENT` hoặc `LATE`**; lớp có mức công; buổi không bị hủy hay dời. Cả lớp không ai đến (dù có phép hay không) thì **không tính công**. Mỗi buổi tối đa một dòng công (khóa duy nhất trong database). Điều kiện gia sư `VERIFIED` thêm khi có tutor-service. Từ mô hình trung tâm (P6, [docs/08 §5.2](08-trung-tam-spec.md)) thêm: buổi **đã có nội dung buổi** và gia đình **đã xác nhận** (hoặc quá 48 giờ, hoặc phản ánh đã được Giáo vụ xử lý); buổi đang bị phản ánh thì công chờ.
+**Công hợp lệ** (BR-PY-01) khi đủ: buổi đã điểm danh; đã qua hạn sửa 48 giờ (tính từ cuối ngày học); có **ít nhất một học sinh `PRESENT` hoặc `LATE`**; đã biết giờ học của buổi (đơn giá theo giờ, S2); buổi không bị hủy hay dời. Cả lớp không ai đến (dù có phép hay không) thì **không tính công**. Mỗi buổi tối đa một dòng công (khóa duy nhất trong database). Điều kiện gia sư `VERIFIED` thêm khi có tutor-service. Từ mô hình trung tâm (P6, [docs/08 §5.2](08-trung-tam-spec.md)) thêm: buổi **đã có nội dung buổi** và gia đình **đã xác nhận** (hoặc quá 48 giờ, hoặc phản ánh đã được Giáo vụ xử lý); buổi đang bị phản ánh thì công chờ.
 
-**Mức công:** Admin đặt theo lớp. Lần đầu áp dụng cho cả buổi đã dạy; lần đổi sau áp dụng từ tháng kế tiếp.
+**Mức công:** (thay từ S2, [docs/11 §1](11-rank-vi-pham-spec.md)) không còn mức công theo buổi do Admin gõ cho từng lớp. Tiền công một buổi = đơn giá giờ × số giờ theo lịch; đơn giá là đơn giá riêng của lớp cho đúng gia sư (Admin đặt ở "Đề xuất gia sư") hoặc đơn giá cấp độ của gia sư trong tháng đó (`C` 50.000, `TC` 70.000, `TT` 85.000 VND/giờ), đơn giá mới áp dụng từ tháng sau. Dòng công cũ theo buổi giữ nguyên. Tiền phạt vi phạm là dòng `PENALTY` âm của tháng vi phạm (S4). Sơ đồ: [13-activity-tra-cong](diagrams/13-activity-tra-cong.puml).
 
 Trạng thái công: `WAITING_LOCK`, `NO_RATE`, `NOT_PAYABLE`, `ELIGIBLE`, `IN_RUN`, `PAID`. Công đã vào kỳ chi trả không bao giờ bị sửa; điểm danh đổi sau đó tạo dòng `ADJUSTMENT` cho kỳ sau (như ADR-0002). Tổng của một gia sư không dương thì giữ lại sang kỳ sau.
 

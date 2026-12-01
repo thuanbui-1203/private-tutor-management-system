@@ -1,0 +1,83 @@
+' Activity diagram - Trả công theo giờ và đối soát doanh thu theo lớp (docs/11 §1, §3; docs/07 §6).
+' Activity diagram không dùng Graphviz: mũi tên luôn thẳng.
+
+@startuml 13-activity-tra-cong
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+skinparam ActivityBackgroundColor #F5F9FF
+skinparam ActivityBorderColor #3A6EA5
+title Activity - Trả công theo giờ và đối soát doanh thu theo lớp
+
+|billing-service|
+start
+:Nhận event: SessionChanged (giờ theo lịch, gia sư của buổi),
+AttendanceRecorded, SessionReviewChanged,
+TutorRankChanged, ClassPayRateSet, TutorPenaltyApplied;
+:Buổi đủ điều kiện công? (đã điểm danh, qua 48 giờ,
+có ít nhất 1 em PRESENT / LATE, không hủy / dời, CLEARED);
+if (Đủ?) then (có)
+  if (Lớp có đơn giá riêng cho\nđúng gia sư dạy buổi này?) then (có)
+    :rate = class_pay_overrides.rate_per_hour
+    (rate_source = OVERRIDE);
+  else (không)
+    :rate = rank_rates theo cấp độ của gia sư trong tháng đó:
+    C 50.000 · TC 70.000 · TT 85.000 VND/giờ
+    (rate_source = RANK);
+  endif
+  :amount = rate x (endTime − startTime) phút / 60,
+  làm tròn tới đồng, buổi TRIAL ghi "Phí học thử";
+  :Dòng WORK của tháng (mỗi buổi tối đa một dòng);
+else (chưa)
+  :Chờ (WAITING_LOCK, AWAITING_CONFIRMATION, DISPUTED)
+  hoặc không có công (không ai có mặt);
+endif
+:Tiền phạt vi phạm: dòng PENALTY âm vào tháng vi phạm;
+
+|Admin|
+:Mở "Trả công", chọn tháng;
+|billing-service|
+:GET /billing/payroll/classes?period= : mỗi lớp một dòng;
+note right
+  Tên lớp · Loại (Chính thức / Phí học thử)
+  Gia sư (Mã GS + cấp độ) · số buổi + tổng giờ
+  Đơn giá (VND/giờ, "Giá riêng") · tổng tiền công
+  Học phí phát sinh (hóa đơn đã phát hành)
+  Thực thu (phần đã thu của các dòng đó)
+  Phần của trung tâm = thực thu − tiền công
+  Tiền phạt: dòng tổng riêng, ngoài các lớp
+end note
+
+|Admin|
+:Xem trước kỳ chi trả, tạo kỳ (DRAFT), duyệt;
+|billing-service|
+:AWAITING_FUNDS: một QR cho tổng tiền
+(sandbox: link nội bộ có token, hết hạn 30 phút);
+|Admin|
+:Chuyển tiền vào kỳ;
+|billing-service|
+:Webhook HMAC, chống gửi trùng theo mã giao dịch;
+if (Nhận đủ?) then (đủ)
+  :SETTLING: mỗi gia sư một payout đúng tổng công của họ
+  (gia sư chưa có TK nhận lương còn đồng ý: sang kỳ sau);
+  :Chuyển tiền với khóa idempotency;
+  if (Mọi payout PAID?) then (có)
+    :COMPLETED;
+  else (có payout lỗi)
+    :PARTIAL, sửa tài khoản rồi chuyển lại riêng;
+  endif
+else (thiếu)
+  :Chờ nhận thêm;
+endif
+
+|Gia sư|
+:"Công dạy": từng buổi (giờ, đơn giá, cấp độ),
+tiền phạt, đã trả / đang chờ;
+stop
+
+legend right
+  Dòng công đã vào kỳ chi trả không bao giờ đổi;
+  chênh lệch sau đó thành dòng ADJUSTMENT kỳ sau.
+  Giáo vụ không xem tiền công (403).
+endlegend
+@enduml

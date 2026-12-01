@@ -1,85 +1,74 @@
+' Sequence diagram - Điểm danh -> billing và tutor-service: Outbox + consumer idempotent.
+' Sequence diagram không dùng Graphviz: mũi tên luôn thẳng.
+
 @startuml 08-sequence-attendance-billing
-' Sequence diagram - Điểm danh -> Billing -> Notification (Outbox + Idempotency)
-title Sequence Diagram - Điểm danh và tính học phí (Outbox + Idempotent consumer)
-autonumber
+skinparam linetype polyline
+skinparam shadowing false
 skinparam responseMessageBelowArrow true
+title Sequence - Điểm danh, Outbox và consumer idempotent (billing, tutor-service)
+autonumber
 
-actor "Giáo viên" as U
+actor "Gia sư" as U
 participant "API Gateway" as GW
-participant "Schedule & Attendance" as Sc
+participant "schedule-service" as Sc
 database "schedule_db" as ScDB
-participant "Outbox Relay" as Relay
+participant "Outbox relay\n(@tms/common)" as Relay
 queue "RabbitMQ\ntms.events" as MQ
-participant "Billing Service" as Bi
+participant "billing-service" as Bi
 database "billing_db" as BiDB
-participant "Academic Service" as Ac
-participant "Notification Service" as No
-actor "Phụ huynh" as P
+participant "tutor-service" as Tu
 
-U -> GW : PUT /sessions/{id}/attendance\n[{studentId, status}]
+U -> GW : PUT /sessions/{id}/attendance [{studentId, status}]
 GW -> Sc : forward
-Sc -> ScDB : SELECT session (status, tutor_id)
-alt Chưa đến giờ học / đã hủy / quá 48h sau giờ kết thúc
-  Sc --> GW : 409 Conflict
-  GW --> U : "Buổi học chưa mở hoặc đã khóa"
+alt Chưa tới giờ, đã hủy, quá 48 giờ sau giờ kết thúc
+  Sc --> U : 409
 else Hợp lệ
-  Sc -> ScDB : BEGIN
-  Sc -> ScDB : INSERT attendances
-  Sc -> ScDB : UPDATE session.status = COMPLETED
-  Sc -> ScDB : INSERT outbox_events (AttendanceRecorded x N,\nhoặc AttendanceCorrected cho dòng đổi trạng thái khi sửa)
-  Sc -> ScDB : COMMIT
-  Sc --> GW : 200 OK
-  GW --> U : "Đã lưu điểm danh"
+  Sc -> ScDB : BEGIN; attendances; session COMPLETED;\noutbox AttendanceRecorded x N (sửa: AttendanceCorrected)\n+ SessionChanged; COMMIT
+  Sc --> U : 200 "Đã lưu điểm danh"
 end
 
-== Outbox relay (poll mỗi 1s) ==
-Relay -> ScDB : SELECT outbox WHERE published_at IS NULL
-Relay -> MQ : publish AttendanceRecorded\n(routing key: attendance.recorded)
-MQ --> Relay : ack (publisher confirm)
-Relay -> ScDB : UPDATE published_at = now()
+== Outbox relay (poll mỗi giây) ==
+Relay -> ScDB : SELECT outbox chưa publish
+Relay -> MQ : publish (routing key attendance.recorded,\nsession.changed)
+MQ --> Relay : publisher confirm
+Relay -> ScDB : published_at = now()
 
-== Consumer: Billing ==
+== billing-service: học phí ==
 MQ -> Bi : AttendanceRecorded {eventId, sessionId,\nstudentId, classId, status, date}
-Bi -> BiDB : SELECT processed_events WHERE event_id
+Bi -> BiDB : processed_events có eventId?
 alt Đã xử lý (event gửi lại)
-  Bi --> MQ : ack (bỏ qua)
-else Chưa xử lý
-  Bi -> BiDB : SELECT fee_policies WHERE class_id
-  Bi -> BiDB : BEGIN
-  opt fee_type = PER_SESSION và (status ∈ {PRESENT, LATE}\nhoặc status = ABSENT và charge_absent)
-    Bi -> BiDB : UPSERT invoice DRAFT MONTHLY (student_id, period)
-    Bi -> BiDB : INSERT invoice_item (session_id, amount)
-    Bi -> BiDB : UPDATE invoice.total
+  Bi --> MQ : ack, bỏ qua
+else Chưa
+  Bi -> BiDB : BEGIN; fee_policies của tháng
+  opt PER_SESSION và (PRESENT / LATE hoặc ABSENT có charge_absent)
+    Bi -> BiDB : hóa đơn DRAFT tháng đó + invoice_item FEE
   end
-  Bi -> BiDB : INSERT processed_events(event_id)
-  Bi -> BiDB : COMMIT
+  Bi -> BiDB : session_attendance (cho tiền công);\nprocessed_events; COMMIT
   Bi --> MQ : ack
 end
 
-== Sửa điểm danh (<= 48h) sau khi hóa đơn đã chốt ==
-MQ -> Bi : AttendanceCorrected {sessionId, studentId,\noldStatus, newStatus}
-alt Hóa đơn chứa buổi này còn DRAFT
-  Bi -> BiDB : Thêm / xóa invoice_item trên hóa đơn DRAFT
+== billing-service: tiền công theo giờ ==
+MQ -> Bi : SessionChanged {startAt, endAt, tutorId}
+Bi -> BiDB : session_times (giờ theo lịch, gia sư của buổi);\ndòng WORK chưa chi được tính lại
+note right of Bi
+  amount = đơn giá giờ x phút theo lịch / 60
+  đơn giá: class_pay_overrides (đúng gia sư)
+  hoặc rank_rates theo tutor_ranks của tháng
+end note
+
+== tutor-service: tự phát hiện vi phạm ==
+MQ -> Tu : SessionChanged {startedAt, endedAt,\ncancelledAt, cancelledByRole, notesAt}
+Tu -> Tu : session_checks; chỉ xét buổi trong 7 ngày gần nhất
+opt Bắt đầu muộn từ 15 phút / kết thúc sớm / gia sư hủy
+  Tu -> Tu : tutor_violations (source_key UNIQUE:\nmỗi buổi, mỗi loại chỉ ghi một lần)
+end
+
+== Sửa điểm danh sau khi hóa đơn đã chốt ==
+MQ -> Bi : AttendanceCorrected {oldStatus, newStatus}
+alt Hóa đơn còn DRAFT
+  Bi -> BiDB : thêm / bỏ dòng phí
 else Hóa đơn đã ISSUED (bất biến, ADR-0002)
-  Bi -> BiDB : INSERT invoice_item type = ADJUSTMENT\n(adjusts_item_id) vào hóa đơn DRAFT kế tiếp
+  Bi -> BiDB : dòng ADJUSTMENT vào hóa đơn DRAFT kế tiếp
 end
-
-== Các consumer khác (song song) ==
-MQ -> Ac : AttendanceRecorded\n<i>(Academic: chỉ làm nếu còn thời gian)</i>
-Ac -> Ac : Tạo form nhận xét
-MQ -> No : AttendanceRecorded
-opt status = ABSENT
-  No -> P : SMS/Email "Con vắng buổi học hôm nay"
-end
-
-== Chốt hóa đơn cuối tháng ==
-Bi -> Bi : Cron 00:00 ngày 1
-Bi -> BiDB : UPDATE invoices DRAFT -> ISSUED\n+ INSERT outbox InvoiceIssued
-Bi -> MQ : publish InvoiceIssued (qua relay)
-MQ -> No : InvoiceIssued
-No -> P : Email hóa đơn tháng
-alt Gửi lỗi 3 lần
-  No -> MQ : nack -> Dead Letter Queue
-end
-
+note over MQ : Consumer lỗi: retry 5s -> 30s -> 2 phút,\nhết lượt -> tms.dlx (<service>.dlq)
 @enduml

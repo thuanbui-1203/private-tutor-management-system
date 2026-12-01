@@ -1,6 +1,6 @@
 # 11. Spec cấp độ (rank), mã định danh, tuyển dụng và vi phạm của gia sư
 
-> Trạng thái: chủ dự án chốt ngày 2026-12-01, thay toàn bộ bản nháp trước (13 rank, lên rank sau mỗi 25 buổi tốt). Làm theo 5 giai đoạn S1–S5 ở mục 9; **S1 xong** (mục 10), **S2 xong** (mục 11), **S3 xong** (mục 12), **S4 xong** (mục 13), **S5 xong** (mục 14). Nút Vào lớp / Bắt đầu / Kết thúc của gia sư và giờ hủy buổi (PR #109) là dữ liệu gốc để phát hiện bắt đầu muộn, kết thúc sớm.
+> Trạng thái: chủ dự án chốt ngày 2026-12-01, thay toàn bộ bản nháp trước (13 rank, lên rank sau mỗi 25 buổi tốt). Làm theo 5 giai đoạn S1–S5 ở mục 9; **S1 xong** (mục 10), **S2 xong** (mục 11), **S3 xong** (mục 12), **S4 xong** (mục 13), **S5 xong** (mục 14), **S6 xong** (mục 15), **S7 xong** (mục 16: tài liệu và sơ đồ của hệ thống mới). Nút Vào lớp / Bắt đầu / Kết thúc của gia sư và giờ hủy buổi (PR #109) là dữ liệu gốc để phát hiện bắt đầu muộn, kết thúc sớm.
 >
 > Thuật ngữ chuẩn nằm trong [GLOSSARY.md](../GLOSSARY.md). Mỗi tính năng mới ghi ba ý: **là gì**, **vì sao**, **người dùng được gì**.
 
@@ -94,6 +94,7 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 | **S4** (xong) | Vi phạm: tự phát hiện, ghi tay, giải trình, mức phạt và trừ lương tháng đó, cảnh báo cho thôi việc; menu "Vi phạm của tôi"; chuyển lớp (BR-CL-08); đơn giá riêng của lớp chỉ cho đúng gia sư được đặt giá |
 | **S5** (xong) | Hàng chờ lên rank tự xét điều kiện, Admin duyệt ("Duyệt Up Rank"); điều kiện lên cấp ở "Xem thông tin"; sửa sau rà soát S4 (billing nhận `ClassTutorChanged`, dòng công đi theo gia sư của buổi, tìm kiếm vi phạm của một gia sư) |
 | **S6** (xong) | Nghiệp vụ học sinh ↔ phụ huynh ([docs/hoc-sinh-phu-huynh.md](hoc-sinh-phu-huynh.md)): gia sư không sửa học sinh / phụ huynh; "Duyệt phụ huynh" (`PARENT_NOT_VERIFIED`); "Tôi tự thanh toán" (`PAYER_REQUIRED`); đăng ký học sinh hỏi mã của phụ huynh trước; phụ huynh chính mời phụ huynh thứ hai; đồng ý đề xuất khi lớp đã rời catalog (mục 15) |
+| **S7** (xong) | Tài liệu và sơ đồ của hệ thống mới: vẽ lại 9 sơ đồ PlantUML, thêm 5 sơ đồ luồng (tuyển dụng, vi phạm, lên cấp, trả công, gia đình), docs/README và các chỗ lỗi thời ở docs/01, 07, 08, 10 (mục 16) |
 
 ## 10. S1: các tính năng đã làm
 
@@ -360,3 +361,29 @@ Chi tiết nghiệp vụ, quyết định A1–A3, Q1–Q11 và test case ở [d
 - **Là gì**: `scripts/seed-demo.mjs` cho tài khoản Giáo vụ của seed duyệt từng phụ huynh tự đăng ký (`POST /parents/{id}/review`) ngay sau khi phụ huynh khai thông tin, trước khi ghi danh lớp có phí. Chạy lại an toàn (đã duyệt thì bỏ qua).
 - **Vì sao**: ghi danh có phí của seed cần phụ huynh đã duyệt.
 - **Người dùng được gì**: seed vẫn chạy như cũ; hàng chờ "Duyệt phụ huynh" của demo trống cho tới khi có phụ huynh mới đăng ký.
+
+## 16. S7: tài liệu và sơ đồ của hệ thống mới
+
+### 16.1 Vẽ lại toàn bộ sơ đồ PlantUML
+
+- **Là gì**: mọi sơ đồ trong `docs/diagrams` được viết lại theo code trên `main` sau S1–S6, nhãn tiếng Việt, gọi người dạy là "gia sư": use-case tách ba sơ đồ (khách và gia đình; gia sư; Giáo vụ, Admin và job định kỳ), kiến trúc 8 business service sau gateway kèm hạ tầng dùng chung, ERD gồm một sơ đồ tổng quan mọi database và sáu sơ đồ cột chính theo service (có `tutor_violations`, `recruitments`, `tutor_code_history`, `rank_rates`, `class_pay_overrides`, `session_times`, `parents.verification`...), activity một buổi học (Vào lớp / Bắt đầu / Kết thúc, điểm danh, nội dung buổi, xác nhận, học phí và tiền công theo giờ), lịch và hủy buổi (nghỉ có xin phép / hủy muộn), sequence đăng nhập, ghi danh (Saga, chặn người thanh toán, đơn giá riêng), Outbox (billing và tutor-service tự phát hiện vi phạm), và mười sơ đồ state (thêm Duyệt phụ huynh, hồ sơ gia sư + tuyển dụng, vi phạm, yêu cầu học, kỳ chi trả).
+- **Vì sao**: các sơ đồ cũ vẽ mô hình một gia sư độc lập trước khi có trung tâm, chưa có tutor-service, academic-service, audit-service, cấp độ, vi phạm.
+- **Người dùng được gì**: người đọc (giảng viên, thành viên nhóm, người tiếp quản) thấy đúng hệ thống đang chạy, mỗi luồng một ảnh trong `docs/diagrams/out`.
+
+### 16.2 Năm sơ đồ luồng mới
+
+- **Là gì**: `10-activity-tuyen-dung` (CV → email mời phỏng vấn + dạy thử → hai kết quả → nhận với mã `GS.C` hoặc từ chối), `11-activity-vi-pham` (tự phát hiện, ghi tay, giải trình, trừ lương tháng đó, cho thôi việc và chuyển lớp), `12-activity-len-rank` (bốn điều kiện, Duyệt Up Rank, đơn giá mới từ tháng sau), `13-activity-tra-cong` (đơn giá giờ, trang trả công theo lớp, kỳ chi trả), `14-activity-gia-dinh` (đăng ký học sinh, mã gia đình, Duyệt phụ huynh, `GUARDIAN_REQUIRED` / `PARENT_NOT_VERIFIED` / `PAYER_REQUIRED`, "Tôi tự thanh toán").
+- **Vì sao**: đây là các luồng mới của S1–S6, trước chỉ có chữ trong tài liệu này.
+- **Người dùng được gì**: mỗi quy tắc trong mục 1–8 có một hình đi từng bước, có làn (swimlane) cho từng người và từng service.
+
+### 16.3 Mũi tên thẳng
+
+- **Là gì**: activity và sequence luôn vẽ mũi tên thẳng. Use-case, kiến trúc, ERD và state dùng bố cục `smetana` (máy không có Graphviz), mọi file đặt `skinparam linetype polyline` vì smetana không vẽ được `ortho`; bố cục được sắp để ít đường nối: mỗi tác nhân tối đa 5 use case, kiến trúc nối theo nhóm (gateway → nhóm service → hạ tầng), ERD tách theo service.
+- **Vì sao**: chủ dự án yêu cầu mũi tên thẳng, luồng rõ từ trên xuống hoặc trái sang phải.
+- **Người dùng được gì**: sơ đồ đọc được khi in và khi chiếu.
+
+### 16.4 Tài liệu khớp hệ thống mới
+
+- **Là gì**: [docs/README](README.md) có mục lục đủ 01–11 và danh sách mọi sơ đồ kèm tên ảnh; docs/01 có bối cảnh trung tâm, ma trận quyền mới (tuyển dụng, vi phạm, Up Rank, Duyệt phụ huynh; gia sư không sửa học sinh, không xem doanh thu), mục 3.6b về gia sư và luồng chính cập nhật; docs/07 §6 và docs/08 C3, C10 ghi rõ tiền công theo giờ đã thay mức công theo buổi; docs/10 §5 có các trang mới theo vai trò.
+- **Vì sao**: các chỗ đó còn mô tả hệ thống trước S1–S6.
+- **Người dùng được gì**: tài liệu và sơ đồ nói cùng một điều với app.

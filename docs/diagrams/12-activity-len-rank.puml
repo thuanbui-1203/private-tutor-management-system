@@ -1,0 +1,79 @@
+' Activity diagram - Duyệt Up Rank: tự xét điều kiện, Admin duyệt (docs/11 §6, S5).
+' Activity diagram không dùng Graphviz: mũi tên luôn thẳng.
+
+@startuml 12-activity-len-rank
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+skinparam ActivityBackgroundColor #F5F9FF
+skinparam ActivityBorderColor #3A6EA5
+title Activity - Duyệt Up Rank (C -> TC -> TT)
+
+|Admin|
+start
+:Mở "Duyệt Up Rank" (/admin/uprank):
+lọc Đủ / Chưa đủ điều kiện, tìm theo mã, tên, SĐT, email;
+
+|tutor-service|
+:Lấy gia sư đã nhận, đang VERIFIED, cấp C hoặc TC;
+:Khoảng xét = từ lần đổi cấp gần nhất
+(rank_changed_at, hoặc ngày nhận) tới hôm nay;
+:upRankEligibility (hàm thuần, @tms/contracts)
+trên bản sao tutor_sessions, session_checks,
+tutor_ratings, tutor_violations;
+split
+  :Thâm niên: ≥ 3 tháng (C -> TC)
+  hoặc ≥ 4 tháng (TC -> TT);
+split again
+  :Đánh giá đã duyệt: trung bình ≥ 4,5
+  và ít nhất 5 đánh giá (chỉ chấm sao vẫn tính);
+split again
+  :Vi phạm = 0 (không tính vi phạm được chấp nhận
+  giải trình và lần nghỉ có phép miễn phí);
+split again
+  :Trách nhiệm: mọi buổi đã kết thúc quá 24 giờ
+  có điểm danh, nội dung buổi, không chấm bài trễ;
+end split
+:Trả danh sách, người đủ điều kiện trước,
+kèm mã hiện tại và mã mới, nhận xét trong khoảng xét;
+
+|Admin|
+:Xem thẻ của gia sư (bốn điều kiện Đạt / Chưa đạt kèm số),
+"Xem thông tin" nếu cần;
+if (Đủ điều kiện?) then (có)
+  :Bấm "Duyệt Up Rank";
+  |tutor-service|
+  if (Xét lại ngay lúc đó vẫn đủ\nvà cấp chưa đổi?) then (có)
+    :Lên một cấp, chỉ đổi tiền tố mã
+    (GS.C.26123 -> GS.TC.26123);
+    :Ghi tutor_code_history (RANK_UP, lý do "Duyệt Up Rank",
+    pay_from = tháng sau), rank_changed_at = hôm nay;
+    :Phát TutorRankChanged (effectiveFrom = tháng sau)
+    và TutorContactChanged (mã mới);
+    fork
+      |billing-service|
+      :tutor_ranks: đơn giá cấp mới từ tháng sau
+      (70.000 hoặc 85.000 VND/giờ), không tính lại
+      tháng trước, lớp có đơn giá riêng giữ nguyên;
+    fork again
+      |identity-service|
+      :Cập nhật mã trên tài khoản
+      (cột "Mã định danh");
+    end fork
+    stop
+  else (không)
+    :409 NOT_ELIGIBLE hoặc RANK_CHANGED
+    (hai Admin duyệt cùng lúc chỉ lên một cấp);
+    stop
+  endif
+else (chưa)
+  :Nút "Duyệt Up Rank" bị tắt, vẫn có thể
+  "Lên rank" bằng tay ở "Xem thông tin";
+  stop
+endif
+
+legend right
+  Cấp độ không bao giờ giảm. Đã ở TT -> 409 TOP_RANK.
+  Giáo vụ không có màn này (dữ liệu tiền công).
+endlegend
+@enduml
