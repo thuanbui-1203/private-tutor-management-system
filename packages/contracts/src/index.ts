@@ -5,3 +5,4 @@ export * from './messaging';
 export * from './primitives';
 export * from './audit';
 export * from './provinces';
+export * from './rank';

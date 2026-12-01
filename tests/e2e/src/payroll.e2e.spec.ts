@@ -2,26 +2,15 @@
  * Payroll (docs/07 §6) against the real stack: Attendance travels through RabbitMQ to billing,
  * the owner pays one QR, and the money is split between the Tutors.
  */
-import {
-  anonymous,
-  eventually,
-  hook,
-  newClass,
-  newStudent,
-  newTutor,
-  withClaims,
-  type Client,
-} from './support';
+import { anonymous, eventually, hook, newClass, newStudent, newTutor, withClaims } from './support';
 
 const GATEWAY = process.env.E2E_GATEWAY ?? 'http://127.0.0.1:28080/api';
 
+/** Rank C (docs/11 §1): 50.000 VND / hour × the 15-minute Sessions below. */
+const PER_SESSION = 12_500;
+
 /** A Tutor with a bank account who taught `n` Sessions, each attended by `status`. */
-async function taught(
-  admin: Client,
-  rate: number,
-  statuses: ('PRESENT' | 'ABSENT')[],
-  accountNumber: string,
-) {
+async function taught(statuses: ('PRESENT' | 'ABSENT')[], accountNumber: string) {
   const tutor = await newTutor();
   const id = (await tutor.get('/users/me')).body.id as string;
   const student = await newStudent(tutor);
@@ -38,7 +27,6 @@ async function taught(
     policyVersion: '2026-11-29',
   });
   expect(account.status).toBe(200);
-  expect((await admin.put(`/billing/payroll/rates/${cls.id}`, { amount: rate })).status).toBe(200);
 
   let period = '';
   for (const [i, status] of statuses.entries()) {
@@ -83,8 +71,8 @@ async function taught(
 describe('End-to-end: payroll split', () => {
   test('one scanned payment is split between Tutors by valid work; an empty Session is not paid', async () => {
     const { client: admin } = await withClaims('ADMIN');
-    const a = await taught(admin, 150_000, ['PRESENT', 'PRESENT'], '11112222');
-    const b = await taught(admin, 200_000, ['PRESENT', 'ABSENT'], '33334444');
+    const a = await taught(['PRESENT', 'PRESENT'], '11112222');
+    const b = await taught(['PRESENT', 'ABSENT'], '33334444');
 
     // A Tutor cannot run payrolls, and nobody can without signing in.
     expect((await a.tutor.post('/billing/payroll/runs', { period: a.period })).status).toBe(403);
@@ -92,7 +80,7 @@ describe('End-to-end: payroll split', () => {
 
     const run = await admin.post('/billing/payroll/runs', { period: a.period });
     expect(run.status).toBe(201);
-    expect(run.body.total).toBe(2 * 150_000 + 200_000);
+    expect(run.body.total).toBe(3 * PER_SESSION);
 
     const approved = await admin.post(`/billing/payroll/runs/${run.body.id}/approve`);
     expect(approved.status).toBe(200);
@@ -107,13 +95,13 @@ describe('End-to-end: payroll split', () => {
     expect(pay.status).toBe(200);
 
     const done = await admin.get(`/billing/payroll/runs/${run.body.id}`);
-    expect(done.body).toMatchObject({ status: 'COMPLETED', received: 500_000 });
+    expect(done.body).toMatchObject({ status: 'COMPLETED', received: 3 * PER_SESSION });
     const share = (id: string) =>
       (done.body.payouts as { tutorId: string; amount: number; status: string }[]).find(
         (p) => p.tutorId === id,
       );
-    expect(share(a.id)).toMatchObject({ amount: 300_000, status: 'PAID' });
-    expect(share(b.id)).toMatchObject({ amount: 200_000, status: 'PAID' });
+    expect(share(a.id)).toMatchObject({ amount: 2 * PER_SESSION, status: 'PAID' });
+    expect(share(b.id)).toMatchObject({ amount: PER_SESSION, status: 'PAID' });
 
     const work = await b.tutor.get(`/billing/payroll/work?period=${b.period}`);
     expect(work.body.map((w: { status: string }) => w.status).sort()).toEqual([

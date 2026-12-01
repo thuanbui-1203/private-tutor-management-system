@@ -222,17 +222,19 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
     ]);
   });
 
-  it('backfills match pay: a live match without a trial waits for an Admin, a trial keeps its rate', async () => {
+  it('match pay of before docs/11 S2 (per session) is cleared: the rank applies until an Admin types an hourly rate', async () => {
     const rows = (
       await env.db.query(
         'SELECT id, pay_rate, pay_rate_set_by FROM learning_matches WHERE id = ANY($1) ORDER BY pay_rate NULLS FIRST',
         [[oldMatches.live, oldMatches.trialled]],
       )
     ).rows;
-    expect(rows).toEqual([
-      { id: oldMatches.live, pay_rate: null, pay_rate_set_by: null },
-      { id: oldMatches.trialled, pay_rate: 160000, pay_rate_set_by: oldMatches.proposer },
-    ]);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { id: oldMatches.live, pay_rate: null, pay_rate_set_by: null },
+        { id: oldMatches.trialled, pay_rate: null, pay_rate_set_by: null },
+      ]),
+    );
   });
 
   it('scenario 2: form → proposals → choice → free trial → assessment → switch → enrolled', async () => {
@@ -354,9 +356,8 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
     await http().get(`/learning-requests/${id}`).set(tutorB).expect(404);
     expect((await http().get('/learning-requests').set(tutorB).expect(200)).body).toEqual([]);
 
-    // No trial before an Admin sets the chosen Tutor's pay; Staff cannot set it.
+    // Only an Admin sets the hourly pay of the assignment; a trial needs none (docs/11 §1).
     await act(tutorA, id, 'trial').expect(403);
-    expect((await act(staff, id, 'trial').expect(409)).body.code).toBe('PAY_RATE_REQUIRED');
     const payRate = (who: Headers, matchId: string, amount: number) =>
       http()
         .put(`/learning-requests/${id}/matches/${matchId}/pay-rate`)
@@ -375,7 +376,7 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
       (await http().get(`/learning-requests/${id}`).set(tutorA).expect(200)).body.match,
     ).toMatchObject({ payRate: 180_000 });
 
-    // The free trial: a TRIAL Class, the Student in it, the Admin's pay on ClassCreated.
+    // The free trial: a TRIAL Class, the Student in it; paid at the rank's rate in billing.
     const trial = await act(staff, id, 'trial').expect(200);
     expect(trial.body.status).toBe('TRIAL_SCHEDULED');
     const trialClassId = trial.body.matches[0].trialClassId as string;
@@ -392,15 +393,11 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
       feeAmount: 0,
       chargeAbsent: false,
     });
-    expect(await outbox('ClassCreated', trialClassId)).toEqual([
-      expect.objectContaining({
-        kind: 'TRIAL',
-        feeAmount: 0,
-        trialPay: { amount: 180_000, setBy: admin['x-user-id'] },
-      }),
-    ]);
-    // Its rate now lives in billing: no more changes here.
-    await payRate(admin, matchA.id, 190_000).expect(409);
+    const [created] = await outbox('ClassCreated', trialClassId);
+    expect(created).toMatchObject({ kind: 'TRIAL', feeAmount: 0 });
+    expect(created).not.toHaveProperty('trialPay');
+    // The Admin may still change the hourly pay until the Student joins a Class.
+    await payRate(admin, matchA.id, 190_000).expect(200);
     expect(await outbox('StudentEnrolled', trialClassId)).toEqual([
       expect.objectContaining({ studentId: f.studentId, status: 'ACTIVE', classKind: 'TRIAL' }),
     ]);
@@ -495,6 +492,14 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
     expect((await prisma().class.findUniqueOrThrow({ where: { id: trialC } })).status).toBe(
       'CLOSED',
     );
+    // The Admin's hourly pay of the assignment becomes the Class's (docs/11 §1).
+    expect(await outbox('ClassPayRateSet', classOfC.id)).toEqual([
+      expect.objectContaining({
+        tutorId: tutorC['x-user-id'],
+        ratePerHour: 190_000,
+        setBy: admin['x-user-id'],
+      }),
+    ]);
     await act(f.primary, id, 'cancel', { reason: 'đổi ý' }).expect(409);
 
     // Every step: who did it and when.

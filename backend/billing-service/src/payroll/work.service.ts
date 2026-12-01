@@ -1,29 +1,19 @@
-import { Injectable } from '@nestjs/common';
-import {
-  currentPeriod,
-  nextPeriod,
-  periodOf,
-  recordChange,
-  todayInVietnam,
-  type AuthUser,
-  type SqlExecutor,
-} from '@tms/common';
-import type { AttendanceStatus } from '@tms/contracts';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { Messaging, periodOf, todayInVietnam, type AuthUser, type SqlExecutor } from '@tms/common';
+import type { AttendanceStatus, EventEnvelope } from '@tms/contracts';
 import type { Prisma, ReviewStatus, WorkItem } from '../generated/prisma/client';
-import { CopiesService, NotYetKnownError, RATE_FROM_THE_START } from '../copies/copies.service';
+import { CopiesService, NotYetKnownError } from '../copies/copies.service';
 import { dateOnly, day } from '../invoices/ledger.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type Tx = Prisma.TransactionClient;
 export const exec = (tx: Tx) => tx as unknown as SqlExecutor;
+const asTx = (tx: SqlExecutor) => tx as unknown as Tx;
 
 /** Advisory lock: changes to work share it, taking items into a run holds it alone. */
 const PAYROLL_LOCK = 7061;
 export const lockExclusive = (tx: Tx) =>
   tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(${PAYROLL_LOCK})`);
-
-/** Effective period of a Class's first rate: before any Session. */
-const FROM_THE_START = RATE_FROM_THE_START;
 
 /** Attendance can still be corrected this long after the Session (BR-SC-03). */
 const editWindowHours = () => Number(process.env.ATTENDANCE_EDIT_WINDOW_HOURS || 48);
@@ -82,20 +72,52 @@ export function workStatus(
   return review === 'CLEARED' ? 'ELIGIBLE' : 'AWAITING_CONFIRMATION';
 }
 
+/** Legacy work (before docs/11 S2): a rate per Session. */
 const payFor = (attended: boolean, rate: number | null) =>
   rate === null ? null : attended ? rate : 0;
 
 /**
- * Pay for teaching (docs/07 §6): one WorkItem per Session, worth the Class's rate when at least
- * one Student came (PRESENT or LATE) and nothing when nobody did. Once an item is in a run it
- * is never edited; a later change becomes an ADJUSTMENT for the next run (as ADR-0002).
+ * What a Session is worth by the hour (docs/11 §1): rate × scheduled minutes / 60, rounded to the
+ * đồng; 0 when nobody came; null while the Session's length is unknown.
+ */
+export const hourlyPay = (attended: boolean, rate: number, minutes: number | null) =>
+  !attended ? 0 : minutes === null ? null : Math.round((rate * minutes) / 60);
+
+/** What an item is worth for this attendance, by its own rule (hourly or legacy). */
+const worth = (i: Pick<WorkItem, 'hourly' | 'rate' | 'minutes'>, attended: boolean) =>
+  i.hourly && i.rate !== null ? hourlyPay(attended, i.rate, i.minutes) : payFor(attended, i.rate);
+
+/** The rate of a Session: the Class's override, else the Tutor's rank's in that month. */
+export interface Pricing {
+  rate: number;
+  rateSource: 'RANK' | 'OVERRIDE';
+  /** The Tutor's rank that month (also when an override applies). */
+  rank: string;
+}
+
+/** Every hired Tutor starts at C (docs/11 §1): no TutorRankChanged yet means C. */
+const FIRST_RANK = 'C';
+
+/**
+ * Pay for teaching (docs/07 §6, docs/11 §1): one WorkItem per Session, worth its hourly rate ×
+ * its scheduled hours when at least one Student came (PRESENT or LATE) and nothing when nobody
+ * did. The rate is the Class's override if an Admin gave one, else the Tutor's rank's in the
+ * month of the Session. Once an item is in a run it is never edited; a later change becomes an
+ * ADJUSTMENT for the next run (as ADR-0002).
  */
 @Injectable()
-export class WorkService {
+export class WorkService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly copies: CopiesService,
+    private readonly messaging: Messaging,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.messaging.subscribe('SessionChanged', (e, tx) => this.onSessionTimes(asTx(tx), e));
+    await this.messaging.subscribe('TutorRankChanged', (e, tx) => this.onRankChanged(asTx(tx), e));
+    await this.messaging.subscribe('ClassPayRateSet', (e, tx) => this.onClassRate(asTx(tx), e));
+  }
 
   /** AttendanceRecorded / AttendanceCorrected, in the consumer's transaction. */
   async onAttendance(tx: Tx, a: AttendanceWork): Promise<void> {
@@ -155,7 +177,8 @@ export class WorkService {
       const period = periodOf(s.date);
       const policy = await this.copies.policyFor(tx, s.classId, period);
       if (!policy) throw new NotYetKnownError(`class ${s.classId} is not copied yet`);
-      const rate = await this.rateFor(tx, s.classId, period);
+      const pricing = await this.pricing(tx, s.classId, policy.tutorId, s.date);
+      const minutes = await this.minutesOf(tx, s.sessionId);
       await tx.workItem.create({
         data: {
           kind: 'WORK',
@@ -165,8 +188,10 @@ export class WorkService {
           date: day(s.date),
           period,
           attended,
-          rate,
-          amount: payFor(attended, rate),
+          hourly: true,
+          minutes,
+          ...pricing,
+          amount: hourlyPay(attended, pricing.rate, minutes),
         },
       });
       return;
@@ -175,7 +200,9 @@ export class WorkService {
     if (work.payoutId === null) {
       await tx.workItem.update({
         where: { id: work.id },
-        data: { attended, amount: payFor(attended, work.rate) },
+        data: work.hourly
+          ? await this.priced(tx, work, attended)
+          : { attended, amount: payFor(attended, work.rate) },
       });
       return;
     }
@@ -184,7 +211,7 @@ export class WorkService {
     const settled = items
       .filter((i) => i.payoutId !== null)
       .reduce((sum, i) => sum + (i.amount ?? 0), 0);
-    const delta = (payFor(attended, work.rate) ?? 0) - settled;
+    const delta = (worth(work, attended) ?? 0) - settled;
     const open = items.find((i) => i.kind === 'ADJUSTMENT' && i.payoutId === null);
     if (delta === 0) {
       if (open) await tx.workItem.delete({ where: { id: open.id } });
@@ -201,61 +228,124 @@ export class WorkService {
           period: work.period,
           attended,
           rate: work.rate,
+          hourly: work.hourly,
+          minutes: work.minutes,
+          rateSource: work.rateSource,
+          rank: work.rank,
           amount: delta,
         },
       });
     }
   }
 
-  // ---------------------------------------------------------------- rates
+  // ---------------------------------------------------------------- rates (docs/11 §1)
 
-  private async rateFor(tx: Tx, classId: string, period: string): Promise<number | null> {
-    const row = await tx.payRate.findFirst({
-      where: { classId, effectiveFrom: { lte: period } },
+  /** The Tutor's rank in `period`: the latest one paid from that month or before (else C). */
+  async rankIn(db: Tx | PrismaService, tutorId: string, period: string): Promise<string> {
+    const row = await db.tutorRankCopy.findFirst({
+      where: { tutorId, effectiveFrom: { lte: period } },
       orderBy: { effectiveFrom: 'desc' },
     });
-    return row?.amount ?? null;
+    return row?.rank ?? FIRST_RANK;
   }
 
-  rates() {
-    return this.prisma.payRate.findMany({
-      orderBy: [{ classId: 'asc' }, { effectiveFrom: 'asc' }],
-      select: { classId: true, effectiveFrom: true, amount: true },
+  /** The hourly rate of a Session of `classId` taught by `tutorId` on `date` (YYYY-MM-DD). */
+  async pricing(db: Tx | PrismaService, classId: string, tutorId: string, date: string) {
+    const period = periodOf(date);
+    const rank = await this.rankIn(db, tutorId, period);
+    const override = await db.classPayOverride.findFirst({
+      where: { classId, effectiveFrom: { lte: day(date) } },
+      orderBy: { effectiveFrom: 'desc' },
     });
+    if (override) return { rate: override.ratePerHour, rateSource: 'OVERRIDE', rank } as Pricing;
+    const rate = await db.rankRate.findFirst({
+      where: { rank, effectiveFrom: { lte: period } },
+      orderBy: { effectiveFrom: 'desc' },
+    });
+    if (!rate) throw new Error(`no rate for rank ${rank} in ${period}`);
+    return { rate: rate.amount, rateSource: 'RANK', rank } as Pricing;
+  }
+
+  /** The scheduled length of a Session in minutes, or null until SessionChanged brought it. */
+  async minutesOf(db: Tx | PrismaService, sessionId: string): Promise<number | null> {
+    const t = await db.sessionTime.findUnique({ where: { sessionId } });
+    return t ? Math.round((t.endsAt.getTime() - t.startsAt.getTime()) / 60_000) : null;
+  }
+
+  /** An open hourly WORK item valued again from the current facts. */
+  private async priced(tx: Tx, w: WorkItem, attended = w.attended) {
+    const pricing = await this.pricing(tx, w.classId, w.tutorId, dateOnly(w.date));
+    const minutes = await this.minutesOf(tx, w.sessionId);
+    return { attended, minutes, ...pricing, amount: hourlyPay(attended, pricing.rate, minutes) };
   }
 
   /**
-   * The first rate of a Class also covers Sessions already taught without one. Later changes
-   * start next month, so they never change what was already taught (as BR-CL-04).
+   * Values again the open hourly WORK items `where` selects (not in a run: earned pay that was
+   * paid never changes). Run when a fact arrives that may come after the attendance: the
+   * Session's length, a rank, a Class's override.
    */
-  async setRate(actor: AuthUser, classId: string, amount: number, now = new Date()) {
-    return this.prisma.$transaction(async (tx) => {
-      await lockExclusive(tx);
-      const first = !(await tx.payRate.findFirst({ where: { classId } }));
-      const effectiveFrom = first ? FROM_THE_START : nextPeriod(currentPeriod(now));
-      const key = { classId_effectiveFrom: { classId, effectiveFrom } };
-      const before = await tx.payRate.findUnique({ where: key });
-      const saved = await tx.payRate.upsert({
-        where: key,
-        create: { classId, effectiveFrom, amount, setBy: actor.id },
-        update: { amount, setBy: actor.id },
-      });
-      for (const w of await tx.workItem.findMany({ where: { classId, rate: null } })) {
-        const rate = await this.rateFor(tx, classId, w.period);
-        await tx.workItem.update({
-          where: { id: w.id },
-          data: { rate, amount: payFor(w.attended, rate) },
-        });
-      }
-      await recordChange(exec(tx), {
-        action: 'pay-rate.set',
-        entityType: 'PayRate',
-        entityId: classId,
-        before,
-        after: saved,
-      });
-      return { classId, effectiveFrom, amount };
+  private async reprice(tx: Tx, where: Prisma.WorkItemWhereInput) {
+    await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock_shared(${PAYROLL_LOCK})`);
+    const open = await tx.workItem.findMany({
+      where: { ...where, kind: 'WORK', hourly: true, payoutId: null },
     });
+    for (const w of open) {
+      await tx.workItem.update({ where: { id: w.id }, data: await this.priced(tx, w) });
+    }
+  }
+
+  /** SessionChanged: keeps the scheduled start and end; the newest event wins. */
+  async onSessionTimes(tx: Tx, e: Pick<EventEnvelope<'SessionChanged'>, 'data' | 'occurredAt'>) {
+    const { sessionId, classId, startAt, endAt } = e.data;
+    await tx.$executeRawUnsafe(
+      `INSERT INTO session_times (session_id, class_id, starts_at, ends_at, changed_at)
+       VALUES ($1::uuid, $2::uuid, $3::timestamptz, $4::timestamptz, $5::timestamptz)
+       ON CONFLICT (session_id) DO UPDATE
+         SET starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
+             changed_at = EXCLUDED.changed_at
+         WHERE session_times.changed_at <= EXCLUDED.changed_at`,
+      sessionId,
+      classId,
+      startAt,
+      endAt,
+      e.occurredAt,
+    );
+    await this.reprice(tx, { sessionId });
+  }
+
+  /** TutorRankChanged: the new rank pays from `effectiveFrom` on, never before. */
+  async onRankChanged(tx: Tx, e: Pick<EventEnvelope<'TutorRankChanged'>, 'data' | 'occurredAt'>) {
+    const { tutorId, to, code, effectiveFrom } = e.data;
+    await tx.$executeRawUnsafe(
+      `INSERT INTO tutor_ranks (tutor_id, effective_from, rank, code, changed_at)
+       VALUES ($1::uuid, $2, $3, $4, $5::timestamptz)
+       ON CONFLICT (tutor_id, effective_from) DO UPDATE
+         SET rank = EXCLUDED.rank, code = EXCLUDED.code, changed_at = EXCLUDED.changed_at
+         WHERE tutor_ranks.changed_at <= EXCLUDED.changed_at`,
+      tutorId,
+      effectiveFrom,
+      to,
+      code,
+      e.occurredAt,
+    );
+    await this.reprice(tx, { tutorId, period: { gte: effectiveFrom } });
+  }
+
+  /** ClassPayRateSet: the Class's own hourly rate from `effectiveFrom` (a date) on. */
+  async onClassRate(tx: Tx, e: Pick<EventEnvelope<'ClassPayRateSet'>, 'data'>) {
+    const { classId, tutorId, ratePerHour, setBy, effectiveFrom } = e.data;
+    await tx.$executeRawUnsafe(
+      `INSERT INTO class_pay_overrides (class_id, effective_from, tutor_id, rate_per_hour, set_by)
+       VALUES ($1::uuid, $2::date, $3::uuid, $4, $5::uuid)
+       ON CONFLICT (class_id, effective_from) DO UPDATE
+         SET rate_per_hour = EXCLUDED.rate_per_hour, set_by = EXCLUDED.set_by`,
+      classId,
+      effectiveFrom,
+      tutorId,
+      ratePerHour,
+      setBy,
+    );
+    await this.reprice(tx, { classId, date: { gte: day(effectiveFrom) } });
   }
 
   // ---------------------------------------------------------------- views
@@ -283,6 +373,10 @@ export class WorkService {
       tutorId: i.tutorId,
       date: dateOnly(i.date),
       attended: i.attended,
+      hourly: i.hourly,
+      rate: i.rate,
+      minutes: i.minutes,
+      rateSource: i.rateSource,
       amount: i.amount,
       status: workStatus(i, i.payout?.status, locked, reviews.get(i.sessionId)),
     }));

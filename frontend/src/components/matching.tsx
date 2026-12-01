@@ -7,6 +7,7 @@
 import { formatPhone } from '@/components/contact-fields';
 import { ListToolbar, SearchBox, useDebounced } from '@/components/search-box';
 import { CurrencyInput } from '@/components/currency-input';
+import { RANK_LABEL, RANK_RATE_PER_HOUR } from '@/lib/tutors';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -720,15 +721,16 @@ export function MatchingQueuePage() {
 // ---------------------------------------------------------------- centre: one request
 
 /**
- * Pick 1–3 VERIFIED Tutors from the directory. Only an Admin gives the pay of the assignment
- * (P0: Staff never set pay); left blank, it is set before the trial.
+ * Pick 1–3 VERIFIED Tutors from the directory, each shown "<Tên> - <Cấp độ> - <Môn>". Only an
+ * Admin gives the hourly pay of the assignment (P0: Staff never set pay): prefilled with the
+ * Tutor's rank rate (docs/11 §1); only a changed amount is sent and becomes the Class's own rate.
  */
 function ProposeForm({ r, onDone }: { r: LearningRequestView; onDone: (m: string) => void }) {
   const isAdmin = useAuth().session?.role === 'ADMIN';
   const [subject, setSubject] = useState(r.subject ?? '');
-  const [picked, setPicked] = useState<Record<string, { payRate: string; note: string }>>(
-    r.tutorId ? { [r.tutorId]: { payRate: '', note: '' } } : {},
-  );
+  const [picked, setPicked] = useState<
+    Record<string, { payRate: string; rankRate: string; note: string }>
+  >(r.tutorId ? { [r.tutorId]: { payRate: '', rankRate: '', note: '' } } : {});
   const [error, setError] = useState('');
   const directory = useLoad(
     () =>
@@ -742,6 +744,16 @@ function ProposeForm({ r, onDone }: { r: LearningRequestView; onDone: (m: string
         .then((p) => p.items),
     [subject, r.grade],
   );
+  const rankRateOf = (t: Pick<DirectoryTutor, 'rank'>) => String(RANK_RATE_PER_HOUR[t.rank ?? 'C']);
+  // The Tutor the family asked for is ticked from the start; their rate once their rank is known.
+  const asked = directory.data?.find((t) => t.tutorId === r.tutorId);
+  if (asked && picked[asked.tutorId]?.rankRate === '') {
+    const rate = rankRateOf(asked);
+    setPicked((all) => ({
+      ...all,
+      [asked.tutorId]: { ...all[asked.tutorId], payRate: rate, rankRate: rate },
+    }));
+  }
   const ids = Object.keys(picked);
   return (
     <section className="card stack" aria-label="Đề xuất gia sư">
@@ -759,6 +771,11 @@ function ProposeForm({ r, onDone }: { r: LearningRequestView; onDone: (m: string
               {tutors.map((t) => {
                 const p = picked[t.tutorId];
                 const name = t.displayName ?? 'Gia sư';
+                const label = [
+                  name,
+                  RANK_LABEL[t.rank ?? 'C'],
+                  t.subjects.map((s) => s.subject).join(', ') || '—',
+                ].join(' - ');
                 return (
                   <li key={t.tutorId} className="row">
                     <label className="row">
@@ -769,22 +786,26 @@ function ProposeForm({ r, onDone }: { r: LearningRequestView; onDone: (m: string
                         onChange={(e) =>
                           setPicked((all) => {
                             const next = { ...all };
-                            if (e.target.checked) next[t.tutorId] = { payRate: '', note: '' };
+                            if (e.target.checked)
+                              next[t.tutorId] = {
+                                payRate: rankRateOf(t),
+                                rankRate: rankRateOf(t),
+                                note: '',
+                              };
                             else delete next[t.tutorId];
                             return next;
                           })
                         }
                       />
-                      {name}
-                      <span className="hint">
-                        {t.subjects.map((s) => s.subject).join(', ')} · {t.stats.sessionsTaught}{' '}
-                        buổi đã dạy
-                      </span>
+                      {label}
                     </label>
                     {p && (
                       <>
                         {isAdmin && (
-                          <Field label={`Đơn giá công mỗi buổi – ${name}`}>
+                          <Field
+                            label={`Đơn giá công (VND/giờ) – ${name}`}
+                            hint="Theo cấp độ của gia sư; sửa thì thành đơn giá riêng của lớp này"
+                          >
                             <CurrencyInput
                               value={p.payRate}
                               onValueChange={(v) =>
@@ -817,7 +838,9 @@ function ProposeForm({ r, onDone }: { r: LearningRequestView; onDone: (m: string
           )
         }
       </Loaded>
-      {!isAdmin && <p className="hint">Admin đặt đơn giá công của gia sư trước khi xếp học thử.</p>}
+      {!isAdmin && (
+        <p className="hint">Gia sư được trả công theo cấp độ; Admin có thể đặt đơn giá riêng.</p>
+      )}
       <ActionButton
         disabled={
           ids.length === 0 ||
@@ -829,8 +852,11 @@ function ProposeForm({ r, onDone }: { r: LearningRequestView; onDone: (m: string
             await api.post(`/learning-requests/${r.id}/matches`, {
               tutors: ids.map((tutorId) => ({
                 tutorId,
+                // Only an amount the Admin changed: otherwise the Class follows the rank.
                 payRate:
-                  isAdmin && picked[tutorId].payRate !== ''
+                  isAdmin &&
+                  picked[tutorId].payRate !== '' &&
+                  picked[tutorId].payRate !== picked[tutorId].rankRate
                     ? Number(picked[tutorId].payRate)
                     : undefined,
                 note: picked[tutorId].note.trim() || undefined,
@@ -848,7 +874,7 @@ function ProposeForm({ r, onDone }: { r: LearningRequestView; onDone: (m: string
   );
 }
 
-/** Admin only: the pay of one proposal before its trial (C3; P0: Staff never set pay). */
+/** Admin only: the hourly pay of one proposal, until the Student joins a Class (docs/11 §1). */
 function PayRateForm({
   requestId,
   m,
@@ -864,7 +890,7 @@ function PayRateForm({
   const [error, setError] = useState('');
   return (
     <div className="row" role="group" aria-label={`Đặt đơn giá công – ${name}`}>
-      <Field label={`Đơn giá công mỗi buổi – ${name}`}>
+      <Field label={`Đơn giá công (VND/giờ) – ${name}`}>
         <CurrencyInput value={value} onValueChange={setValue} />
       </Field>
       <ActionButton
@@ -1122,17 +1148,17 @@ export function MatchingRequestPage({ id }: { id: string }) {
                       </div>
                       {m.payRate != null ? (
                         <div className="hint">
-                          Đơn giá công: <Money value={m.payRate} /> / buổi (cả buổi học thử)
+                          Đơn giá công riêng: <Money value={m.payRate} /> / giờ (lớp chính thức; học
+                          thử trả theo cấp độ)
                         </div>
                       ) : (
                         ['PROPOSED', 'CHOSEN'].includes(m.status) && (
-                          <div className="hint">Chưa có đơn giá công: chờ Admin đặt.</div>
+                          <div className="hint">Đơn giá công theo cấp độ của gia sư.</div>
                         )
                       )}
                       {isAdmin &&
-                        r.status === 'PROPOSED' &&
-                        ['PROPOSED', 'CHOSEN'].includes(m.status) &&
-                        !m.trialClassId && (
+                        ['PROPOSED', 'TRIAL_SCHEDULED', 'TRIAL_DONE'].includes(r.status) &&
+                        ['PROPOSED', 'CHOSEN'].includes(m.status) && (
                           <PayRateForm
                             requestId={r.id}
                             m={m}
@@ -1177,13 +1203,7 @@ export function MatchingRequestPage({ id }: { id: string }) {
 
               {r.status === 'PROPOSED' && chosen && (
                 <>
-                  {chosen.payRate == null && (
-                    <Notice tone="info">
-                      Admin cần đặt đơn giá công của gia sư đã chọn trước khi xếp học thử.
-                    </Notice>
-                  )}
                   <ActionButton
-                    disabled={chosen.payRate == null}
                     onClick={() =>
                       act('trial', {}, 'Đã tạo lớp học thử miễn phí. Thêm 1–2 buổi học thử.')
                     }
@@ -1335,10 +1355,11 @@ export function TutorRequestsPage() {
                     Đơn giá công:{' '}
                     {r.match.payRate != null ? (
                       <>
-                        <Money value={r.match.payRate} /> / buổi
+                        <Money value={r.match.payRate} /> / giờ (lớp chính thức; học thử theo cấp
+                        độ)
                       </>
                     ) : (
-                      'trung tâm chưa đặt'
+                      'theo cấp độ của bạn (VND/giờ)'
                     )}
                   </div>
                   {r.match.note && <div className="hint">Giáo vụ: {r.match.note}</div>}

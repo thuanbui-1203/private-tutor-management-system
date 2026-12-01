@@ -101,7 +101,7 @@ describe('cross-field rules', () => {
     expect(() => createEvent('StudentEnrolled', data, meta)).not.toThrow();
   });
 
-  it('accepts a free TRIAL class carrying the match pay (docs/08 C3)', () => {
+  it('accepts a free TRIAL class; a trialPay of an older event is dropped (docs/11 §1)', () => {
     const data = {
       ...validData.ClassCreated,
       kind: 'TRIAL',
@@ -109,14 +109,25 @@ describe('cross-field rules', () => {
       chargeAbsent: false,
       trialPay: { amount: 180000, setBy: ids.user },
     } as const;
-    expect(() => createEvent('ClassCreated', data, meta)).not.toThrow();
+    expect(createEvent('ClassCreated', data, meta).data).not.toHaveProperty('trialPay');
   });
 
-  it('rejects a TRIAL class with a fee, and trialPay on a regular class', () => {
+  it('rejects a TRIAL class with a fee', () => {
     const trial = { ...validData.ClassCreated, kind: 'TRIAL' } as const;
     expect(() => createEvent('ClassCreated', trial, meta)).toThrow(/TRIAL class is free/);
-    const regular = { ...validData.ClassCreated, trialPay: { amount: 1, setBy: ids.user } };
-    expect(() => createEvent('ClassCreated', regular, meta)).toThrow(/trialPay/);
+  });
+
+  it('a rank only goes up; codes keep their shape (docs/11 §2)', () => {
+    const down = { ...validData.TutorRankChanged, from: 'TC', to: 'C' } as const;
+    expect(() => createEvent('TutorRankChanged', down, meta)).toThrow(/only goes up/);
+    const contact = { ...validData.TutorContactChanged, code: 'GS.TC.26001' };
+    expect(() => createEvent('TutorContactChanged', contact, meta)).not.toThrow();
+    const student = {
+      ...validData.FamilyContactChanged,
+      role: 'STUDENT',
+      code: 'HS.26001',
+    } as const;
+    expect(() => createEvent('FamilyContactChanged', student, meta)).not.toThrow();
   });
 
   it('still reads a ClassCreated published before P4 (no kind)', () => {

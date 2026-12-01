@@ -1,4 +1,5 @@
 /** Tutor profiles (tutor-service, docs/07 §2): what the API returns and Vietnamese labels. */
+import type { TutorRank as ContractRank } from '@tms/contracts';
 export type ProfileStatus =
   'DRAFT' | 'SUBMITTED' | 'NEEDS_CHANGES' | 'VERIFIED' | 'REJECTED' | 'SUSPENDED';
 export type TutorKind = 'STUDENT' | 'TEACHER' | 'GRADUATE';
@@ -39,9 +40,41 @@ export interface SlotView {
   endTime: string;
   timezone: string;
 }
+/** Cấp độ (docs/11 §1); the same values as TutorRank in @tms/contracts. */
+export type TutorRank = ContractRank;
+export const RANK_LABEL: Record<TutorRank, string> = {
+  C: 'Cơ bản',
+  TC: 'Tiêu chuẩn',
+  TT: 'Tiên tiến',
+};
+/** VND per hour of scheduled teaching (billing-service rank_rates), to prefill "Đề xuất gia sư". */
+export const RANK_RATE_PER_HOUR: Record<TutorRank, number> = {
+  C: 50_000,
+  TC: 70_000,
+  TT: 85_000,
+};
+/** The rank written in a code GS.<rank>.<YYXXX>, or null. */
+export const rankOfCode = (code: string | null | undefined): TutorRank | null =>
+  (code?.match(/^GS\.(C|TC|TT)\./)?.[1] as TutorRank | undefined) ?? null;
+
+export interface CodeHistoryRow {
+  code: string;
+  rank: TutorRank;
+  change: 'HIRED' | 'RANK_UP';
+  payFrom: string;
+  changedBy: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+
 export interface TutorProfileView {
   tutorId: string;
   status: ProfileStatus;
+  /** Rank and code once hired (docs/11 §1–§2). */
+  rank: TutorRank | null;
+  code: string | null;
+  hiredAt: string | null;
+  rankChangedAt: string | null;
   kind: TutorKind | null;
   displayName: string | null;
   bio: string | null;
@@ -62,10 +95,13 @@ export interface TutorProfileView {
   areas: AreaView[];
   availability: SlotView[];
   reviews?: { decision: string; reason: string | null; reviewerId: string; createdAt: string }[];
+  codeHistory?: CodeHistoryRow[];
 }
 export interface TutorSummary {
   tutorId: string;
   displayName: string | null;
+  code: string | null;
+  rank: TutorRank | null;
   phone: string | null;
   provinceCode: number | null;
   kind: TutorKind | null;

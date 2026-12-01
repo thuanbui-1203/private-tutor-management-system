@@ -6,14 +6,23 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  currentPeriod,
   enqueueEvent,
+  nextPeriod,
   recordChange,
   todayInVietnam,
   type AuthUser,
   type SqlExecutor,
 } from '@tms/common';
-import { isCentreRole, provinceCodesMatching } from '@tms/contracts';
-import type { Prisma, ProfileStatus } from '../generated/prisma/client';
+import {
+  isCentreRole,
+  nextRank,
+  pickCodeNumber,
+  provinceCodesMatching,
+  tutorCode,
+  yearDigits,
+} from '@tms/contracts';
+import type { Prisma, ProfileStatus, TutorRank } from '../generated/prisma/client';
 import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CredentialInput, ProfileInput, ReviewInput } from './schemas';
@@ -32,6 +41,7 @@ const FULL = {
   areas: true,
   availability: { orderBy: [{ weekday: 'asc' }, { startTime: 'asc' }] },
   reviews: { orderBy: { createdAt: 'desc' } },
+  codes: { orderBy: { createdAt: 'desc' } },
 } satisfies Prisma.TutorProfileInclude;
 type Full = Prisma.TutorProfileGetPayload<{ include: typeof FULL }>;
 
@@ -57,12 +67,20 @@ const dateOnly = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
 const credentialStatus = (c: { status: string; expiresOn: Date | null }, today: string) =>
   c.status === 'VERIFIED' && c.expiresOn && dateOnly(c.expiresOn)! < today ? 'EXPIRED' : c.status;
 
-/** The profile as its owner and Admins see it (`reviews` only for Admins). */
+/** `GS.<rank>.<YYXXX>` once hired, else null (docs/11 §2). */
+export const codeOf = (p: { rank: TutorRank | null; codeNumber: string | null }) =>
+  p.rank && p.codeNumber ? tutorCode(p.rank, p.codeNumber) : null;
+
+/** The profile as its owner and the centre see it (`reviews`, code history: centre only). */
 export function view(p: Full, admin: boolean) {
   const today = todayInVietnam();
   return {
     tutorId: p.tutorId,
     status: p.status,
+    rank: p.rank,
+    code: codeOf(p),
+    hiredAt: p.hiredAt?.toISOString() ?? null,
+    rankChangedAt: p.rankChangedAt?.toISOString() ?? null,
     kind: p.kind,
     displayName: p.displayName,
     bio: p.bio,
@@ -121,9 +139,21 @@ export function view(p: Full, admin: boolean) {
         reviewerId: r.reviewerId,
         createdAt: r.createdAt.toISOString(),
       })),
+      codeHistory: p.codes.map((c) => ({
+        code: c.code,
+        rank: c.rank,
+        change: c.change,
+        payFrom: c.payFrom,
+        changedBy: c.changedBy,
+        reason: c.reason,
+        createdAt: c.createdAt.toISOString(),
+      })),
     }),
   };
 }
+
+/** How many times a code is drawn again when another hire took the same number meanwhile. */
+const CODE_ATTEMPTS = 5;
 
 const subjectKey = (s: { subject: string; gradeFrom: number | null; gradeTo: number | null }) =>
   `${s.subject.toLowerCase()}|${s.gradeFrom}|${s.gradeTo}`;
@@ -228,6 +258,7 @@ export class ProfilesService {
           fullName: after.displayName,
           phone: after.phone,
           provinceCode: after.provinceCode,
+          code: codeOf(after),
         });
       }
       await recordChange(exec(tx), {
@@ -398,6 +429,10 @@ export class ProfilesService {
           OR: [
             { displayName: { contains: search, mode: 'insensitive' } },
             ...(digits.length >= 3 ? [{ phone: { contains: digits } }] : []),
+            // A code: "GS.C.26123", "26123" or "2612" all find GS.C.26123 (docs/11 §2).
+            ...(digits.length >= 3 && digits.length <= 5
+              ? [{ codeNumber: { contains: digits } }]
+              : []),
             ...(provinces.length ? [{ provinceCode: { in: provinces } }] : []),
             ...(q.orIds?.length ? [{ tutorId: { in: q.orIds } }] : []),
           ],
@@ -417,6 +452,8 @@ export class ProfilesService {
     return rows.map((r) => ({
       tutorId: r.tutorId,
       displayName: r.displayName,
+      code: codeOf(r),
+      rank: r.rank,
       phone: r.phone,
       provinceCode: r.provinceCode,
       kind: r.kind,
@@ -521,6 +558,8 @@ export class ProfilesService {
       await tx.review.create({
         data: { tutorId, reviewerId: actor.id, decision: input.decision, reason: input.reason },
       });
+      // The first VERIFY hires the Tutor (docs/11 §4): rank C and a code.
+      if (input.decision === 'VERIFY' && !p.codeNumber) await this.hire(tx, tutorId, actor);
       if (next !== p.status) await this.statusChanged(tx, tutorId, p.status, next);
       await recordChange(exec(tx), {
         action: 'tutor-profile.review',
@@ -533,6 +572,113 @@ export class ProfilesService {
           credentials: input.credentials.map(({ id, status }) => ({ id, status })),
           subjects: input.subjects.map(({ id, status }) => ({ id, status })),
         },
+      });
+      return (await this.load(tx, tutorId))!;
+    });
+  }
+
+  /**
+   * Rank C and a code GS.C.<YY><XXX> (docs/11 §2): YY = this year, XXX random among the free
+   * numbers of that year. The UNIQUE index settles a race: the loser draws again.
+   */
+  private async hire(tx: Tx, tutorId: string, actor: AuthUser, now = new Date()) {
+    const yy = yearDigits(now);
+    for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
+      const taken = await tx.tutorProfile.findMany({
+        where: { codeNumber: { startsWith: yy } },
+        select: { codeNumber: true },
+      });
+      const number = pickCodeNumber(yy, new Set(taken.map((t) => t.codeNumber!)));
+      if (!number) {
+        throw new ConflictException({
+          message: `all 1000 tutor codes of 20${yy} are taken`,
+          code: 'TUTOR_CODES_EXHAUSTED',
+        });
+      }
+      // A savepoint, so that a duplicate number does not abort the review's transaction.
+      await tx.$executeRawUnsafe('SAVEPOINT tutor_code');
+      try {
+        await tx.$executeRawUnsafe(
+          `UPDATE tutor_profiles SET rank = 'C', code_number = $2, hired_at = $3::timestamptz,
+                  rank_changed_at = $3::timestamptz WHERE tutor_id = $1::uuid`,
+          tutorId,
+          number,
+          now.toISOString(),
+        );
+        await tx.$executeRawUnsafe('RELEASE SAVEPOINT tutor_code');
+      } catch (err) {
+        await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT tutor_code');
+        if (/code_number|unique/i.test(String((err as Error).message))) continue;
+        throw err;
+      }
+      const code = tutorCode('C', number);
+      await tx.tutorCodeHistory.create({
+        data: {
+          tutorId,
+          code,
+          rank: 'C',
+          change: 'HIRED',
+          payFrom: currentPeriod(now),
+          changedBy: actor.id,
+        },
+      });
+      await this.publishContact(tx, tutorId);
+      return code;
+    }
+    throw new ConflictException('could not draw a free tutor code; try again');
+  }
+
+  /** identity-service keeps the name, phone, province and code on the account. */
+  private async publishContact(tx: Tx, tutorId: string) {
+    const p = (await tx.tutorProfile.findUnique({ where: { tutorId } }))!;
+    await enqueueEvent(exec(tx), 'TutorContactChanged', {
+      tutorId,
+      fullName: p.displayName,
+      phone: p.phone,
+      provinceCode: p.provinceCode,
+      code: codeOf(p),
+    });
+  }
+
+  /**
+   * POST /tutors/{id}/rank-up (ADMIN): one rank up by hand (docs/11 §1). Only the code's prefix
+   * changes; the new rank's pay applies from next month (TutorRankChanged, billing-service).
+   */
+  async rankUp(actor: AuthUser, tutorId: string, reason: string | undefined, now = new Date()) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe(
+        'SELECT 1 FROM tutor_profiles WHERE tutor_id = $1::uuid FOR UPDATE',
+        tutorId,
+      );
+      const p = await this.load(tx, tutorId);
+      if (!p) throw new NotFoundException('tutor profile not found');
+      if (!p.rank || !p.codeNumber) {
+        throw new ConflictException({ message: 'the tutor is not hired yet', code: 'NOT_HIRED' });
+      }
+      const to = nextRank(p.rank);
+      if (!to) {
+        throw new ConflictException({ message: 'already at the top rank', code: 'TOP_RANK' });
+      }
+      const code = tutorCode(to, p.codeNumber);
+      const payFrom = nextPeriod(currentPeriod(now));
+      await tx.tutorProfile.update({ where: { tutorId }, data: { rank: to, rankChangedAt: now } });
+      await tx.tutorCodeHistory.create({
+        data: { tutorId, code, rank: to, change: 'RANK_UP', payFrom, changedBy: actor.id, reason },
+      });
+      await enqueueEvent(exec(tx), 'TutorRankChanged', {
+        tutorId,
+        from: p.rank,
+        to,
+        code,
+        effectiveFrom: payFrom,
+      });
+      await this.publishContact(tx, tutorId);
+      await recordChange(exec(tx), {
+        action: 'tutor.rank-up',
+        entityType: 'TutorProfile',
+        entityId: tutorId,
+        before: { rank: p.rank, code: codeOf(p) },
+        after: { rank: to, code, payFrom, reason: reason ?? null },
       });
       return (await this.load(tx, tutorId))!;
     });

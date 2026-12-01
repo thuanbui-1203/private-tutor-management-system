@@ -3,7 +3,7 @@
  * VERIFIED Tutors (tutor-service), favourites and proposals to Parents (class-service).
  */
 import type { FeeType } from './types';
-import type { AreaView, CredentialKind, TutorKind } from './tutors';
+import type { AreaView, CredentialKind, TutorKind, TutorRank } from './tutors';
 
 export type ClassMode = 'OFFLINE' | 'ONLINE';
 
@@ -47,6 +47,8 @@ export interface TutorStats {
 export interface DirectoryTutor {
   tutorId: string;
   displayName: string | null;
+  /** Cấp độ (docs/11 §1); null for a Tutor not hired yet. */
+  rank?: TutorRank | null;
   kind: TutorKind | null;
   school: string | null;
   schoolCountry: string | null;

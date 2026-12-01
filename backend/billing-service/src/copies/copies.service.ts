@@ -11,9 +11,6 @@ const day = (date: string) => new Date(`${date}T00:00:00Z`);
 /** The Vietnam calendar date of a UTC instant (BR-SYS-02). */
 const localDate = (iso: string) => todayInVietnam(new Date(iso));
 
-/** Effective period of a Class's first PayRate: before any Session. */
-export const RATE_FROM_THE_START = '2000-01';
-
 /** Thrown when an event refers to something not copied yet; the consumer retries later. */
 export class NotYetKnownError extends Error {}
 
@@ -49,28 +46,15 @@ export class CopiesService implements OnModuleInit {
 
   /** One row per (Class, effectiveFrom): a fee change for next month never touches this month. */
   async onClass(event: EventEnvelope<'ClassCreated' | 'ClassUpdated'>, tx: SqlExecutor) {
-    const { classId, effectiveFrom, tutorId, feeType, feeAmount, chargeAbsent } = event.data;
-    const values = { tutorId, feeType, feeAmount, chargeAbsent };
+    const { classId, effectiveFrom, tutorId, feeType, feeAmount, chargeAbsent, kind } = event.data;
+    const values = { tutorId, feeType, feeAmount, chargeAbsent, ...(kind && { kind }) };
     await asTx(tx).feePolicy.upsert({
       where: { classId_effectiveFrom: { classId, effectiveFrom } },
       create: { classId, effectiveFrom, ...values },
       update: values,
     });
-    // A trial Class (docs/08 C3): free for the family (fee 0, so no charge and no invoice line),
-    // and the Tutor is paid the match's full rate for every trial Session from the start. An
-    // Admin's later change of the rate (PUT /billing/payroll/rates) is never overwritten.
-    if (event.eventType === 'ClassCreated' && 'trialPay' in event.data && event.data.trialPay) {
-      const { amount, setBy } = event.data.trialPay;
-      await tx.$executeRawUnsafe(
-        `INSERT INTO pay_rates (class_id, effective_from, amount, set_by, updated_at)
-         VALUES ($1::uuid, $2, $3, $4::uuid, now())
-         ON CONFLICT (class_id, effective_from) DO NOTHING`,
-        classId,
-        RATE_FROM_THE_START,
-        amount,
-        setBy,
-      );
-    }
+    // A TRIAL Class (docs/08 C3) is free for the family; its Tutor is paid rank × hours like any
+    // Session (docs/11 §1), shown as "Phí học thử". A `trialPay` on an older event is ignored.
   }
 
   /** The fee in force for `period` (YYYY-MM): the latest row starting at or before it. */

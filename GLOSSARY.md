@@ -215,11 +215,11 @@ _Tránh dùng_: Proposal (một mình: dễ nhầm với đề xuất gia sư c�
 _Tránh dùng_: Order, booking, đơn hàng, đăng ký lớp (là Enrollment)
 
 **Tutor match** – Đề xuất gia sư (`LearningMatch`):
-Một gia sư `VERIFIED` Giáo vụ đề xuất cho một yêu cầu học, kèm **đơn giá công mỗi buổi** của phân công đó (`payRate`, chỉ gia sư đó và trung tâm thấy, C10). Đơn giá do **Admin** đặt (khi đề xuất, hoặc sau đó trước khi xếp học thử); Giáo vụ không đặt lương. `PROPOSED → CHOSEN` (gia đình chọn; các đề xuất khác `NOT_CHOSEN`) → `ENROLLED`, hoặc `ENDED` khi đổi gia sư / hủy yêu cầu. Gia sư được đề xuất chỉ thấy nhu cầu ở mức phường/xã, không thấy liên lạc của gia đình hay ngân sách, và chỉ khi đề xuất của mình còn hiệu lực (`PROPOSED`, `CHOSEN`, `ENROLLED`).
+Một gia sư `VERIFIED` Giáo vụ đề xuất cho một yêu cầu học, có thể kèm **đơn giá công riêng theo giờ** của phân công đó (`payRate`, VND/giờ, chỉ gia sư đó và trung tâm thấy, C10). Ô đơn giá tự điền theo cấp độ của gia sư; chỉ khi **Admin** sửa khác đi mới thành đơn giá riêng của lớp chính thức mà học sinh vào sau đó (`ClassPayRateSet`), giữ nguyên khi cấp độ đổi; Giáo vụ không đặt lương. `PROPOSED → CHOSEN` (gia đình chọn; các đề xuất khác `NOT_CHOSEN`) → `ENROLLED`, hoặc `ENDED` khi đổi gia sư / hủy yêu cầu. Gia sư được đề xuất chỉ thấy nhu cầu ở mức phường/xã, không thấy liên lạc của gia đình hay ngân sách, và chỉ khi đề xuất của mình còn hiệu lực (`PROPOSED`, `CHOSEN`, `ENROLLED`).
 _Tránh dùng_: Proposal (một mình: dễ nhầm với đề xuất cho phụ huynh), offer, ứng tuyển
 
 **Trial** – Học thử:
-Tối đa 2 buổi cho mỗi lần ghép gia sư, trong một lớp tạm `Class.kind = TRIAL` (1-1, `PER_SESSION` 0 đồng, không vào catalog) với các buổi `Session.kind = TRIAL`. Miễn phí cho gia đình (không có hóa đơn); trung tâm trả gia sư **đủ** đơn giá công của đề xuất (thành `PayRate` của lớp học thử). Không cần phụ huynh chính. Sau ít nhất một buổi đã điểm danh, gia sư nộp **đánh giá đầu vào và lộ trình**, học sinh và phụ huynh gửi **mức độ phù hợp** 1–5 kèm nhận xét (`TrialFeedback`). Ghi danh chính thức hoặc đổi gia sư thì lớp học thử đóng.
+Tối đa 2 buổi cho mỗi lần ghép gia sư, trong một lớp tạm `Class.kind = TRIAL` (1-1, `PER_SESSION` 0 đồng, không vào catalog) với các buổi `Session.kind = TRIAL`. Miễn phí cho gia đình (không có hóa đơn); trung tâm trả gia sư **Phí học thử** = đơn giá cấp độ × số giờ theo lịch (docs/11 §1). Không cần phụ huynh chính. Sau ít nhất một buổi đã điểm danh, gia sư nộp **đánh giá đầu vào và lộ trình**, học sinh và phụ huynh gửi **mức độ phù hợp** 1–5 kèm nhận xét (`TrialFeedback`). Ghi danh chính thức hoặc đổi gia sư thì lớp học thử đóng.
 _Tránh dùng_: Demo class, buổi dùng thử
 
 **Session kind** – Loại buổi học (`Session.kind`):
@@ -303,3 +303,35 @@ _Tránh dùng_: Dashboard gia sư (dễ nhầm với bảng điều khiển trun
 **Invoice e-mail** – Gửi hóa đơn qua email:
 Người thanh toán, Giáo vụ hoặc Admin gửi một hóa đơn đã phát hành tới email của người thanh toán: các dòng phí, tổng, đã trả, còn phải đóng, hạn, và ảnh VietQR về tài khoản trung tâm khi còn nợ. Tối đa 3 lần mỗi hóa đơn mỗi giờ; mỗi lần là một Change record. Học sinh dưới 18 xem hóa đơn của mình nhưng không gửi.
 _Tránh dùng_: Xuất PDF, tải hóa đơn
+
+### Cấp độ, mã định danh và tiền công theo giờ ([docs/11](docs/11-rank-vi-pham-spec.md))
+
+**Tutor rank** – Cấp độ gia sư (`TutorProfile.rank`):
+`C` Cơ bản, `TC` Tiêu chuẩn, `TT` Tiên tiến. Gia sư được nhận bắt đầu ở `C`; chỉ Admin nâng (từng cấp một), không bao giờ hạ. Mỗi cấp có một **đơn giá giờ** (50.000 / 70.000 / 85.000 VND/giờ); cấp mới trả từ **tháng sau**.
+_Tránh dùng_: Hạng, level, bậc lương
+
+**Tutor code** – Mã GS:
+`GS.<cấp độ>.<YY><XXX>`: YY = hai số cuối năm được nhận, XXX = ba số ngẫu nhiên còn trống của năm đó (UNIQUE). Lên cấp chỉ đổi tiền tố, 5 chữ số giữ nguyên; mọi mã cũ lưu ở lịch sử mã (`tutor_code_history`).
+_Tránh dùng_: Mã nhân viên, ID gia sư
+
+**Student code** – Mã HS:
+`HS.<YY><XXX>`: YY = năm tạo hồ sơ học sinh. Cùng với mã GS là cột **Mã định danh** ở trang Người dùng (dấu "—" với vai trò khác).
+_Tránh dùng_: Mã học viên, số báo danh
+
+**Hire** – Nhận gia sư:
+Lần Admin / Giáo vụ xác minh (`VERIFY`) đầu tiên một hồ sơ: gia sư có cấp độ `C` và mã GS. Gia sư đã `VERIFIED` trước khi có mã được coi là đã nhận (YY = năm được xác minh).
+_Tránh dùng_: Tuyển (là cả quy trình tuyển dụng ở S3)
+
+**Hourly pay** – Tiền công theo giờ:
+Tiền công một buổi = đơn giá (VND/giờ) × số giờ **theo lịch** của buổi (`endTime − startTime`), không theo giờ bấm Bắt đầu / Kết thúc. Đơn giá là **đơn giá riêng của lớp** nếu Admin đã đặt ở "Đề xuất gia sư", ngược lại là đơn giá cấp độ của gia sư trong tháng của buổi. Công đã chi không bao giờ tính lại.
+_Tránh dùng_: Lương cứng, mức công mỗi buổi (cách tính cũ)
+
+**Class pay override** – Đơn giá riêng của lớp:
+Đơn giá giờ Admin gõ khác đơn giá cấp độ khi đề xuất gia sư; thành đơn giá của lớp chính thức từ ngày học sinh vào lớp (`ClassPayRateSet`) và giữ nguyên khi gia sư lên cấp. Không áp dụng cho buổi học thử.
+
+**Trial fee** – Phí học thử:
+Tiền công của buổi học thử: đơn giá cấp độ × số giờ, ghi "Phí học thử" ở trang trả công. Gia đình không trả gì.
+
+**Centre share** – Phần của trung tâm:
+Ở trang trả công theo lớp: **thực thu** (phần đã thu của các dòng học phí của tháng, theo tỉ lệ đã trả của từng hóa đơn) trừ **tiền công** của tháng. **Học phí phát sinh** là tổng các dòng phí của hóa đơn đã phát hành cho tháng đó.
+_Tránh dùng_: Lợi nhuận (chưa trừ chi phí khác)

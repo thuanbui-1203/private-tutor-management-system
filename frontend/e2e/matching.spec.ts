@@ -23,9 +23,10 @@ const child = {
   parents: [{ id: 'p1', fullName: 'Đỗ Thu Trang', isPrimary: true }],
 };
 
-const card = (tutorId: string, displayName: string) => ({
+const card = (tutorId: string, displayName: string, rank = 'C') => ({
   tutorId,
   displayName,
+  rank,
   kind: 'GRADUATE',
   school: 'Đại học Sư phạm',
   schoolCountry: 'VN',
@@ -34,7 +35,7 @@ const card = (tutorId: string, displayName: string) => ({
   certificates: [],
   stats: { sessionsTaught: 3, studentsTaught: 2, averageRating: null, ratingCount: 0 },
 });
-const directory = [card(TUTOR_A, 'Cô An'), card(TUTOR_B, 'Thầy Bình')];
+const directory = [card(TUTOR_A, 'Cô An'), card(TUTOR_B, 'Thầy Bình', 'TC')];
 
 const baseRequest = {
   id: 'lr1',
@@ -362,25 +363,15 @@ test('Staff work the queue: take, propose (no pay), schedule the trial, switch, 
     tutors: [{ tutorId: TUTOR_A, note: 'Kinh nghiệm ôn hình học' }, { tutorId: TUTOR_B }],
   });
 
-  // The family told the centre: Staff record the choice; the trial waits for the Admin's pay.
+  // The family told the centre: Staff record the choice and schedule the free trial at once:
+  // it is paid at the Tutor's rank (docs/11 §1); Staff never see a pay field.
   await main(page)
     .getByRole('group', { name: 'Đề xuất Cô An' })
     .getByRole('button', { name: 'Ghi nhận gia đình chọn' })
     .click();
-  await expect(main(page)).toContainText('Admin cần đặt đơn giá công');
-  await expect(main(page).getByRole('button', { name: 'Xếp học thử' })).toBeDisabled();
+  await expect(main(page)).toContainText('Đơn giá công theo cấp độ của gia sư.');
   await expect(main(page).getByRole('button', { name: 'Lưu đơn giá' })).toHaveCount(0);
   expect(api.find('PUT', '/learning-requests/lr1/matches/m1/pay-rate')).toEqual([]);
-
-  // An Admin set it: Staff schedule the free trial.
-  request = {
-    ...request,
-    matches: [
-      match('m1', TUTOR_A, 'CHOSEN', { payRate: 180000 }),
-      match('m2', TUTOR_B, 'NOT_CHOSEN', { payRate: null }),
-    ],
-  };
-  await page.reload();
   await main(page).getByRole('button', { name: 'Xếp học thử' }).click();
   await expect(main(page)).toContainText('Đã tạo lớp học thử miễn phí');
   const trial = main(page).getByRole('group', { name: 'Buổi học thử' });
@@ -426,7 +417,55 @@ test('Staff work the queue: take, propose (no pay), schedule the trial, switch, 
   expect(api.find('POST', '/learning-requests/lr1/enroll')[0].body).toEqual({ classId: 'rb' });
 });
 
-test('only an Admin sets the pay of a proposal, before the trial', async ({ page }) => {
+test('an Admin proposes Tutors by rank with the hourly pay prefilled, and may change it', async ({
+  page,
+}) => {
+  const user = await createUser('ADMIN');
+  let request: Record<string, unknown> = { ...baseRequest, status: 'MATCHING', matches: [] };
+  const api = await stubApi(page, {
+    'GET /users/me': { body: meOf(user) },
+    'GET /learning-requests/:id': () => ({ body: request }),
+    'GET /students/:id/placement-surveys': { body: [] },
+    'GET /tutors/directory': {
+      body: { items: directory, total: directory.length, page: 1, pageSize: 50 },
+    },
+    'POST /learning-requests/:id/matches': () => {
+      request = {
+        ...request,
+        status: 'PROPOSED',
+        matches: [
+          match('m1', TUTOR_A, 'PROPOSED', { payRate: 60000 }),
+          match('m2', TUTOR_B, 'PROPOSED', { payRate: null }),
+        ],
+      };
+      return { body: request };
+    },
+  });
+  await signIn(page, user);
+  await page.goto('/admin/requests/lr1');
+  const propose = main(page).getByRole('region', { name: 'Đề xuất gia sư' });
+  // "<Tên> - <Cấp độ> - <Môn>", without the count of Sessions taught.
+  await expect(propose).toContainText('Cô An - Cơ bản - Hình học');
+  await expect(propose).toContainText('Thầy Bình - Tiêu chuẩn - Hình học');
+  await expect(propose).not.toContainText('buổi đã dạy');
+  await propose.getByRole('checkbox', { name: /Cô An/ }).check();
+  await propose.getByRole('checkbox', { name: /Thầy Bình/ }).check();
+  const rateA = propose.getByLabel('Đơn giá công (VND/giờ) – Cô An');
+  await expect(rateA).toHaveValue('50.000');
+  await expect(propose.getByLabel('Đơn giá công (VND/giờ) – Thầy Bình')).toHaveValue('70.000');
+  await rateA.fill('60000');
+  await propose.getByLabel('Ghi chú – Cô An').fill('Kiên nhẫn');
+  await propose.getByRole('button', { name: 'Gửi đề xuất' }).click();
+  await expect(main(page)).toContainText('Đã gửi đề xuất gia sư cho gia đình.');
+  // Only the changed rate is sent: Thầy Bình's Class will follow his rank.
+  expect(api.find('POST', '/learning-requests/lr1/matches')[0].body).toEqual({
+    tutors: [{ tutorId: TUTOR_A, payRate: 60000, note: 'Kiên nhẫn' }, { tutorId: TUTOR_B }],
+  });
+});
+
+test('only an Admin sets the hourly pay of a proposal; the trial never waits for it', async ({
+  page,
+}) => {
   const user = await createUser('ADMIN');
   let request: Record<string, unknown> = {
     ...baseRequest,
@@ -456,17 +495,17 @@ test('only an Admin sets the pay of a proposal, before the trial', async ({ page
   });
   await signIn(page, user);
   await page.goto('/admin/requests/lr1');
-  await expect(main(page).getByRole('button', { name: 'Xếp học thử' })).toBeDisabled();
+  await expect(main(page).getByRole('button', { name: 'Xếp học thử' })).toBeEnabled();
   // Only the live (chosen) proposal can be priced.
   const pay = main(page).getByRole('group', { name: /^Đặt đơn giá công/ });
   await expect(pay).toHaveCount(1);
-  await pay.getByLabel(/Đơn giá công mỗi buổi/).fill('180000');
+  await pay.getByLabel(/Đơn giá công \(VND\/giờ\)/).fill('65000');
   await pay.getByRole('button', { name: 'Lưu đơn giá' }).click();
   await expect(main(page)).toContainText('Đã đặt đơn giá công.');
   expect(api.find('PUT', '/learning-requests/lr1/matches/m1/pay-rate')[0].body).toEqual({
-    payRate: 180000,
+    payRate: 65000,
   });
-  await expect(main(page).getByRole('button', { name: 'Xếp học thử' })).toBeEnabled();
+  await expect(main(page)).toContainText('Đơn giá công riêng: 65.000 VND / giờ');
 });
 
 test('a proposed Tutor sees the need and their pay, and sends the trial assessment', async ({

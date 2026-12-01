@@ -1,9 +1,9 @@
 'use client';
 /**
- * Admin: paying Tutors (docs/07 §6). Set each Class's rate, freeze a month's valid work into a
- * run, approve it, scan one QR; the server splits the money between the Tutors.
+ * Admin: paying Tutors (docs/07 §6, docs/11 §3). Pay is the rank's (or the Class's own) hourly
+ * rate × scheduled hours: the month per Class with its fees and the centre's share, then freeze
+ * the valid work into a run, approve it, scan one QR; the server splits the money.
  */
-import { CurrencyInput } from '@/components/currency-input';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import {
@@ -25,10 +25,11 @@ import {
   HELD_REASON,
   PAYOUT_STATUS,
   RUN_STATUS,
-  type PayRateView,
+  type ClassPayReport,
   type PayrollPreview,
   type PayrollRunView,
 } from '@/lib/payroll';
+import { RANK_LABEL, type TutorSummary } from '@/lib/tutors';
 import type { ClassView, UserView } from '@/lib/types';
 
 function previousMonth() {
@@ -54,7 +55,7 @@ export default function PayrollPage() {
   return (
     <>
       <h1>Trả công gia sư</h1>
-      <Rates classes={classes.data ?? []} onSaved={changed} />
+      <ClassPay classOf={classOf} />
       <Prepare
         key={`prepare-${version}`}
         nameOf={nameOf}
@@ -120,75 +121,130 @@ export default function PayrollPage() {
   );
 }
 
-/** The rate per Session of each Class; a change starts next month. */
-function Rates({ classes, onSaved }: { classes: ClassView[]; onSaved: () => void }) {
-  const rates = useLoad(() => api.get<PayRateView[]>('/billing/payroll/rates'));
-  const [classId, setClassId] = useState('');
-  const [amount, setAmount] = useState('');
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-  const period = todayVn().slice(0, 7);
-  const current = (id: string) =>
-    rates.data?.filter((r) => r.classId === id && r.effectiveFrom <= period).at(-1);
-  const upcoming = (id: string) =>
-    rates.data?.find((r) => r.classId === id && r.effectiveFrom > period);
-  const value = Number(amount);
+/** Hours as "1 giờ 30 phút". */
+const hours = (minutes: number) => {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return [h && `${h} giờ`, m && `${m} phút`].filter(Boolean).join(' ') || '0 giờ';
+};
+
+/**
+ * One line per Class of the month (docs/11 §3): the Tutor (Mã GS + cấp độ), Sessions and hours,
+ * the hourly rate, the pay, the fees issued and received, and what stays with the centre.
+ */
+function ClassPay({ classOf }: { classOf: (id: string) => string }) {
+  const [period, setPeriod] = useState(() => todayVn().slice(0, 7));
+  const report = useLoad(
+    () => api.get<ClassPayReport>('/billing/payroll/classes', { period }),
+    [period],
+  );
+  const tutors = useLoad(() => api.get<TutorSummary[]>('/tutors'));
+  const tutorOf = (id: string | null) => tutors.data?.find((t) => t.tutorId === id);
   return (
-    <section className="card" aria-label="Mức công theo lớp">
-      <h2 style={{ marginTop: 0 }}>Mức công mỗi buổi</h2>
+    <section className="card" aria-label="Tiền công theo lớp">
+      <h2 style={{ marginTop: 0 }}>Tiền công theo lớp</h2>
       <p className="hint">
-        Mức công cố định theo lớp, không phụ thuộc số học sinh. Lần đầu áp dụng cho cả buổi đã dạy;
-        các lần đổi sau áp dụng từ tháng kế tiếp.
+        Tiền công = đơn giá (VND/giờ) × số giờ theo lịch. Đơn giá theo cấp độ của gia sư (Cơ bản
+        50.000, Tiêu chuẩn 70.000, Tiên tiến 85.000 VND/giờ; cấp mới áp dụng từ tháng sau), trừ lớp
+        có đơn giá riêng Admin đặt khi đề xuất gia sư. Phần của trung tâm = thực thu − tiền công.
       </p>
-      <form className="row" onSubmit={(e) => e.preventDefault()} style={{ alignItems: 'flex-end' }}>
-        <Field label="Lớp">
-          <select value={classId} onChange={(e) => setClassId(e.target.value)}>
-            <option value="">Chọn lớp</option>
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-                {current(c.id) ? ` – ${formatMoney(current(c.id)!.amount)}` : ' – chưa có'}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Tiền công mỗi buổi">
-          <CurrencyInput value={amount} onValueChange={setAmount} />
-        </Field>
-        <ActionButton
-          type="submit"
-          disabled={!classId || !(value > 0 && value <= 100_000_000)}
-          onClick={async () => {
-            setError('');
-            setMessage('');
-            try {
-              const { data } = await api.put<PayRateView>(`/billing/payroll/rates/${classId}`, {
-                amount: value,
-              });
-              setMessage(
-                data.effectiveFrom > period
-                  ? `Đã lưu, áp dụng từ ${formatPeriod(data.effectiveFrom)}.`
-                  : 'Đã lưu, áp dụng ngay.',
-              );
-              setAmount('');
-              rates.reload();
-              onSaved();
-            } catch (err) {
-              setError(describeError(err));
-            }
-          }}
-        >
-          Lưu mức công
-        </ActionButton>
-      </form>
-      {classId && upcoming(classId) && (
-        <p className="hint">
-          Từ {formatPeriod(upcoming(classId)!.effectiveFrom)}:{' '}
-          {formatMoney(upcoming(classId)!.amount)}
-        </p>
-      )}
-      {message && <Notice tone="success">{message}</Notice>}
-      <ErrorBox error={error || rates.error} />
+      <Field label="Tháng">
+        <input
+          type="month"
+          value={period}
+          max={todayVn().slice(0, 7)}
+          onChange={(e) => e.target.value && setPeriod(e.target.value)}
+        />
+      </Field>
+      <Loaded state={report}>
+        {(r) =>
+          r.rows.length === 0 ? (
+            <Empty>Không có buổi dạy hay học phí nào trong tháng này.</Empty>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tên lớp</th>
+                    <th>Loại</th>
+                    <th>Gia sư</th>
+                    <th className="num">Số buổi</th>
+                    <th className="num">Đơn giá (VND/giờ)</th>
+                    <th className="num">Tiền công</th>
+                    <th className="num">Học phí phát sinh</th>
+                    <th className="num">Thực thu</th>
+                    <th className="num">Phần trung tâm</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.rows.map((row) => {
+                    const t = tutorOf(row.tutorId);
+                    return (
+                      <tr key={row.classId}>
+                        <td>{classOf(row.classId)}</td>
+                        <td>
+                          {row.kind === 'TRIAL' ? (
+                            <Badge tone="amber">Phí học thử</Badge>
+                          ) : (
+                            'Chính thức'
+                          )}
+                        </td>
+                        <td>
+                          {t?.displayName ?? '—'}
+                          <div className="hint nowrap">
+                            {t?.code ?? '—'}
+                            {row.rank && ` · ${RANK_LABEL[row.rank]}`}
+                          </div>
+                        </td>
+                        <td className="num">
+                          {row.sessions}
+                          <div className="hint nowrap">{hours(row.minutes)}</div>
+                        </td>
+                        <td className="num">
+                          {row.rates.length ? row.rates.map(formatMoney).join(', ') : '—'}
+                          {row.rateSource === 'OVERRIDE' && <div className="hint">Giá riêng</div>}
+                        </td>
+                        <td className="num">
+                          <Money value={row.pay} />
+                          {row.unpriced > 0 && (
+                            <div className="hint">{row.unpriced} buổi chưa có giờ học</div>
+                          )}
+                        </td>
+                        <td className="num">
+                          <Money value={row.revenueIssued} />
+                        </td>
+                        <td className="num">
+                          <Money value={row.revenueReceived} />
+                        </td>
+                        <td className="num">
+                          <Money value={row.centreShare} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th colSpan={5}>Tổng</th>
+                    <th className="num">
+                      <Money value={r.totals.pay} />
+                    </th>
+                    <th className="num">
+                      <Money value={r.totals.revenueIssued} />
+                    </th>
+                    <th className="num">
+                      <Money value={r.totals.revenueReceived} />
+                    </th>
+                    <th className="num">
+                      <Money value={r.totals.centreShare} />
+                    </th>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )
+        }
+      </Loaded>
     </section>
   );
 }
@@ -234,7 +290,8 @@ function Prepare({
             )}
             {p.classesWithoutRate.length > 0 && (
               <Notice tone="warning">
-                Chưa có mức công, chưa tính: {p.classesWithoutRate.map(classOf).join(', ')}.
+                Buổi chưa có giờ học theo lịch, chưa tính:{' '}
+                {p.classesWithoutRate.map(classOf).join(', ')}.
               </Notice>
             )}
             {p.unsettled && p.unsettled.awaitingConfirmation + p.unsettled.disputed > 0 && (

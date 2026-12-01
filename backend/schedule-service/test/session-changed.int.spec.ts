@@ -10,9 +10,12 @@ import { createTestDb, type TestDb } from './support';
 
 const HOUR = 3_600_000;
 const BACKFILL = '20261129100000_session_changed_backfill';
+const FOR_BILLING = '20261202000000_session_times_for_billing';
 
 describe('Schedule: SessionChanged backfill migration (docs/08 P3)', () => {
   let env: TestDb;
+  /** The events the P3 backfill wrote, before the docs/11 S2 one adds its own. */
+  let p3Events: string[] = [];
   const tutorId = randomUUID();
   const classId = randomUUID();
   const [an, binh, chi] = [randomUUID(), randomUUID(), randomUUID()];
@@ -66,6 +69,11 @@ describe('Schedule: SessionChanged backfill migration (docs/08 P3)', () => {
           );
         }
       },
+      [FOR_BILLING]: async (db) => {
+        p3Events = (
+          await db.query(`SELECT id::text FROM outbox_events WHERE event_type = 'SessionChanged'`)
+        ).rows.map((r) => r.id);
+      },
     });
   });
 
@@ -76,7 +84,8 @@ describe('Schedule: SessionChanged backfill migration (docs/08 P3)', () => {
   it('publishes a valid SessionChanged for each Session still to come and each COMPLETED one', async () => {
     const { rows } = await env.db.query(
       `SELECT id::text, routing_key, payload, created_at > now() + interval '9 minutes' AS delayed
-         FROM outbox_events WHERE event_type = 'SessionChanged'`,
+         FROM outbox_events WHERE event_type = 'SessionChanged' AND id = ANY($1::uuid[])`,
+      [p3Events],
     );
     const bySession = new Map(
       rows.map((r) => {
@@ -99,5 +108,25 @@ describe('Schedule: SessionChanged backfill migration (docs/08 P3)', () => {
     const completed = bySession.get(ids.completed) as { presentStudentIds: string[] };
     expect(completed).toMatchObject({ status: 'COMPLETED' });
     expect([...completed.presentStudentIds].sort()).toEqual([an, binh].sort());
+  });
+
+  it('docs/11 S2: publishes every Session billing may pay, past ones too, with its scheduled end', async () => {
+    const { rows } = await env.db.query(
+      `SELECT payload, created_at > now() + interval '9 minutes' AS delayed
+         FROM outbox_events WHERE event_type = 'SessionChanged' AND NOT (id = ANY($1::uuid[]))`,
+      [p3Events],
+    );
+    const bySession = new Map(
+      rows.map((r) => {
+        expect(r.delayed).toBe(true);
+        const event = parseEvent(r.payload);
+        return [(event.data as { sessionId: string }).sessionId, event.data];
+      }),
+    );
+    expect([...bySession.keys()].sort()).toEqual(
+      [ids.future, ids.underWay, ids.completed, ids.oldScheduled].sort(),
+    );
+    const old = bySession.get(ids.oldScheduled) as { startAt: string; endAt: string };
+    expect(Date.parse(old.endAt) - Date.parse(old.startAt)).toBe(90 * 60_000);
   });
 });

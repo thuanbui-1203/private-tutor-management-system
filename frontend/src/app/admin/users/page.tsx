@@ -4,7 +4,9 @@
  * the Staff role (Giáo vụ) is granted and revoked (docs/08 C2). ADMIN itself is never offered:
  * it comes from ADMIN_EMAILS.
  */
+import Link from 'next/link';
 import { useState } from 'react';
+import { AccountInfo } from '@/components/account-info';
 import {
   Badge,
   Confirm,
@@ -45,6 +47,7 @@ export default function UsersPage() {
     [role, status, q],
   );
   const [target, setTarget] = useState<UserView | null>(null);
+  const [viewing, setViewing] = useState<UserView | null>(null);
   const [to, setTo] = useState<Role>('STAFF');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -85,7 +88,7 @@ export default function UsersPage() {
             value={search}
             onChange={setSearch}
             label="Tìm người dùng"
-            placeholder="Tên, số điện thoại, tỉnh, email"
+            placeholder="Mã định danh, tên, số điện thoại, tỉnh, email"
           />
         }
       />
@@ -100,6 +103,7 @@ export default function UsersPage() {
               <table>
                 <thead>
                   <tr>
+                    <th className="nowrap">Mã định danh</th>
                     <th>Họ và tên</th>
                     <th>Số điện thoại</th>
                     <th>Tỉnh/thành</th>
@@ -107,12 +111,13 @@ export default function UsersPage() {
                     <th>Vai trò</th>
                     <th>Tham gia</th>
                     <th>Trạng thái</th>
-                    {isAdmin && <th></th>}
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.map((u) => (
                     <tr key={u.id}>
+                      <td className="nowrap">{u.code ?? '—'}</td>
                       <td>{u.fullName ?? '—'}</td>
                       <td>{formatPhone(u.phone)}</td>
                       <td>{provinceName(u.provinceCode)}</td>
@@ -124,21 +129,32 @@ export default function UsersPage() {
                       <td>
                         <Badge tone={STATUS[u.status][1]}>{STATUS[u.status][0]}</Badge>
                       </td>
-                      {isAdmin && (
-                        <td>
-                          {u.role !== 'ADMIN' && u.id !== session?.userId && (
-                            <button
-                              className="btn secondary small"
-                              onClick={() => {
-                                setTo(u.role === 'STAFF' ? 'TUTOR' : 'STAFF');
-                                setTarget(u);
-                              }}
-                            >
-                              Đổi vai trò
-                            </button>
-                          )}
-                        </td>
-                      )}
+                      <td className="row">
+                        {isAdmin && u.role !== 'ADMIN' && u.id !== session?.userId && (
+                          <button
+                            className="btn secondary small"
+                            onClick={() => {
+                              setTo(u.role === 'STAFF' ? 'TUTOR' : 'STAFF');
+                              setTarget(u);
+                            }}
+                          >
+                            Đổi vai trò
+                          </button>
+                        )}
+                        {u.role === 'TUTOR' ? (
+                          <Link className="btn secondary small" href={`/admin/tutors/${u.id}`}>
+                            Xem thông tin
+                          </Link>
+                        ) : (
+                          <button
+                            className="btn secondary small"
+                            aria-expanded={viewing?.id === u.id}
+                            onClick={() => setViewing(viewing?.id === u.id ? null : u)}
+                          >
+                            Xem thông tin
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -147,6 +163,7 @@ export default function UsersPage() {
           )
         }
       </Loaded>
+      {viewing && <AccountInfo key={viewing.id} user={viewing} onClose={() => setViewing(null)} />}
       <Confirm
         open={target !== null}
         title={`Đổi vai trò của ${target?.email}?`}

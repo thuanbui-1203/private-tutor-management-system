@@ -19,6 +19,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CurrentTutors } from './class.client';
 import { IdentityClient, type InvitationOutcome } from './identity.client';
 import { checkPayer, checkSinglePrimary, isMinor, type PayerKind } from './rules';
+import { assignStudentCode, codeOfStudent } from './student-code';
 import type { CreateStudent, ParentLink, SelfProfile, UpdateStudent } from './schemas';
 
 export type StudentRecord = Student & { parents: (StudentParent & { parent: Parent })[] };
@@ -67,6 +68,8 @@ export function viewFor(student: StudentRecord, relation: Relation) {
   const centre = relation === 'staff';
   return {
     id: student.id,
+    /** HS.<YYXXX> (docs/11 §2). */
+    code: codeOfStudent(student),
     fullName: student.fullName,
     // The family's contact is the centre's to use, not the Tutor's (docs/11 S1).
     ...(relation !== 'tutor' && { email: student.email }),
@@ -143,6 +146,7 @@ export class StudentsService {
           payer,
         },
       });
+      await assignStudentCode(tx, created.id);
       if (actor.role === 'TUTOR') {
         await tx.tutorStudent.create({
           data: { tutorId: actor.id, studentId: created.id, source: 'CREATED' },
@@ -186,7 +190,15 @@ export class StudentsService {
     const where: Prisma.StudentWhereInput = {
       ...(actor.role === 'TUTOR' && { tutors: { some: { tutorId: actor.id } } }),
       ...(query.status && { status: query.status }),
-      ...(query.q && { fullName: { contains: query.q, mode: 'insensitive' } }),
+      ...(query.q && {
+        OR: [
+          { fullName: { contains: query.q, mode: 'insensitive' } },
+          // A code: "HS.26123" or "26123" (docs/11 §2).
+          ...(/^(HS\.?)?\d{3,5}$/i.test(query.q.trim())
+            ? [{ codeNumber: { contains: query.q.replace(/\D/g, '') } }]
+            : []),
+        ],
+      }),
       anonymisedAt: null,
     };
     const [items, total] = await this.prisma.$transaction([
@@ -204,6 +216,43 @@ export class StudentsService {
       total,
       page: query.page,
       pageSize: query.pageSize,
+    };
+  }
+
+  /**
+   * GET /students/accounts/{userId} (Admin, Staff; docs/11 §8 "Xem thông tin"): the record behind
+   * a Student's or Parent's account. A Parent comes with their linked children.
+   */
+  async account(userId: string) {
+    const student = await this.prisma.student.findFirst({
+      where: { userId, anonymisedAt: null },
+      include: WITH_PARENTS,
+    });
+    if (student) return { role: 'STUDENT' as const, student: viewFor(student, 'staff') };
+    const parent = await this.prisma.parent.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+      include: { students: { include: { student: true } } },
+    });
+    if (!parent) throw new NotFoundException('no record is linked to this account');
+    return {
+      role: 'PARENT' as const,
+      parent: {
+        id: parent.id,
+        fullName: parent.fullName,
+        phone: parent.phone,
+        email: parent.email,
+        provinceCode: parent.provinceCode,
+      },
+      children: parent.students
+        .filter((l) => l.student.anonymisedAt === null)
+        .map((l) => ({
+          id: l.student.id,
+          code: codeOfStudent(l.student),
+          fullName: l.student.fullName,
+          isPrimary: l.isPrimary,
+          status: l.student.status,
+        })),
     };
   }
 
@@ -249,7 +298,7 @@ export class StudentsService {
   ): Promise<StudentRecord | null> {
     const existing = await tx.student.findUnique({ where: { userId: input.userId } });
     if (existing) return null;
-    const created = await tx.student.create({
+    const { id } = await tx.student.create({
       data: {
         userId: input.userId,
         email: input.email.toLowerCase(),
@@ -260,8 +309,9 @@ export class StudentsService {
         payer: isMinor(input.dob) ? 'PRIMARY_PARENT' : 'SELF',
         selfRegistered: true,
       },
-      include: WITH_PARENTS,
     });
+    await assignStudentCode(tx, id);
+    const created = await tx.student.findUniqueOrThrow({ where: { id }, include: WITH_PARENTS });
     await this.publish(tx, 'StudentCreated', created);
     await this.publishContact(tx, created, 'STUDENT');
     await recordChange(tx, {
@@ -589,6 +639,7 @@ export class StudentsService {
       fullName: string;
       phone: string | null;
       provinceCode: number | null;
+      codeNumber?: string | null;
     },
     role: 'PARENT' | 'STUDENT',
   ): Promise<void> {
@@ -600,6 +651,7 @@ export class StudentsService {
       // Parent phones entered before docs/11 S1 may not be 10 digits: no copy then.
       phone: who.phone && /^0\d{9}$/.test(who.phone) ? who.phone : null,
       provinceCode: who.provinceCode,
+      ...(role === 'STUDENT' && { code: codeOfStudent(who) }),
     });
   }
 

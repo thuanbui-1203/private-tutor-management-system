@@ -77,6 +77,7 @@ export type DirectoryQuery = z.infer<typeof DirectoryQuery>;
 const PUBLIC = {
   tutorId: true,
   displayName: true,
+  rank: true,
   kind: true,
   school: true,
   schoolCountry: true,
@@ -579,6 +580,8 @@ export class DirectoryService {
     return {
       tutorId: r.tutorId,
       displayName: r.displayName,
+      /** Cấp độ (docs/11 §1): "Đề xuất gia sư" prefills the hourly pay from it. */
+      rank: r.rank,
       kind: r.kind,
       school: r.school,
       schoolCountry: r.schoolCountry,

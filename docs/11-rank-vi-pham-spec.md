@@ -1,6 +1,6 @@
 # 11. Spec cấp độ (rank), mã định danh, tuyển dụng và vi phạm của gia sư
 
-> Trạng thái: chủ dự án chốt ngày 2026-12-01, thay toàn bộ bản nháp trước (13 rank, lên rank sau mỗi 25 buổi tốt). Làm theo 5 giai đoạn S1–S5 ở mục 9; **S1 xong** (mục 10). Nút Vào lớp / Bắt đầu / Kết thúc của gia sư và giờ hủy buổi (PR #109) là dữ liệu gốc để phát hiện bắt đầu muộn, kết thúc sớm.
+> Trạng thái: chủ dự án chốt ngày 2026-12-01, thay toàn bộ bản nháp trước (13 rank, lên rank sau mỗi 25 buổi tốt). Làm theo 5 giai đoạn S1–S5 ở mục 9; **S1 xong** (mục 10), **S2 xong** (mục 11). Nút Vào lớp / Bắt đầu / Kết thúc của gia sư và giờ hủy buổi (PR #109) là dữ liệu gốc để phát hiện bắt đầu muộn, kết thúc sớm.
 >
 > Thuật ngữ chuẩn nằm trong [GLOSSARY.md](../GLOSSARY.md). Mỗi tính năng mới ghi ba ý: **là gì**, **vì sao**, **người dùng được gì**.
 
@@ -84,7 +84,7 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 | Giai đoạn | Nội dung |
 | --- | --- |
 | **S1** (xong) | Sửa "Tải tệp"; định dạng tiền + `CurrencyInput`; đổi "Giáo viên" → "Gia sư"; SĐT + tỉnh / thành; tìm kiếm và cột mới ở các danh sách Admin; bỏ liên hệ gia đình khỏi API của gia sư; tài liệu này |
-| S2 | Rank `C` / `TC` / `TT` và tiền công theo giờ; mã `GS` / `HS` (lịch sử mã, điền dữ liệu cũ); giá riêng của lớp ở "Đề xuất gia sư", bỏ đơn giá học thử riêng; trang trả công mới (doanh thu, phần trung tâm); cột "Mã định danh"; "Xem thông tin" gia sư (`/admin/tutors/[id]`) và các vai trò khác, nút "Lên rank" tay |
+| **S2** (xong) | Rank `C` / `TC` / `TT` và tiền công theo giờ; mã `GS` / `HS` (lịch sử mã, điền dữ liệu cũ); giá riêng của lớp ở "Đề xuất gia sư", bỏ đơn giá học thử riêng; trang trả công mới (doanh thu, phần trung tâm); cột "Mã định danh"; "Xem thông tin" gia sư (`/admin/tutors/[id]`) và các vai trò khác, nút "Lên rank" tay |
 | S3 | Tuyển dụng: minh chứng `CV`, vòng CV, email mời phỏng vấn + dạy thử, kết quả hai vòng, nhận / từ chối; menu "Nội quy & Quy định"; đánh giá chỉ chấm sao |
 | S4 | Vi phạm: tự phát hiện, ghi tay, giải trình, mức phạt và trừ lương tháng đó, cảnh báo cho thôi việc; menu "Vi phạm của tôi" |
 | S5 | Hàng chờ lên rank tự xét điều kiện, Admin duyệt; nút "Lên rank" ở "Xem thông tin" dùng hàng chờ |
@@ -126,3 +126,53 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 - **Là gì**: API học sinh cho gia sư (`relation = 'tutor'`) bỏ email học sinh, SĐT / email phụ huynh, `payerContact`, ghi chú; giữ loại người thanh toán. Gia sư sửa liên hệ phụ huynh (`PATCH /parents/{id}`) cũng không nhận lại SĐT / email. Chỉ Admin / Giáo vụ nhận đủ. Form của gia sư không gửi các trường đó nữa.
 - **Vì sao**: trung tâm là đầu mối liên lạc với gia đình (docs/08 G11).
 - **Người dùng được gì**: gia đình yên tâm thông tin liên hệ không đi ra ngoài trung tâm.
+
+## 11. S2: các tính năng đã làm
+
+### 11.1 Cấp độ và mã gia sư
+
+- **Là gì**: hồ sơ gia sư có cấp độ (`C`, `TC`, `TT`) và mã `GS.<cấp độ>.<YY><XXX>`. Lần xác minh (`VERIFY`) đầu tiên là **nhận** gia sư: cấp `C`, mã của năm nay (3 số ngẫu nhiên trong các số còn trống của năm; chỉ mục UNIQUE trên 5 chữ số, trùng thì rút lại; hết 1000 mã của năm → 409 `TUTOR_CODES_EXHAUSTED`). Mọi mã đã có nằm trong `tutor_code_history` (nhận vào / lên cấp, tháng trả đơn giá mới, người quyết định, lý do). Migration điền cho gia sư đã xác minh trước đây: cấp `C`, YY = năm được xác minh, số rút từ dãy 000–999 xáo trộn nên không trùng. Mã được chép sang tài khoản ở identity-service qua `TutorContactChanged.code`.
+- **Vì sao**: trung tâm cần một mã ngắn, dễ đọc qua điện thoại, cho biết ngay cấp độ của gia sư; số không đổi khi lên cấp nên không lẫn người.
+- **Người dùng được gì**: Admin và Giáo vụ gọi và tìm gia sư bằng mã; gia sư thấy mã và cấp độ của mình.
+
+### 11.2 "Lên rank" bằng tay
+
+- **Là gì**: `POST /tutors/{id}/rank-up` (chỉ Admin) nâng một cấp, chỉ đổi tiền tố mã, ghi lịch sử mã và phát `TutorRankChanged` với `effectiveFrom` = tháng sau. Đã ở `TT` → 409 `TOP_RANK`; chưa được nhận → 409 `NOT_HIRED`. Nút "Lên rank" ở trang "Xem thông tin" của gia sư (S5 sẽ thêm hàng chờ tự xét điều kiện).
+- **Vì sao**: chủ trung tâm cần thưởng gia sư tốt ngay, trước khi có hàng chờ tự động.
+- **Người dùng được gì**: một nút, kèm lý do; đơn giá mới tự áp dụng từ tháng sau, không phải sửa lương tay.
+
+### 11.3 Mã học sinh
+
+- **Là gì**: mỗi hồ sơ học sinh có mã `HS.<YY><XXX>` (YY = năm tạo hồ sơ), sinh khi tạo (Giáo vụ / Admin / gia sư thêm, phụ huynh thêm con, học sinh tự đăng ký), cùng cách rút số và UNIQUE như mã gia sư; migration điền cho hồ sơ cũ. `GET /students?q=` tìm được theo mã; mã của học sinh có tài khoản được chép sang identity-service (`FamilyContactChanged.code`).
+- **Vì sao**: học sinh trùng tên là chuyện thường; cần một mã để trao đổi với gia đình và giữa các bộ phận.
+- **Người dùng được gì**: cột "Mã định danh" và tìm theo mã.
+
+### 11.4 Tiền công theo giờ
+
+- **Là gì**: billing-service giữ bảng đơn giá theo cấp độ (`rank_rates`: C 50.000, TC 70.000, TT 85.000 VND/giờ, theo tháng áp dụng), cấp độ của từng gia sư theo tháng trả (`tutor_ranks`, từ `TutorRankChanged`; chưa có dòng = `C`), đơn giá riêng của lớp (`class_pay_overrides`, từ `ClassPayRateSet`) và giờ bắt đầu / kết thúc theo lịch của buổi (`session_times`, từ `SessionChanged`, billing là consumer mới). Tiền công một buổi = đơn giá × phút theo lịch / 60, làm tròn đến đồng (ràng buộc CHECK trong database), 0 khi không ai có mặt. Dòng công ghi `hourly`, `minutes`, `rate`, `rate_source` (`RANK` / `OVERRIDE`) và `rank`. Dòng chưa vào kỳ chi trả được tính lại khi giờ học, cấp độ hay đơn giá riêng đến sau điểm danh; dòng đã vào kỳ không bao giờ đổi (chênh lệch thành dòng điều chỉnh như trước). Migration: dòng công đã có đơn giá mỗi buổi giữ nguyên (`hourly = false`); dòng còn chờ đơn giá thành theo giờ ở cấp `C` và có số tiền khi giờ học đến (schedule-service phát lại `SessionChanged` cho mọi buổi `SCHEDULED` / `IN_PROGRESS` / `COMPLETED`). Bỏ `PUT /billing/payroll/rates` (Admin không gõ tiền công từng lớp nữa).
+- **Vì sao**: buổi 60 và 120 phút trước đây trả như nhau; trả theo cấp độ khuyến khích gia sư lên cấp; công đã kiếm không được thay đổi.
+- **Người dùng được gì**: tiền công tự tính đúng theo giờ dạy và cấp độ, không chờ Admin đặt mức.
+
+### 11.5 Đơn giá riêng ở "Đề xuất gia sư", bỏ đơn giá học thử riêng
+
+- **Là gì**: mỗi dòng gia sư hiện "Tên - Cấp độ - Môn" (bỏ "X buổi đã dạy"); chọn gia sư thì hiện "Đơn giá công (VND/giờ)" (ô nhập tiền chung, tự điền theo cấp độ, Admin sửa được) và "Ghi chú". Chỉ khi Admin sửa khác đơn giá cấp độ thì `payRate` (nay là VND/giờ) mới được gửi; khi học sinh vào lớp chính thức (`/enroll`), class-service phát `ClassPayRateSet` và đơn giá này thay đơn giá cấp độ cho các buổi của lớp đó từ ngày vào lớp, giữ nguyên khi gia sư lên cấp. Xếp học thử không cần đơn giá nữa (bỏ 409 `PAY_RATE_REQUIRED`, bỏ `ClassCreated.trialPay`): buổi học thử trả cấp độ × giờ. Migration xóa các `payRate` cũ (tính theo buổi) của đề xuất.
+- **Vì sao**: một con số theo buổi không phản ánh độ dài buổi; Admin cần thương lượng riêng với một lớp mà không ảnh hưởng lớp khác.
+- **Người dùng được gì**: đề xuất nhanh hơn (đơn giá đã điền sẵn), học thử không còn bị chặn chờ Admin.
+
+### 11.6 Trang trả công theo lớp
+
+- **Là gì**: `GET /billing/payroll/classes?period=` và bảng "Tiền công theo lớp" ở trang Trả công: Tên lớp, Loại (Chính thức / Phí học thử), gia sư (Mã GS + cấp độ), số buổi + tổng giờ, đơn giá (VND/giờ, "Giá riêng" khi là đơn giá của lớp), tổng tiền công, học phí phát sinh (dòng phí của hóa đơn đã phát hành cho tháng đó), thực thu (phần đã thu của các dòng đó, theo tỉ lệ đã trả của từng hóa đơn), phần của trung tâm = thực thu − tiền công, kèm dòng tổng. Ô "Mức công mỗi buổi" bị bỏ.
+- **Vì sao**: chủ trung tâm cần thấy mỗi lớp lời hay lỗ, không chỉ tổng lương.
+- **Người dùng được gì**: một bảng cho mỗi tháng, đọc được ngay lớp nào mang lại bao nhiêu.
+
+### 11.7 Cột mã và "Xem thông tin"
+
+- **Là gì**: trang Gia sư có cột "Mã GS" (trước Họ và tên) và nút "Xem thông tin" bên phải Vô hiệu hóa / Kích hoạt lại; trang Người dùng có cột "Mã định danh" (GS… / HS… / —) trước Họ và tên và "Xem thông tin" cạnh "Đổi vai trò"; ô tìm kiếm tìm theo mã (`GET /users?q=`, `GET /tutors?q=`). "Xem thông tin" của gia sư là trang `/admin/tutors/[id]`, chỉ xem: thông tin cá nhân, Mã GS, cấp độ, ngày nhận, lịch sử mã, minh chứng kèm tệp, môn, khu vực, giờ dạy và giờ còn trống, lớp đang dạy, đánh giá, lịch sử duyệt, vi phạm (S4 sẽ có dữ liệu), tài khoản ngân hàng **che số** (`GET /billing/bank-accounts/tutors/{id}`, chỉ Admin); nút "Lên rank" và "Vô hiệu hóa" chỉ Admin thấy. Với học sinh / phụ huynh / Giáo vụ / Admin, "Xem thông tin" mở ngay trên trang Người dùng: học sinh (mã, tên, ngày sinh, SĐT, email, tỉnh, trường, khối, phụ huynh liên kết, lớp, ghi chú; `GET /students/accounts/{userId}`), phụ huynh (tên, SĐT, email, tỉnh, con liên kết, trạng thái tài khoản), Giáo vụ / Admin (tài khoản, SĐT, email, tỉnh, vai trò, trạng thái). Giáo vụ dùng được mọi "Xem thông tin" nhưng không thấy đơn giá, tiền công hay ngân hàng (trang không gọi các API đó).
+- **Vì sao**: trước đây phải mở màn Duyệt gia sư hoặc nhiều trang khác nhau để biết một người là ai.
+- **Người dùng được gì**: mọi thông tin của một người trên một trang, không sửa nhầm được.
+
+### 11.8 Dữ liệu mẫu
+
+- **Là gì**: `scripts/seed-demo.mjs` không còn đặt mức công mỗi buổi cho lớp; hai gia sư được xác minh nên có mã `GS.C.…`, thầy Dũng được nâng lên `TC` bằng `POST /tutors/{id}/rank-up`; đề xuất của cô Hạnh có đơn giá riêng 60.000 VND/giờ; học sinh có mã `HS.…` từ khi tạo.
+- **Vì sao**: buổi demo cần thấy cả hai cấp độ, mã và đơn giá riêng.
+- **Người dùng được gì**: làm theo docs/09 mục 4.5 là thấy đủ các tính năng S2.

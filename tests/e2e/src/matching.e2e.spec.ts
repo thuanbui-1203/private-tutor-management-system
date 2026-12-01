@@ -208,19 +208,17 @@ describe('End-to-end: learning request, matching, free trial, switch of Tutor (d
     // Tutor B was not chosen: the request is gone from their view.
     expect((await tutorB.get(`/learning-requests/${requestId}`)).status).toBe(404);
 
-    // ---- No trial before an Admin sets Tutor A's pay (Staff cannot).
-    const early = await staff.post(`/learning-requests/${requestId}/trial`);
-    expect(early.status).toBe(409);
-    expect(early.body.code).toBe('PAY_RATE_REQUIRED');
+    // ---- Only an Admin sets Tutor A's hourly pay (Staff cannot); a trial needs none.
     const payPath = `/learning-requests/${requestId}/matches/${matchA.id}/pay-rate`;
     expect((await staff.put(payPath, { payRate: 100_000_000 })).status).toBe(403);
-    ok(await admin.put(payPath, { payRate: 180_000 }), 'admin sets pay');
+    ok(await admin.put(payPath, { payRate: 60_000 }), 'admin sets pay');
 
-    // ---- First trial, with Tutor A: free for the family, the full rate for the Tutor.
+    // ---- First trial, with Tutor A: free for the family, "Phí học thử" = rank C × hours
+    // (50.000 VND / hour × the 30-minute Session, docs/11 §1).
     const first = await trialWith(tutorA, tutorAId);
     await eventually(async () => {
       const work = ok(await tutorA.get(`/billing/payroll/work?period=${vnPeriod()}`), 'work');
-      expect(work).toEqual([expect.objectContaining({ sessionId: first.nowId, amount: 180_000 })]);
+      expect(work).toEqual([expect.objectContaining({ sessionId: first.nowId, amount: 25_000 })]);
     });
     expect(ok(await staff.get(`/billing/invoices?studentId=${studentId}`), 'invoices')).toEqual([]);
     const balance = ok(await parent.get(`/billing/students/${studentId}/balance`), 'balance');
@@ -282,7 +280,7 @@ describe('End-to-end: learning request, matching, free trial, switch of Tutor (d
     const second = await trialWith(tutorB, tutorBId);
     await eventually(async () => {
       const work = ok(await tutorB.get(`/billing/payroll/work?period=${vnPeriod()}`), 'work B');
-      expect(work).toEqual([expect.objectContaining({ sessionId: second.nowId, amount: 200_000 })]);
+      expect(work).toEqual([expect.objectContaining({ sessionId: second.nowId, amount: 25_000 })]);
     });
     await eventually(async () =>
       ok(

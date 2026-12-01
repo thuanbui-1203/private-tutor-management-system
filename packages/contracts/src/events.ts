@@ -17,9 +17,13 @@ import {
   WithdrawReason,
 } from './enums';
 import { Contact, Id, IsoDate, IsoDateTime, Money, Period } from './primitives';
+import { TutorRank } from './rank';
 
 /** A phone as stored after VnPhone: 10 digits. */
 const PhoneDigits = z.string().regex(/^0\d{9}$/);
+/** `GS.<C|TC|TT>.<YYXXX>` and `HS.<YYXXX>` (docs/11 §2). */
+const TutorCodeText = z.string().regex(/^GS\.(C|TC|TT)\.\d{5}$/);
+const StudentCodeText = z.string().regex(/^HS\.\d{5}$/);
 
 /** Services that publish or consume events. `schedule` is Schedule & Attendance. */
 export const ServiceName = z.enum([
@@ -128,19 +132,10 @@ export const EVENT_CATALOG = {
         effectiveFrom: Period,
         /** Absent on events published before P4: REGULAR. */
         kind: ClassKind.optional(),
-        /**
-         * TRIAL only (docs/08 C3): the per-session pay of the match and the Admin who set it
-         * (Staff never set pay, P0); billing makes it the trial Class's PayRate.
-         */
-        trialPay: z.object({ amount: Money.positive(), setBy: Id }).optional(),
       })
       .refine((d) => d.kind !== 'TRIAL' || (d.feeType === 'PER_SESSION' && d.feeAmount === 0), {
         message: 'a TRIAL class is free: PER_SESSION with feeAmount 0 (docs/08 C3)',
         path: ['feeAmount'],
-      })
-      .refine((d) => d.trialPay === undefined || d.kind === 'TRIAL', {
-        message: 'trialPay belongs to a TRIAL class only',
-        path: ['trialPay'],
       }),
   }),
   ClassUpdated: define({
@@ -259,7 +254,8 @@ export const EVENT_CATALOG = {
   SessionChanged: define({
     routingKey: 'session.changed',
     producer: 'schedule',
-    consumers: ['class', 'tutor', 'academic'],
+    // billing: the scheduled length of a Session is what the Tutor is paid for (docs/11 §1).
+    consumers: ['class', 'tutor', 'academic', 'billing'],
     data: z
       .object({
         sessionId: Id,
@@ -495,6 +491,8 @@ export const EVENT_CATALOG = {
       fullName: z.string().min(1).max(100).nullable(),
       phone: PhoneDigits.nullable(),
       provinceCode: z.number().int().positive().nullable(),
+      /** The Tutor's code `GS.<rank>.<YYXXX>` once hired (docs/11 §2); absent on older events. */
+      code: TutorCodeText.nullable().optional(),
     }),
   }),
   /**
@@ -511,6 +509,46 @@ export const EVENT_CATALOG = {
       fullName: z.string().min(1).max(100),
       phone: PhoneDigits.nullable(),
       provinceCode: z.number().int().positive().nullable(),
+      /** A Student's code `HS.<YYXXX>` (docs/11 §2); absent for a Parent and on older events. */
+      code: StudentCodeText.nullable().optional(),
+    }),
+  }),
+  /**
+   * An Admin raised a Tutor's rank (docs/11 §1, §6): the code's prefix changes now, the pay of the
+   * new rank applies from `effectiveFrom` (the first month after the change), never before.
+   */
+  TutorRankChanged: define({
+    routingKey: 'tutor.rank-changed',
+    producer: 'tutor',
+    consumers: ['billing'],
+    data: z
+      .object({
+        tutorId: Id,
+        from: TutorRank,
+        to: TutorRank,
+        code: TutorCodeText,
+        effectiveFrom: Period,
+      })
+      .refine((d) => TutorRank.options.indexOf(d.to) > TutorRank.options.indexOf(d.from), {
+        message: 'a rank only goes up',
+        path: ['to'],
+      }),
+  }),
+  /**
+   * The hourly pay an Admin gave a Tutor for one Class in "Đề xuất gia sư" (docs/11 §1), set when
+   * the Student joins that Class from the learning request. It replaces the rank's rate for the
+   * Sessions of that Class dated `effectiveFrom` or later, and stays when the rank changes.
+   */
+  ClassPayRateSet: define({
+    routingKey: 'class.pay-rate-set',
+    producer: 'class',
+    consumers: ['billing'],
+    data: z.object({
+      classId: Id,
+      tutorId: Id,
+      ratePerHour: Money.positive(),
+      setBy: Id,
+      effectiveFrom: IsoDate,
     }),
   }),
 } as const;

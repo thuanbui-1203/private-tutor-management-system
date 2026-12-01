@@ -34,6 +34,8 @@ export interface UserView {
   fullName?: string | null;
   phone?: string | null;
   provinceCode?: number | null;
+  /** "Mã định danh" (docs/11 §2): GS.<rank>.<YYXXX> of a Tutor, HS.<YYXXX> of a Student. */
+  code?: string | null;
 }
 
 export interface ParentView {

@@ -16,7 +16,7 @@ import { OPEN_CLASSES_CHECKER, type OpenClassesChecker } from './open-classes.ch
 
 export type UserView = Pick<
   User,
-  'id' | 'email' | 'role' | 'status' | 'createdAt' | 'fullName' | 'phone' | 'provinceCode'
+  'id' | 'email' | 'role' | 'status' | 'createdAt' | 'fullName' | 'phone' | 'provinceCode' | 'code'
 >;
 
 const toView = ({
@@ -28,7 +28,18 @@ const toView = ({
   fullName,
   phone,
   provinceCode,
-}: User): UserView => ({ id, email, role, status, createdAt, fullName, phone, provinceCode });
+  code,
+}: User): UserView => ({
+  id,
+  email,
+  role,
+  status,
+  createdAt,
+  fullName,
+  phone,
+  provinceCode,
+  code,
+});
 
 /** The contact card a Staff member or an Admin edits on their own account (docs/11 S1). */
 export interface ContactCard {
@@ -160,7 +171,10 @@ export class UsersService {
     return toView(user);
   }
 
-  /** Newest first; `q` finds a name, e-mail, phone (digits) or province (accents ignored). */
+  /**
+   * Newest first; `q` finds a name, e-mail, code ("GS.C.26123", "26123"), phone (digits) or
+   * province (accents ignored).
+   */
   async list(query: {
     role?: User['role'];
     status?: User['status'];
@@ -179,6 +193,7 @@ export class UsersService {
           OR: [
             { email: { contains: q, mode: 'insensitive' } },
             { fullName: { contains: q, mode: 'insensitive' } },
+            { code: { contains: q, mode: 'insensitive' } },
             ...(digits.length >= 3 ? [{ phone: { contains: digits } }] : []),
             ...(provinces.length ? [{ provinceCode: { in: provinces } }] : []),
           ],
@@ -220,15 +235,24 @@ export class UsersService {
   async copyContact(
     tx: { $executeRawUnsafe(sql: string, ...values: unknown[]): Promise<unknown> },
     userId: string,
-    card: { fullName: string | null; phone: string | null; provinceCode: number | null },
+    card: {
+      fullName: string | null;
+      phone: string | null;
+      provinceCode: number | null;
+      /** Absent on events published before docs/11 S2: the code already copied stays. */
+      code?: string | null;
+    },
   ): Promise<void> {
     await tx.$executeRawUnsafe(
-      `UPDATE users SET full_name = $2, phone = $3, province_code = $4, updated_at = now()
+      `UPDATE users SET full_name = $2, phone = $3, province_code = $4,
+              code = CASE WHEN $5::boolean THEN $6 ELSE code END, updated_at = now()
         WHERE id = $1::uuid`,
       userId,
       card.fullName,
       card.phone,
       card.provinceCode,
+      card.code !== undefined,
+      card.code ?? null,
     );
   }
 

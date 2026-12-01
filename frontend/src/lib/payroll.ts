@@ -52,10 +52,29 @@ export interface PayrollPreview {
   classesWithoutRate: string[];
   canPay: boolean;
 }
-export interface PayRateView {
+/** One Class's line of the payroll page (docs/11 §3, GET /billing/payroll/classes). */
+export interface ClassPayRow {
   classId: string;
-  effectiveFrom: string;
-  amount: number;
+  tutorId: string | null;
+  /** TRIAL: "Phí học thử" (rank × hours; the family pays nothing). */
+  kind: 'REGULAR' | 'TRIAL';
+  rank: 'C' | 'TC' | 'TT' | null;
+  sessions: number;
+  minutes: number;
+  /** VND per hour; more than one when the rate changed within the month. */
+  rates: number[];
+  rateSource: 'RANK' | 'OVERRIDE' | null;
+  pay: number;
+  /** Work whose pay is not known yet (the Session's length has not arrived). */
+  unpriced: number;
+  revenueIssued: number;
+  revenueReceived: number;
+  centreShare: number;
+}
+export interface ClassPayReport {
+  period: string;
+  rows: ClassPayRow[];
+  totals: { pay: number; revenueIssued: number; revenueReceived: number; centreShare: number };
 }
 export interface WorkItemView {
   id: string;
@@ -65,6 +84,11 @@ export interface WorkItemView {
   tutorId: string;
   date: string;
   attended: boolean;
+  /** Hourly pay (docs/11 §1): VND per hour and the scheduled minutes; legacy work has neither. */
+  hourly?: boolean;
+  rate?: number | null;
+  minutes?: number | null;
+  rateSource?: 'RANK' | 'OVERRIDE' | null;
   amount: number | null;
   status: WorkStatus;
 }
@@ -89,7 +113,7 @@ export const PAYOUT_STATUS: Record<PayoutStatus, [string, string]> = {
   FAILED: ['Lỗi', 'red'],
 };
 export const WORK_STATUS: Record<WorkStatus, [string, string]> = {
-  NO_RATE: ['Chưa có mức công', 'amber'],
+  NO_RATE: ['Chưa đủ dữ liệu tính công (giờ học của buổi)', 'amber'],
   NOT_PAYABLE: ['Không tính công', 'neutral'],
   WAITING_LOCK: ['Chờ hết hạn sửa điểm danh', 'neutral'],
   // docs/08 §5.2, C6: notes written and the family's confirmation (or 48 hours) first.

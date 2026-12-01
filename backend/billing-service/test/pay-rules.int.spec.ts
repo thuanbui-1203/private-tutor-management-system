@@ -110,12 +110,19 @@ describe('Billing: charges and pay at the edges of docs/08 C3–C6', () => {
         policyVersion: BANK_POLICY_VERSION,
       })
       .expect(200);
-    if (!over.trialPay) {
-      await http()
-        .put(`/billing/payroll/rates/${classId}`)
-        .set(admin)
-        .send({ amount: RATE })
-        .expect(200);
+    // The Class's own hourly rate (ClassPayRateSet, docs/11 §1); a trial is paid by the rank.
+    if (over.kind !== 'TRIAL') {
+      await prisma().$transaction((tx) =>
+        app.get(WorkService).onClassRate(tx, {
+          data: {
+            classId,
+            tutorId: tutor['x-user-id'],
+            ratePerHour: RATE,
+            setBy: randomUUID(),
+            effectiveFrom: '2025-01-01',
+          },
+        }),
+      );
     }
     return { tutor, classId };
   }
@@ -157,9 +164,21 @@ describe('Billing: charges and pay at the edges of docs/08 C3–C6', () => {
   const session = (classId: string) => ({ sessionId: randomUUID(), classId, date: `${PERIOD}-15` });
   type S = ReturnType<typeof session>;
 
-  /** What the AttendanceRecorded / AttendanceCorrected consumer does. */
+  /** What the AttendanceRecorded / AttendanceCorrected consumer does; Sessions last 1 hour. */
   const attend = (s: S, studentId: string, status: AttendanceStatus) =>
     prisma().$transaction(async (tx) => {
+      await app.get(WorkService).onSessionTimes(tx, {
+        occurredAt: '2026-01-01T00:00:00.000Z',
+        data: {
+          sessionId: s.sessionId,
+          classId: s.classId,
+          tutorId: randomUUID(),
+          startAt: `${s.date}T03:00:00.000Z`,
+          endAt: `${s.date}T04:00:00.000Z`,
+          status: 'COMPLETED',
+          presentStudentIds: [],
+        },
+      });
       await app.get(ChargesService).reconcile(tx, { ...s, studentId, status });
       await app.get(WorkService).onAttendance(tx, { ...s, studentId, status, occurredAt: tick() });
     });
@@ -239,27 +258,22 @@ describe('Billing: charges and pay at the edges of docs/08 C3–C6', () => {
 
   // ---------------------------------------------------------------- C3
 
-  it('C3: a trial Session is free and paid in full; with the Student absent, still free and unpaid', async () => {
-    const admin2 = randomUUID();
-    const t = await tutorClass({
-      feeAmount: 0,
-      chargeAbsent: false,
-      kind: 'TRIAL',
-      trialPay: { amount: 180_000, setBy: admin2 },
-    });
+  it('C3: a trial Session is free and paid rank × hours; with the Student absent, still free and unpaid', async () => {
+    const t = await tutorClass({ feeAmount: 0, chargeAbsent: false, kind: 'TRIAL' });
     const an = await student(t.classId, 'TRIAL');
     const held = session(t.classId);
     await attend(held, an, 'PRESENT');
     await review(held, 'CLEARED');
     expect(await charged(held, an)).toBe(0);
-    expect(await work(t, held)).toMatchObject({ amount: 180_000, status: 'ELIGIBLE' });
+    // "Phí học thử": rank C, 50.000 VND / h × 1 h (docs/11 §1).
+    expect(await work(t, held)).toMatchObject({ amount: 50_000, status: 'ELIGIBLE' });
 
     const missed = session(t.classId);
     await attend(missed, an, 'ABSENT'); // late leave from a trial
     await review(missed, 'CLEARED');
     expect(await charged(missed, an)).toBe(0);
     expect(await work(t, missed)).toMatchObject({ amount: 0, status: 'NOT_PAYABLE' });
-    expect((await preview()).total).toBe(180_000);
+    expect((await preview()).total).toBe(50_000);
   });
 
   // ---------------------------------------------------------------- C6

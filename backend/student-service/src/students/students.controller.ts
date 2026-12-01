@@ -39,6 +39,13 @@ export class StudentsController {
     return this.students.list(actor, query);
   }
 
+  /** "Xem thông tin" of a Student's or Parent's account (docs/11 §8). */
+  @Roles('ADMIN', 'STAFF')
+  @Get('accounts/:userId')
+  account(@Param('userId', ParseUUIDPipe) userId: string) {
+    return this.students.account(userId);
+  }
+
   @Roles('TUTOR', 'ADMIN', 'STAFF')
   @Post()
   create(@CurrentUser() actor: AuthUser, @Body(new ZodBody(CreateStudent)) body: CreateStudent) {

@@ -1,5 +1,6 @@
 'use client';
 /** Admin: the Tutors and their status; disable / re-enable (BR-CL-08). */
+import Link from 'next/link';
 import { useState } from 'react';
 import {
   Badge,
@@ -56,7 +57,7 @@ export default function AdminHome() {
             value={search}
             onChange={setSearch}
             label="Tìm gia sư"
-            placeholder="Tên, số điện thoại, tỉnh, email"
+            placeholder="Mã GS, tên, số điện thoại, tỉnh, email"
           />
         }
       />
@@ -69,6 +70,7 @@ export default function AdminHome() {
               <table>
                 <thead>
                   <tr>
+                    <th className="nowrap">Mã GS</th>
                     <th>Họ và tên</th>
                     <th>Số điện thoại</th>
                     <th>Tỉnh/thành</th>
@@ -81,6 +83,7 @@ export default function AdminHome() {
                 <tbody>
                   {list.map((u) => (
                     <tr key={u.id}>
+                      <td className="nowrap">{u.code ?? '—'}</td>
                       <td>{u.fullName ?? '—'}</td>
                       <td>{formatPhone(u.phone)}</td>
                       <td>{provinceName(u.provinceCode)}</td>
@@ -107,7 +110,10 @@ export default function AdminHome() {
                           >
                             Kích hoạt lại
                           </button>
-                        )}
+                        )}{' '}
+                        <Link className="btn secondary small" href={`/admin/tutors/${u.id}`}>
+                          Xem thông tin
+                        </Link>
                       </td>
                     </tr>
                   ))}

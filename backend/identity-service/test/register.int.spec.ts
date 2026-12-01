@@ -309,6 +309,15 @@ describe('Identity: Tutor registration with Firebase Auth (#6)', () => {
         fullName: 'Nguyễn Văn Sơn',
         phone: '0987123456',
         provinceCode: 1,
+        code: 'GS.C.26517',
+      }),
+    );
+    // An older event without a code keeps the copied one (docs/11 S2).
+    await app.get(PrismaService).$transaction((tx) =>
+      app.get(UsersService).copyContact(tx, tutor.id, {
+        fullName: 'Nguyễn Văn Sơn',
+        phone: '0987123456',
+        provinceCode: 1,
       }),
     );
 
@@ -329,5 +338,12 @@ describe('Identity: Tutor registration with Firebase Auth (#6)', () => {
     expect(await search('Hồ Chí Minh')).toContain(staff.id);
     expect(await search(staffEmail.slice(0, 12))).toContain(staff.id);
     expect(await search('khong-ai-co-ten-nay')).toEqual([]);
+    // "Mã định danh": the full code or its digits.
+    expect(await search('GS.C.26517')).toEqual([tutor.id]);
+    expect(await search('26517', 'TUTOR')).toContain(tutor.id);
+    const [row] = (
+      await asRole(http().get('/users').query({ q: 'gs.c.26517' }), staff.id, 'STAFF').expect(200)
+    ).body;
+    expect(row.code).toBe('GS.C.26517');
   });
 });

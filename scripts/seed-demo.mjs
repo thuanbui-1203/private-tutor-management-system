@@ -744,7 +744,12 @@ async function centreStory(admin, staff) {
     `✓ Tutors ${CENTRE.hanh.email}, ${CENTRE.dung.email} (verified), ${CENTRE.ngoc.email} (waiting for a review)`,
   );
 
-  // ---- Staff open each verified Tutor's regular Class; the Admin sets the pay (P0).
+  // ---- Ranks (docs/11 §1): every hired Tutor starts at C (code GS.C.<YY><XXX>); the Admin
+  // raises Thầy Dũng to TC by hand, so the demo shows both ranks (TC pays from next month).
+  await admin.ok('POST', `/tutors/${dung.tutorId}/rank-up`, { reason: 'Dữ liệu mẫu' });
+  console.log(`✓ Ranks: ${CENTRE.hanh.email} C, ${CENTRE.dung.email} TC (pay from next month)`);
+
+  // ---- Staff open each verified Tutor's regular Class; pay follows the Tutor's rank by the hour.
   const regular = {};
   for (const [key, tutor, spec] of [
     ['hanh', hanh, CENTRE.hanhClass],
@@ -755,13 +760,8 @@ async function centreStory(admin, staff) {
       staff.ok('POST', '/classes', { ...body, tutorId: tutor.tutorId, chargeAbsent: true }),
     );
     await weekly(tutor, cls.id, slots);
-    await eventually(() =>
-      admin.ok('PUT', `/billing/payroll/rates/${cls.id}`, {
-        amount: key === 'hanh' ? 220_000 : 200_000,
-      }),
-    );
     regular[key] = cls;
-    console.log(`  ✓ Class "${spec.name}" of ${tutor.email}, weekly schedule, pay rate`);
+    console.log(`  ✓ Class "${spec.name}" of ${tutor.email}, weekly schedule`);
   }
 
   // ---- Linh (15) signs up on her own; her mother links to her with a family code.
@@ -820,8 +820,10 @@ async function centreStory(admin, staff) {
     (m) => m.tutorId === hanh.tutorId && m.status === 'PROPOSED',
   );
   await trang.ok('POST', `/learning-requests/${req.id}/choose`, { matchId: matchHanh.id });
+  // The Admin gives this assignment its own hourly pay (docs/11 §1): it becomes the rate of the
+  // Class Trang joins later; the trial itself is paid rank × hours ("Phí học thử").
   await admin.ok('PUT', `/learning-requests/${req.id}/matches/${matchHanh.id}/pay-rate`, {
-    payRate: 180_000,
+    payRate: 60_000,
   });
   const trial = await staff.ok('POST', `/learning-requests/${req.id}/trial`);
   const trialClassId = trial.matches.find((m) => m.status === 'CHOSEN').trialClassId;
