@@ -1,6 +1,6 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { Messaging, periodOf, todayInVietnam, type AuthUser, type SqlExecutor } from '@tms/common';
-import type { AttendanceStatus, EventEnvelope } from '@tms/contracts';
+import { VIOLATION_LABEL, type AttendanceStatus, type EventEnvelope } from '@tms/contracts';
 import type { Prisma, ReviewStatus, WorkItem } from '../generated/prisma/client';
 import { CopiesService, NotYetKnownError } from '../copies/copies.service';
 import { dateOnly, day } from '../invoices/ledger.service';
@@ -67,6 +67,8 @@ export function workStatus(
   if (i.payoutId !== null) return payout === 'PAID' ? 'PAID' : 'IN_RUN';
   if (i.date >= locked) return 'WAITING_LOCK';
   if (i.amount === null) return 'NO_RATE';
+  // A fine (docs/11 §5) waits for no family: it is taken in the next run.
+  if (i.kind === 'PENALTY') return 'ELIGIBLE';
   if (i.kind === 'WORK' && i.amount === 0) return 'NOT_PAYABLE';
   if (review === 'DISPUTED') return 'DISPUTED';
   return review === 'CLEARED' ? 'ELIGIBLE' : 'AWAITING_CONFIRMATION';
@@ -95,6 +97,9 @@ export interface Pricing {
   rank: string;
 }
 
+/** A fine not tied to a Class (a violation recorded by hand): the nil UUID. */
+export const NO_CLASS = '00000000-0000-0000-0000-000000000000';
+
 /** Every hired Tutor starts at C (docs/11 §1): no TutorRankChanged yet means C. */
 const FIRST_RANK = 'C';
 
@@ -117,6 +122,7 @@ export class WorkService implements OnModuleInit {
     await this.messaging.subscribe('SessionChanged', (e, tx) => this.onSessionTimes(asTx(tx), e));
     await this.messaging.subscribe('TutorRankChanged', (e, tx) => this.onRankChanged(asTx(tx), e));
     await this.messaging.subscribe('ClassPayRateSet', (e, tx) => this.onClassRate(asTx(tx), e));
+    await this.messaging.subscribe('TutorPenaltyApplied', (e, tx) => this.onPenalty(asTx(tx), e));
   }
 
   /** AttendanceRecorded / AttendanceCorrected, in the consumer's transaction. */
@@ -177,14 +183,19 @@ export class WorkService implements OnModuleInit {
       const period = periodOf(s.date);
       const policy = await this.copies.policyFor(tx, s.classId, period);
       if (!policy) throw new NotYetKnownError(`class ${s.classId} is not copied yet`);
-      const pricing = await this.pricing(tx, s.classId, policy.tutorId, s.date);
-      const minutes = await this.minutesOf(tx, s.sessionId);
+      // The Session's own Tutor (a Class may have moved, BR-CL-08), else the Class's.
+      const time = await tx.sessionTime.findUnique({ where: { sessionId: s.sessionId } });
+      const tutorId = time?.tutorId ?? policy.tutorId;
+      const pricing = await this.pricing(tx, s.classId, tutorId, s.date);
+      const minutes = time
+        ? Math.round((time.endsAt.getTime() - time.startsAt.getTime()) / 60_000)
+        : null;
       await tx.workItem.create({
         data: {
           kind: 'WORK',
           sessionId: s.sessionId,
           classId: s.classId,
-          tutorId: policy.tutorId,
+          tutorId,
           date: day(s.date),
           period,
           attended,
@@ -249,7 +260,11 @@ export class WorkService implements OnModuleInit {
     return row?.rank ?? FIRST_RANK;
   }
 
-  /** The hourly rate of a Session of `classId` taught by `tutorId` on `date` (YYYY-MM-DD). */
+  /**
+   * The hourly rate of a Session of `classId` taught by `tutorId` on `date` (YYYY-MM-DD). The
+   * Class's own rate is the one in force that day, and only for the Tutor it was given to: after
+   * the Class moved to another Tutor (BR-CL-08) the new one is paid their rank's rate.
+   */
   async pricing(db: Tx | PrismaService, classId: string, tutorId: string, date: string) {
     const period = periodOf(date);
     const rank = await this.rankIn(db, tutorId, period);
@@ -257,7 +272,8 @@ export class WorkService implements OnModuleInit {
       where: { classId, effectiveFrom: { lte: day(date) } },
       orderBy: { effectiveFrom: 'desc' },
     });
-    if (override) return { rate: override.ratePerHour, rateSource: 'OVERRIDE', rank } as Pricing;
+    if (override?.tutorId === tutorId)
+      return { rate: override.ratePerHour, rateSource: 'OVERRIDE', rank } as Pricing;
     const rate = await db.rankRate.findFirst({
       where: { rank, effectiveFrom: { lte: period } },
       orderBy: { effectiveFrom: 'desc' },
@@ -296,16 +312,17 @@ export class WorkService implements OnModuleInit {
 
   /** SessionChanged: keeps the scheduled start and end; the newest event wins. */
   async onSessionTimes(tx: Tx, e: Pick<EventEnvelope<'SessionChanged'>, 'data' | 'occurredAt'>) {
-    const { sessionId, classId, startAt, endAt } = e.data;
+    const { sessionId, classId, tutorId, startAt, endAt } = e.data;
     await tx.$executeRawUnsafe(
-      `INSERT INTO session_times (session_id, class_id, starts_at, ends_at, changed_at)
-       VALUES ($1::uuid, $2::uuid, $3::timestamptz, $4::timestamptz, $5::timestamptz)
+      `INSERT INTO session_times (session_id, class_id, tutor_id, starts_at, ends_at, changed_at)
+       VALUES ($1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::timestamptz, $6::timestamptz)
        ON CONFLICT (session_id) DO UPDATE
-         SET starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
-             changed_at = EXCLUDED.changed_at
+         SET tutor_id = EXCLUDED.tutor_id, starts_at = EXCLUDED.starts_at,
+             ends_at = EXCLUDED.ends_at, changed_at = EXCLUDED.changed_at
          WHERE session_times.changed_at <= EXCLUDED.changed_at`,
       sessionId,
       classId,
+      tutorId,
       startAt,
       endAt,
       e.occurredAt,
@@ -348,6 +365,33 @@ export class WorkService implements OnModuleInit {
     await this.reprice(tx, { classId, date: { gte: day(effectiveFrom) } });
   }
 
+  /**
+   * TutorPenaltyApplied (docs/11 §5): one negative PENALTY line in the pay of `period`, the month
+   * of the violation, once per violation. A run that already paid that month takes it next time.
+   */
+  async onPenalty(tx: Tx, e: Pick<EventEnvelope<'TutorPenaltyApplied'>, 'data'>) {
+    const d = e.data;
+    await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock_shared(${PAYROLL_LOCK})`);
+    await tx.$executeRawUnsafe('SELECT pg_advisory_xact_lock(hashtext($1))', d.violationId);
+    const seen = await tx.workItem.findFirst({
+      where: { sessionId: d.violationId, kind: 'PENALTY' },
+    });
+    if (seen) return;
+    await tx.workItem.create({
+      data: {
+        kind: 'PENALTY',
+        sessionId: d.violationId,
+        classId: d.classId ?? NO_CLASS,
+        tutorId: d.tutorId,
+        date: day(d.date),
+        period: d.period,
+        attended: false,
+        amount: -d.amount,
+        note: `${VIOLATION_LABEL[d.type]}, lần ${d.occurrence}`,
+      },
+    });
+  }
+
   // ---------------------------------------------------------------- views
 
   /** GET /billing/payroll/work: a Tutor sees their own, an Admin anyone's. */
@@ -378,6 +422,7 @@ export class WorkService implements OnModuleInit {
       minutes: i.minutes,
       rateSource: i.rateSource,
       amount: i.amount,
+      note: i.note,
       status: workStatus(i, i.payout?.status, locked, reviews.get(i.sessionId)),
     }));
   }
@@ -408,6 +453,8 @@ export class WorkService implements OnModuleInit {
       waiting: sum(['WAITING_LOCK', 'AWAITING_CONFIRMATION']),
       disputed: sum(['DISPUTED']),
       withoutRate: items.filter((i) => i.status === 'NO_RATE').length,
+      /** Fines of violations taken this month (docs/11 §5), a negative sum. */
+      penalties: items.filter((i) => i.kind === 'PENALTY').reduce((n, i) => n + (i.amount ?? 0), 0),
     };
   }
 }

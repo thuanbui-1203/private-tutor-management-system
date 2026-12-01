@@ -74,11 +74,19 @@ export interface ClassPayRow {
 export interface ClassPayReport {
   period: string;
   rows: ClassPayRow[];
-  totals: { pay: number; revenueIssued: number; revenueReceived: number; centreShare: number };
+  totals: {
+    pay: number;
+    revenueIssued: number;
+    revenueReceived: number;
+    centreShare: number;
+    /** Fines of violations taken from the Tutors' pay this month, negative (docs/11 §5). */
+    penalties?: number;
+  };
 }
 export interface WorkItemView {
   id: string;
-  kind: 'WORK' | 'ADJUSTMENT';
+  /** PENALTY: a violation's fine, negative (docs/11 §5); `sessionId` is the violation. */
+  kind: 'WORK' | 'ADJUSTMENT' | 'PENALTY';
   sessionId: string;
   classId: string;
   tutorId: string;
@@ -90,6 +98,8 @@ export interface WorkItemView {
   minutes?: number | null;
   rateSource?: 'RANK' | 'OVERRIDE' | null;
   amount: number | null;
+  /** PENALTY: what the fine is for. */
+  note?: string | null;
   status: WorkStatus;
 }
 export interface SandboxPaymentView {

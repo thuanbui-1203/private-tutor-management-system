@@ -12,7 +12,7 @@ import {
   type AuthUser,
   type SqlExecutor,
 } from '@tms/common';
-import { isCentreRole } from '@tms/contracts';
+import { isCentreRole, type Role } from '@tms/contracts';
 import { z } from 'zod';
 import type { Prisma, Schedule, Session, SessionKind } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -55,6 +55,31 @@ export interface Conflict {
   endTime: string;
   /** The Tutor's existing Session it overlaps. */
   conflictsWith: { sessionId: string; classId: string; startTime: string; endTime: string };
+}
+
+/**
+ * SessionChanged: the Session's whole current state (see SchedulesService.publishChanged), with
+ * the check-in facts tutor-service detects violations from (docs/11 §5).
+ */
+export async function publishSessionChanged(
+  tx: Tx,
+  s: Session,
+  presentStudentIds: string[] = [],
+): Promise<void> {
+  await enqueueEvent(exec(tx), 'SessionChanged', {
+    sessionId: s.id,
+    classId: s.classId,
+    tutorId: s.tutorId,
+    startAt: s.startsAt.toISOString(),
+    endAt: s.endsAt.toISOString(),
+    status: s.status,
+    presentStudentIds: s.status === 'COMPLETED' ? [...new Set(presentStudentIds)] : [],
+    ...(s.startedAt && { startedAt: s.startedAt.toISOString() }),
+    ...(s.endedAt && { endedAt: s.endedAt.toISOString() }),
+    ...(s.cancelledAt && { cancelledAt: s.cancelledAt.toISOString() }),
+    ...(s.cancelledByRole && { cancelledByRole: s.cancelledByRole as Role }),
+    ...(s.notesAt && { notesAt: s.notesAt.toISOString() }),
+  });
 }
 
 @Injectable()
@@ -311,17 +336,7 @@ export class SchedulesService {
    * status change, next to the specific event (SessionScheduled, SessionCancelled...).
    */
   async publishChanged(tx: Tx, s: Session, presentStudentIds: string[] = []): Promise<void> {
-    await enqueueEvent(exec(tx), 'SessionChanged', {
-      sessionId: s.id,
-      classId: s.classId,
-      tutorId: s.tutorId,
-      startAt: s.startsAt.toISOString(),
-      endAt: s.endsAt.toISOString(),
-      status: s.status,
-      presentStudentIds: s.status === 'COMPLETED' ? [...new Set(presentStudentIds)] : [],
-      ...(s.startedAt && { startedAt: s.startedAt.toISOString() }),
-      ...(s.endedAt && { endedAt: s.endedAt.toISOString() }),
-    });
+    await publishSessionChanged(tx, s, presentStudentIds);
   }
 
   async roster(db: Tx | PrismaService, classId: string): Promise<string[]> {

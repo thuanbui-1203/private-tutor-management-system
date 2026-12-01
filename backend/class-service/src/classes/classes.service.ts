@@ -246,6 +246,50 @@ export class ClassesService {
     });
   }
 
+  /**
+   * POST /classes/{id}/transfer (Admin only, BR-CL-08): an open Class goes to another VERIFIED
+   * Tutor, e.g. before a dismissed Tutor's account is disabled (docs/11 §5). ClassTutorChanged
+   * moves its open Schedules and future Sessions (schedule-service) and its classroom (academic);
+   * Sessions already taught stay paid to the old Tutor, and a Class's own pay rate stays with the
+   * Tutor it was set for.
+   */
+  async transfer(actor: AuthUser, id: string, toTutorId: string): Promise<Class> {
+    if (actor.role !== 'ADMIN') throw new ForbiddenException('only the Admin moves a class');
+    const current = await this.owned(actor, id);
+    if (current.status === 'CLOSED') throw new ConflictException('a closed class cannot be moved');
+    if (current.tutorId === toTutorId) {
+      throw new UnprocessableEntityException('the class already belongs to this tutor');
+    }
+    const standing = await this.prisma.tutorStanding.findUnique({ where: { tutorId: toTutorId } });
+    if (standing?.status !== 'VERIFIED') {
+      throw new UnprocessableEntityException({
+        message: 'the new Tutor must be VERIFIED (BR-TU-01)',
+        code: 'TUTOR_NOT_VERIFIED',
+      });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.class.updateMany({
+        where: { id, tutorId: current.tutorId, status: 'OPEN' },
+        data: { tutorId: toTutorId },
+      });
+      if (count === 0) throw new ConflictException('the class changed; reload and retry');
+      await enqueueEvent(exec(tx), 'ClassTutorChanged', {
+        classId: id,
+        fromTutorId: current.tutorId,
+        toTutorId,
+        changedBy: actor.id,
+      });
+      await recordChange(exec(tx), {
+        action: 'class.transfer',
+        entityType: 'Class',
+        entityId: id,
+        before: { tutorId: current.tutorId },
+        after: { tutorId: toTutorId },
+      });
+      return tx.class.findUniqueOrThrow({ where: { id } });
+    });
+  }
+
   /** BR-CL-05: every live Enrollment is withdrawn (StudentWithdrawn each), then ClassClosed. */
   async close(actor: AuthUser, id: string): Promise<Class> {
     const current = await this.owned(actor, id);

@@ -777,6 +777,24 @@ async function centreStory(admin, staff) {
   await admin.ok('POST', `/tutors/${dung.tutorId}/rank-up`, { reason: 'Dữ liệu mẫu' });
   console.log(`✓ Ranks: ${CENTRE.hanh.email} C, ${CENTRE.dung.email} TC (pay from next month)`);
 
+  // ---- Violations (docs/11 §5): Staff record two by hand. Cô Hạnh explains her late start (the
+  // Admin decides it in the demo); Thầy Dũng's unexcused absence waits for his explanation (3 days,
+  // then 200.000 VND is taken from this month's pay). The system detects the others by itself.
+  const late = await staff.ok('POST', `/tutors/${hanh.tutorId}/violations`, {
+    type: 'LATE_START',
+    detail: 'Vào lớp muộn 20 phút, gia đình báo qua điện thoại (dữ liệu mẫu)',
+  });
+  await hanh.ok('POST', `/tutors/me/violations/${late.id}/explanation`, {
+    explanation: 'Xe hỏng giữa đường, em đã nhắn phụ huynh trước giờ học.',
+  });
+  await staff.ok('POST', `/tutors/${dung.tutorId}/violations`, {
+    type: 'UNEXCUSED_ABSENCE',
+    detail: 'Không đến dạy, không báo trước (dữ liệu mẫu)',
+  });
+  console.log(
+    `✓ Violations: ${CENTRE.hanh.email} late start (explained), ${CENTRE.dung.email} unexcused absence`,
+  );
+
   // ---- Staff open each verified Tutor's regular Class; pay follows the Tutor's rank by the hour.
   const regular = {};
   for (const [key, tutor, spec] of [

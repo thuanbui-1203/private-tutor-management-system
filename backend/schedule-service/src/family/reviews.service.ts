@@ -3,6 +3,7 @@ import { enqueueEvent, Messaging, type SqlExecutor } from '@tms/common';
 import type { EventEnvelope, SessionReviewStatus } from '@tms/contracts';
 import type { ConfirmationStatus, Prisma, Session } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { publishSessionChanged } from '../schedules/schedules.service';
 
 type Tx = Prisma.TransactionClient;
 const exec = (tx: Tx) => tx as unknown as SqlExecutor;
@@ -61,6 +62,16 @@ export class ReviewsService implements OnModuleInit {
     if (s.notesAt) return;
     const at = new Date(event.occurredAt);
     const noted = await tx.session.update({ where: { id: s.id }, data: { notesAt: at } });
+    // tutor-service needs when the notes came (NOTES_MISSING, docs/11 §5).
+    const present = await tx.attendance.findMany({
+      where: { sessionId: s.id, status: { in: ['PRESENT', 'LATE'] } },
+      select: { studentId: true },
+    });
+    await publishSessionChanged(
+      tx,
+      noted,
+      present.map((r) => r.studentId),
+    );
     await this.open(tx, noted, at);
   }
 

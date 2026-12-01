@@ -260,6 +260,7 @@ describe('Billing: minors read their Invoices, e-mailed Invoices (docs/10)', () 
       waiting: 0,
       disputed: 0,
       withoutRate: 0,
+      penalties: 0,
     });
     await http()
       .get('/billing/payroll/work/summary')

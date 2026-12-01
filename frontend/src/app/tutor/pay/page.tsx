@@ -58,7 +58,11 @@ export default function PayPage() {
                           <DateText value={w.date} />
                         </td>
                         <td>
-                          {classOf(w.classId)}
+                          {w.kind === 'PENALTY' ? (
+                            <>Tiền phạt vi phạm: {w.note}</>
+                          ) : (
+                            classOf(w.classId)
+                          )}
                           {w.kind === 'ADJUSTMENT' && ' (điều chỉnh điểm danh)'}
                         </td>
                         <td className="num">

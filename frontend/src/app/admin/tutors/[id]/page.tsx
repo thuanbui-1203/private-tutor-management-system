@@ -40,6 +40,8 @@ import {
   type TutorRank,
 } from '@/lib/tutors';
 import type { ClassView, UserView } from '@/lib/types';
+import type { CentreViolation } from '@/lib/violations';
+import { RecordDialog, ViolationTable } from '@/components/violations';
 
 const NEXT_RANK: Record<TutorRank, TutorRank | null> = { C: 'TC', TC: 'TT', TT: null };
 const ACCOUNT_STATUS: Record<UserView['status'], [string, string]> = {
@@ -106,6 +108,14 @@ export default function TutorInfoPage() {
         : Promise.resolve(null),
     [id, isAdmin],
   );
+  const violations = useLoad(
+    () =>
+      api.get<{ violations: CentreViolation[]; alerts: CentreViolation[] }>('/tutors/violations', {
+        tutorId: id,
+      }),
+    [id],
+  );
+  const [recording, setRecording] = useState(false);
   const [confirm, setConfirm] = useState<'rank' | 'disable' | null>(null);
   const [reason, setReason] = useState('');
   const [message, setMessage] = useState('');
@@ -321,8 +331,31 @@ export default function TutorInfoPage() {
             </section>
 
             <section className="card stack" aria-label="Vi phạm">
-              <h2 style={{ marginTop: 0 }}>Vi phạm</h2>
-              <Empty>Chưa có vi phạm nào được ghi nhận.</Empty>
+              <div className="row between">
+                <h2 style={{ margin: 0 }}>Vi phạm</h2>
+                {p.code && (
+                  <button className="btn secondary small" onClick={() => setRecording(true)}>
+                    Ghi nhận vi phạm
+                  </button>
+                )}
+              </div>
+              <Loaded state={violations}>
+                {(v) =>
+                  v.violations.length === 0 ? (
+                    <Empty>Chưa có vi phạm nào được ghi nhận.</Empty>
+                  ) : (
+                    <>
+                      {v.alerts.length > 0 && (
+                        <Notice tone="warning">
+                          Gia sư đang có {v.alerts.length} cảnh báo cho thôi việc. Xem xét ở{' '}
+                          <Link href="/admin/violations">Quản lý vi phạm</Link>.
+                        </Notice>
+                      )}
+                      <ViolationTable rows={v.violations} showTutor={false} />
+                    </>
+                  )
+                }
+              </Loaded>
             </section>
 
             {isAdmin && (
@@ -352,6 +385,18 @@ export default function TutorInfoPage() {
           </>
         )}
       </Loaded>
+
+      {recording && (
+        <RecordDialog
+          tutorId={id}
+          onClose={() => setRecording(false)}
+          onDone={() => {
+            setRecording(false);
+            setMessage('Đã ghi nhận vi phạm. Gia sư có 3 ngày để giải trình.');
+            violations.reload();
+          }}
+        />
+      )}
 
       <Confirm
         open={confirm === 'rank'}

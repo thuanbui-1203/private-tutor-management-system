@@ -37,6 +37,7 @@ function forActor<T extends object>(actor: AuthUser, c: T): Partial<T> {
   return rest;
 }
 
+const TransferInput = z.object({ tutorId: z.uuid() });
 const ListQuery = z.object({ status: z.enum(['OPEN', 'CLOSED']).optional() });
 
 @ApiTags('classes')
@@ -98,6 +99,18 @@ export class ClassesController {
   @HttpCode(HttpStatus.OK)
   async close(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return forActor(actor, await this.classes.close(actor, id));
+  }
+
+  /** BR-CL-08 (docs/11 §5): the Admin moves an open Class to another Tutor. */
+  @Post(':id/transfer')
+  @HttpCode(HttpStatus.OK)
+  @Roles('ADMIN')
+  async transfer(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodBody(TransferInput)) body: z.infer<typeof TransferInput>,
+  ) {
+    return forActor(actor, await this.classes.transfer(actor, id, body.tutorId));
   }
 
   @Get(':id/students')

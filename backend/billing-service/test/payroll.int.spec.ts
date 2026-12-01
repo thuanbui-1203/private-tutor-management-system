@@ -54,16 +54,24 @@ describe('Billing: payroll split (docs/07 §6)', () => {
   const inTx = <T>(fn: (tx: Tx) => Promise<T>) => prisma().$transaction(fn);
 
   let seq = 0;
+  /** The Tutor the Class copy names (ClassCreated). */
+  const classTutor = async (classId: string) =>
+    (await prisma().feePolicy.findFirst({ where: { classId } }))?.tutorId ?? randomUUID();
   /** SessionChanged: the Session lasts `minutes` from 10:00 (Vietnam) of its date. */
-  const scheduled = (s: { sessionId: string; classId: string; date: string }, minutes = 60) => {
+  const scheduled = async (
+    s: { sessionId: string; classId: string; date: string },
+    minutes = 60,
+    tutorId?: string,
+  ) => {
     const startAt = new Date(`${s.date}T03:00:00.000Z`);
+    const teacher = tutorId ?? (await classTutor(s.classId));
     return inTx((tx) =>
       app.get(WorkService).onSessionTimes(tx, {
         occurredAt: new Date(Date.UTC(2026, 0, 1) + seq++ * 1000).toISOString(),
         data: {
           sessionId: s.sessionId,
           classId: s.classId,
-          tutorId: randomUUID(),
+          tutorId: teacher,
           startAt: startAt.toISOString(),
           endAt: new Date(startAt.getTime() + minutes * 60_000).toISOString(),
           status: 'COMPLETED',
@@ -123,12 +131,14 @@ describe('Billing: payroll split (docs/07 §6)', () => {
     return { who, id: who['x-user-id'], classId };
   }
   /** The Class's own hourly rate from the start (ClassPayRateSet, docs/11 §1). */
-  const setRate = (classId: string, ratePerHour: number, effectiveFrom = '2000-01-01') =>
-    inTx((tx) =>
+  const setRate = async (classId: string, ratePerHour: number, effectiveFrom = '2000-01-01') => {
+    const tutorId = await classTutor(classId);
+    return inTx((tx) =>
       app.get(WorkService).onClassRate(tx, {
-        data: { classId, tutorId: randomUUID(), ratePerHour, setBy: randomUUID(), effectiveFrom },
+        data: { classId, tutorId, ratePerHour, setBy: randomUUID(), effectiveFrom },
       }),
     );
+  };
   const rankUp = (tutorId: string, to: 'TC' | 'TT', effectiveFrom: string) =>
     inTx((tx) =>
       app.get(WorkService).onRankChanged(tx, {
@@ -300,6 +310,78 @@ describe('Billing: payroll split (docs/07 §6)', () => {
     });
   });
 
+  it("after a transfer (BR-CL-08) the new Tutor is paid their own rank's rate, not the Class's own rate", async () => {
+    const t = await tutorWithClass('12345678');
+    await setRate(t.classId, 65_000, '2000-01-01');
+    const newTutor = randomUUID();
+    const before = session(t.classId, `${PERIOD}-05`);
+    const after = session(t.classId, `${PERIOD}-20`);
+    await attend(before, randomUUID(), 'PRESENT');
+    // The Class moved: its later Sessions come with the new Tutor (SessionChanged).
+    await scheduled(after, 60, newTutor);
+    await attend(after, randomUUID(), 'PRESENT', undefined, false);
+    const of = async (s: { sessionId: string }) =>
+      prisma().workItem.findFirstOrThrow({ where: { sessionId: s.sessionId } });
+    expect(await of(before)).toMatchObject({
+      tutorId: t.id,
+      rateSource: 'OVERRIDE',
+      amount: 65_000,
+    });
+    expect(await of(after)).toMatchObject({
+      tutorId: newTutor,
+      rateSource: 'RANK',
+      rank: 'C',
+      amount: 50_000,
+    });
+  });
+
+  it("a violation fine is taken once from that month's pay; more fines than pay are held (docs/11 §5)", async () => {
+    const t = await tutorWithClass('12345678', 100_000);
+    await taught(t.classId, 2);
+    const fine = (violationId: string, amount: number) =>
+      inTx((tx) =>
+        app.get(WorkService).onPenalty(tx, {
+          data: {
+            violationId,
+            tutorId: t.id,
+            type: 'LATE_START',
+            occurrence: 2,
+            amount,
+            period: PERIOD,
+            date: `${PERIOD}-12`,
+            classId: t.classId,
+          },
+        }),
+      );
+    const v = randomUUID();
+    await fine(v, 25_000);
+    await fine(v, 25_000); // a redelivery
+    const lines = (
+      await http().get('/billing/payroll/work').query({ period: PERIOD }).set(t.who).expect(200)
+    ).body as { kind: string; amount: number; status: string; note: string }[];
+    expect(lines.filter((l) => l.kind === 'PENALTY')).toEqual([
+      expect.objectContaining({
+        amount: -25_000,
+        status: 'ELIGIBLE',
+        note: 'Bắt đầu muộn, lần 2',
+      }),
+    ]);
+    // The per-Class page leaves the fine out of the Class's cost and shows it in the totals.
+    const report = (
+      await http().get('/billing/payroll/classes').query({ period: PERIOD }).set(admin).expect(200)
+    ).body;
+    expect(report.rows[0].pay).toBe(200_000);
+    expect(report.totals.penalties).toBe(-25_000);
+    const { id, total } = await draft();
+    expect(total).toBe(175_000);
+    // Cancelling the run gives the fine back to the pool with the work, untouched.
+    await http().post(`/billing/payroll/runs/${id}/cancel`).set(admin).expect(200);
+    expect(await prisma().workItem.count({ where: { kind: 'PENALTY' } })).toBe(1);
+    // Fines above the pay: nothing to pay, held for a later month.
+    await fine(randomUUID(), 400_000);
+    await http().post('/billing/payroll/runs').set(admin).send({ period: PERIOD }).expect(422);
+  });
+
   it('the payroll page: per Class, hours, rate, pay, fees issued and received, the centre’s share', async () => {
     const t = await tutorWithClass('12345678');
     await taught(t.classId, 2);
@@ -355,6 +437,7 @@ describe('Billing: payroll split (docs/07 §6)', () => {
       revenueIssued: 400_000,
       revenueReceived: 300_000,
       centreShare: 150_000,
+      penalties: 0,
     });
     await http().get('/billing/payroll/classes').query({ period: PERIOD }).set(t.who).expect(403);
     // "Xem thông tin": the Tutor's bank account, masked, for the Admin only (docs/11 §8).

@@ -97,6 +97,7 @@ Câu chuyện xuyên suốt: **gia đình gửi yêu cầu → trung tâm ghép 
 4. **Duyệt đánh giá** → đánh giá 5 sao của An cho thầy Dũng → duyệt, đánh giá hiện trên hồ sơ công khai (không có tên học sinh).
 5. **Hóa đơn** → hóa đơn chờ thanh toán của Gia Bảo → **Ghi nhận thanh toán** (không ghi được quá số còn nợ) → hóa đơn `PAID`, ghi danh của em chuyển `ACTIVE`. VietQR trên hóa đơn là tài khoản trung tâm.
 6. **Phản ánh**: khi phụ huynh phản ánh một buổi (demo trực tiếp ở mục 4.1), Giáo vụ xử lý đúng (sửa điểm danh) hoặc bác bỏ; công của buổi chờ tới lúc xử lý xong.
+7. **Quản lý vi phạm** (docs/11 §5): danh sách vi phạm (vi phạm mẫu của cô Hạnh và thầy Dũng), lọc Mức độ / Trạng thái, tìm theo mã GS, tên, SĐT, email; **Ghi nhận vi phạm** bằng tay (ví dụ "Thái độ / đạo đức"). Giáo vụ không có nút xét giải trình hay cho thôi việc (chỉ Admin).
 
 ### 4.4 Gia sư: `gv.hanh@tms.demo` (và `gv.dung@tms.demo`)
 
@@ -105,7 +106,7 @@ Câu chuyện xuyên suốt: **gia đình gửi yêu cầu → trung tâm ghép 
 3. **Yêu cầu học**: yêu cầu cô được đề xuất (chỉ phường/xã, không có liên lạc hay ngân sách của gia đình) và đánh giá đầu vào đã nộp.
 4. **Công dạy** (`/tutor/pay`): công từng buổi = đơn giá giờ theo cấp độ (cô Hạnh `C` 50.000 VND/giờ; thầy Dũng được dữ liệu mẫu nâng lên `TC`, 70.000 VND/giờ từ tháng sau) × số giờ theo lịch; buổi học thử là "Phí học thử" theo cùng cách tính (docs/11 §1). Gia sư **không** thấy hóa đơn, học phí hay thanh toán của gia đình (menu không có, mở thẳng đường dẫn thì báo không có quyền).
 5. **TK nhận lương**: tài khoản ngân hàng chỉ để trung tâm chuyển tiền công, không dùng cho VietQR học phí.
-6. **Nội quy & Quy định** (chỉ gia sư đã được nhận): cấp độ và tiền công, các loại vi phạm, bảng mức phạt, nghỉ có xin phép tối đa 3 lần / tháng, điều kiện lên cấp; **Vi phạm của tôi** chưa có dữ liệu (giai đoạn S4). Đăng nhập `gv.ngoc@tms.demo` thì menu không có hai mục này, trang **Hồ sơ** hiện thẻ **Tuyển dụng** với lịch phỏng vấn, dạy thử và địa điểm.
+6. **Nội quy & Quy định** (chỉ gia sư đã được nhận): cấp độ và tiền công, các loại vi phạm, bảng mức phạt, nghỉ có xin phép tối đa 3 lần / tháng, điều kiện lên cấp; **Vi phạm của tôi**: cô Hạnh thấy vi phạm "Bắt đầu muộn" lần 1 (cảnh cáo, 0 VND) với giải trình đã gửi, chờ Admin; thầy Dũng thấy "Tự ý nghỉ dạy" lần 1 (200.000 VND), còn 3 ngày để giải trình. Bấm Bắt đầu muộn từ 15 phút, Kết thúc trước giờ, hủy buổi (từ 3 giờ trước = nghỉ có xin phép, dưới 3 giờ = hủy muộn) cũng tự sinh vi phạm. Đăng nhập `gv.ngoc@tms.demo` thì menu không có hai mục này, trang **Hồ sơ** hiện thẻ **Tuyển dụng** với lịch phỏng vấn, dạy thử và địa điểm.
 7. **Học sinh** → Đỗ Khánh Linh: điểm theo thời gian, mục tiêu, chuyên cần; phụ huynh chỉ có tên (không số điện thoại, email, người thanh toán), muốn trao đổi thì nhắn Giáo vụ ([docs/10](10-giao-dien.md) 2.34). **Tạo lớp**: không có ô học phí, lớp lấy giá niêm yết theo môn, khối, hình thức (2.35).
 
 ### 4.5 Admin: tài khoản của chủ dự án
@@ -118,3 +119,4 @@ Câu chuyện xuyên suốt: **gia đình gửi yêu cầu → trung tâm ghép 
 6. **Doanh thu**: học phí đã lập hóa đơn và đã thu theo tháng của cả trung tâm.
 7. **Trả công**: bảng **Tiền công theo lớp** (loại Chính thức / Phí học thử, Mã GS + cấp độ, số buổi + giờ, đơn giá, tiền công, học phí phát sinh, thực thu, phần trung tâm), rồi xem trước kỳ lương, tạo kỳ, quét QR sandbox một lần cho tổng tiền, hệ thống tự chia cho từng gia sư (docs/07 §6, docs/11 §3).
 8. **Nhật ký**: ai đã làm gì (Access / Change record), tra theo correlation id.
+9. **Quản lý vi phạm** (docs/11 §5): vi phạm của cô Hạnh ở "Chờ duyệt" → **Xét giải trình** → Chấp nhận (không phạt, không tính lần) hoặc Không chấp nhận kèm ghi chú (tiền phạt thành dòng "Tiền phạt vi phạm" âm ở công tháng đó). Ghi thêm 3 vi phạm "Bắt đầu muộn" cho cùng gia sư → lần 4 hiện **Cảnh báo cho thôi việc** ở đầu trang → **Xem xét**: chuyển từng lớp đang mở sang gia sư khác (**Chuyển lớp**), rồi **Vô hiệu hóa và cho thôi việc**, hoặc **Giữ lại**. Trang **Xem thông tin** của gia sư có mục Vi phạm.

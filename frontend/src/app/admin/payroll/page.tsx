@@ -239,6 +239,15 @@ function ClassPay({ classOf }: { classOf: (id: string) => string }) {
                       <Money value={r.totals.centreShare} />
                     </th>
                   </tr>
+                  {!!r.totals.penalties && (
+                    <tr>
+                      <th colSpan={5}>Tiền phạt vi phạm (đã trừ vào tiền công)</th>
+                      <th className="num">
+                        <Money value={r.totals.penalties} />
+                      </th>
+                      <th colSpan={3}></th>
+                    </tr>
+                  )}
                 </tfoot>
               </table>
             </div>

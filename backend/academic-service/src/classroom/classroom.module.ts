@@ -10,6 +10,7 @@ import { FilesService } from '../files/files.service';
 import { AssignmentsService } from './assignments.service';
 import { ClassroomController, FilesController } from './classroom.controller';
 import { ClassroomService } from './classroom.service';
+import { GradingOverdueService } from './grading-overdue.service';
 import { ProgressService } from './progress.service';
 
 @Module({
@@ -24,6 +25,7 @@ import { ProgressService } from './progress.service';
     ClassroomService,
     AssignmentsService,
     ProgressService,
+    GradingOverdueService,
     ActivityService,
     ViewsService,
     // Newest first: new files go to the first one. Add an S3 storage here to move on (docs/07 §5).
