@@ -1,6 +1,5 @@
 /** VND and Asia/Ho_Chi_Minh formatting (BR-SYS-02). */
 const TZ = 'Asia/Ho_Chi_Minh';
-const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 const dateFmt = new Intl.DateTimeFormat('vi-VN', {
   timeZone: TZ,
   day: '2-digit',
@@ -15,8 +14,16 @@ const timeFmt = new Intl.DateTimeFormat('vi-VN', {
 });
 const weekdayFmt = new Intl.DateTimeFormat('vi-VN', { timeZone: TZ, weekday: 'long' });
 
-/** 1500000 → "1.500.000 ₫" */
-export const formatMoney = (vnd: number) => money.format(vnd).replace(/ /g, ' ');
+/** 1500000 → "1.500.000": whole đồng, thousands separated by dots (Vietnamese convention). */
+export function groupThousands(vnd: number | string): string {
+  const n = typeof vnd === 'number' ? Math.round(vnd) : Number(String(vnd).replace(/\D/g, ''));
+  if (!Number.isFinite(n)) return '';
+  const digits = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return n < 0 ? `-${digits}` : digits;
+}
+
+/** 1500000 → "1.500.000 VND", the one money format of the whole app. */
+export const formatMoney = (vnd: number) => `${groupThousands(vnd)} VND`;
 
 /** A calendar date `YYYY-MM-DD` → "19/11/2026" (no time-zone shift: it is already local). */
 export function formatDate(date: string | null | undefined): string {

@@ -66,10 +66,10 @@ test('Staff create a Class for the Tutor they pick (Staff do not teach)', async 
   await page.getByLabel('Môn học').fill('Toán');
   await page.getByLabel('Học phí mỗi buổi (VND)').fill('200000');
   await page.getByRole('button', { name: 'Tạo lớp' }).click();
-  await expect(main(page).getByRole('alert')).toContainText('Cần chọn giáo viên phụ trách');
+  await expect(main(page).getByRole('alert')).toContainText('Cần chọn gia sư phụ trách');
   expect(api.find('POST', '/classes')).toHaveLength(0);
 
-  await page.getByLabel('Giáo viên phụ trách').selectOption(TUTOR.id);
+  await page.getByLabel('Gia sư phụ trách').selectOption(TUTOR.id);
   await page.getByRole('button', { name: 'Tạo lớp' }).click();
   await expect.poll(() => api.find('POST', '/classes').length).toBe(1);
   expect(api.find('POST', '/classes')[0].body).toMatchObject({
@@ -97,8 +97,8 @@ test('Staff add a centre Student without picking a Tutor (docs/08 C9)', async ({
     }),
   });
   await page.goto('/tutor/students/new');
-  await expect(main(page).getByText('không thuộc riêng giáo viên nào')).toBeVisible();
-  await expect(main(page).getByLabel('Giáo viên phụ trách')).toHaveCount(0);
+  await expect(main(page).getByText('không thuộc riêng gia sư nào')).toBeVisible();
+  await expect(main(page).getByLabel('Gia sư phụ trách')).toHaveCount(0);
   await page.getByLabel('Họ tên học sinh').fill('Lê Chi');
   await page.getByLabel('Ngày sinh').fill('2014-03-02');
   await page.getByLabel('Họ tên phụ huynh 1').fill('Trần Lan');

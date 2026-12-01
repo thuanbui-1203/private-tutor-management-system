@@ -36,7 +36,11 @@ const escapeHtml = (s: string) =>
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
   );
-const vnd = (n: number) => `${n.toLocaleString('vi-VN')} đ`;
+/** 1500000 → "1.500.000 VND" (the app's one money format, independent of the ICU data). */
+const vnd = (n: number) => {
+  const digits = String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${n < 0 ? '-' : ''}${digits} VND`;
+};
 const viDate = (d: string) => d.split('-').reverse().join('/');
 
 type FullInvoice = Invoice & { items: InvoiceItem[]; payments: Payment[] };

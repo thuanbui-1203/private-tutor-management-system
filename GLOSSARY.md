@@ -8,16 +8,16 @@ Hệ thống giúp gia sư độc lập và trung tâm dạy kèm nhỏ quản l
 
 ### Con người
 
-**Tutor** – Giáo viên:
-Người dạy các lớp và sở hữu dữ liệu của mình. Admin có dạy thì được xem như giáo viên đối với các lớp họ sở hữu.
-_Tránh dùng_: Teacher, instructor; "gia sư" (chỉ dùng khi nói về người dùng mục tiêu)
+**Tutor** – Gia sư:
+Người dạy các lớp và sở hữu dữ liệu của mình. Admin có dạy thì được xem như gia sư đối với các lớp họ sở hữu.
+_Tránh dùng_: Teacher, instructor; "giáo viên" (từ 2026-12-01 giao diện, email và tài liệu đều gọi là "gia sư"; "giáo viên đang dạy ở trường" chỉ là một loại hồ sơ gia sư, `TEACHER`)
 
 **Admin** – Quản trị viên:
-Chủ trung tâm, xem được mọi dữ liệu và quản lý giáo viên. Là vai trò riêng, khác Tutor; mỗi người chỉ giữ đúng một vai trò.
+Chủ trung tâm, xem được mọi dữ liệu và quản lý gia sư. Là vai trò riêng, khác Tutor; mỗi người chỉ giữ đúng một vai trò.
 _Tránh dùng_: Owner, manager, chủ
 
 **Staff** – Giáo vụ (`STAFF`):
-Nhân viên vận hành trung tâm thay Admin: duyệt hồ sơ gia sư, quản lý học sinh, lớp, lịch, điểm danh, hóa đơn và ghi nhận thanh toán của mọi giáo viên. Không dạy, không chi lương, không xem số tài khoản ngân hàng đầy đủ, nhật ký kiểm toán hay doanh thu, không phân quyền. Chỉ Admin cấp hoặc thu hồi vai trò này; không ai tự chọn khi đăng ký ([docs/08 C2](docs/08-trung-tam-spec.md)).
+Nhân viên vận hành trung tâm thay Admin: duyệt hồ sơ gia sư, quản lý học sinh, lớp, lịch, điểm danh, hóa đơn và ghi nhận thanh toán của mọi gia sư. Không dạy, không chi lương, không xem số tài khoản ngân hàng đầy đủ, nhật ký kiểm toán hay doanh thu, không phân quyền. Chỉ Admin cấp hoặc thu hồi vai trò này; không ai tự chọn khi đăng ký ([docs/08 C2](docs/08-trung-tam-spec.md)).
 _Tránh dùng_: Operator, coordinator, nhân viên, quản lý
 
 **Parent** – Phụ huynh:
@@ -29,11 +29,15 @@ _Tránh dùng_: Guardian
 _Tránh dùng_: Activation email, signup link
 
 **Student** – Học sinh:
-Người học của **trung tâm**, ghi danh vào một hoặc nhiều lớp, có thể với nhiều giáo viên; không thuộc riêng giáo viên nào (không có `tutorId`, [docs/08 C9](docs/08-trung-tam-spec.md)). Mặc định mọi học sinh đều có tài khoản; học sinh dưới 18 tuổi phải có thông tin người giám hộ.
-_Tránh dùng_: Pupil, child, "con" (trừ khi nói từ góc nhìn phụ huynh), "học sinh của giáo viên X"
+Người học của **trung tâm**, ghi danh vào một hoặc nhiều lớp, có thể với nhiều gia sư; không thuộc riêng gia sư nào (không có `tutorId`, [docs/08 C9](docs/08-trung-tam-spec.md)). Mặc định mọi học sinh đều có tài khoản; học sinh dưới 18 tuổi phải có thông tin người giám hộ.
+_Tránh dùng_: Pupil, child, "con" (trừ khi nói từ góc nhìn phụ huynh), "học sinh của gia sư X"
 
-**Tutor of a Student** – Giáo viên dạy học sinh (`TutorStudent`):
-Quan hệ suy ra từ ghi danh: giáo viên có lớp mà học sinh đã được ghi danh (`StudentEnrolled`), kể cả lớp em đã rời, hoặc giáo viên đã tự thêm học sinh đó để ghi danh vào lớp mình. Chỉ quan hệ này cho giáo viên xem hồ sơ học sinh; Admin và Giáo vụ xem mọi học sinh. Xem không có nghĩa là sửa: giáo viên chỉ sửa học sinh khi không có giáo viên nào khác **đang dạy** em (ghi danh còn hiệu lực, hỏi class-service lúc sửa) và mình đang dạy em hoặc đã thêm em (BR-ST-09).
+**Contact card** – Thẻ liên hệ:
+Họ tên, số điện thoại (số di động Việt Nam 10 chữ số) và tỉnh / thành của một tài khoản ([docs/11 S1](docs/11-rank-vi-pham-spec.md)). Gia sư khai trong hồ sơ (bắt buộc SĐT và tỉnh để gửi duyệt), phụ huynh và học sinh ở student-service (phụ huynh bắt buộc SĐT), Giáo vụ / Admin ở "Thông tin liên hệ"; identity-service giữ bản sao trên tài khoản cho danh sách và ô tìm kiếm của Admin. Gia sư không bao giờ nhận thẻ liên hệ của gia đình.
+_Tránh dùng_: hồ sơ liên lạc, profile
+
+**Tutor of a Student** – Gia sư dạy học sinh (`TutorStudent`):
+Quan hệ suy ra từ ghi danh: gia sư có lớp mà học sinh đã được ghi danh (`StudentEnrolled`), kể cả lớp em đã rời, hoặc gia sư đã tự thêm học sinh đó để ghi danh vào lớp mình. Chỉ quan hệ này cho gia sư xem hồ sơ học sinh; Admin và Giáo vụ xem mọi học sinh. Xem không có nghĩa là sửa: gia sư chỉ sửa học sinh khi không có gia sư nào khác **đang dạy** em (ghi danh còn hiệu lực, hỏi class-service lúc sửa) và mình đang dạy em hoặc đã thêm em (BR-ST-09).
 _Tránh dùng_: chủ sở hữu học sinh, owner
 
 **Payer** – Người thanh toán:
@@ -84,7 +88,7 @@ _Tránh dùng_: Class list, attendance list, danh sách điểm danh
 Bản ghi cho biết học sinh có mặt ở buổi học hay không: `PRESENT`, `LATE`, `EXCUSED` hoặc `ABSENT`.
 
 **Excused absence** – Vắng có phép (`EXCUSED`):
-Vắng đã báo trước: đơn xin nghỉ gửi từ 24 giờ trở lên trước giờ học (docs/08 C5), hoặc giáo viên chọn khi gia đình báo trực tiếp mà không có đơn. Không thu phí, không tính công.
+Vắng đã báo trước: đơn xin nghỉ gửi từ 24 giờ trở lên trước giờ học (docs/08 C5), hoặc gia sư chọn khi gia đình báo trực tiếp mà không có đơn. Không thu phí, không tính công.
 _Tránh dùng_: Approved absence, nghỉ được duyệt
 
 **Leave request** – Đơn xin nghỉ (`LeaveRequest`):
@@ -106,7 +110,7 @@ _Tránh dùng_: Review (đã dùng cho việc duyệt hồ sơ gia sư), feedbac
 ### Học phí
 
 **Invoice** – Hóa đơn:
-Yêu cầu thanh toán gửi tới người thanh toán của học sinh, gồm các dòng phí gắn với giáo viên. Có hai loại: hóa đơn tháng và hóa đơn ghi danh.
+Yêu cầu thanh toán gửi tới người thanh toán của học sinh, gồm các dòng phí gắn với gia sư. Có hai loại: hóa đơn tháng và hóa đơn ghi danh.
 _Tránh dùng_: Bill, phiếu thu
 
 **Monthly invoice** – Hóa đơn tháng:
@@ -155,7 +159,7 @@ Việc người dùng chủ động cho phép hệ thống lưu một loại d�
 _Tránh dùng_: Agreement, terms accepted
 
 **Bank account** – Tài khoản ngân hàng:
-Tài khoản nhận lương của giáo viên (trung tâm chuyển tiền công qua Payout; **không** dùng cho VietQR học phí, học phí luôn về tài khoản trung tâm, docs/08 C10) hoặc tài khoản của người thanh toán (để trung tâm hoàn tiền, chỉ Admin xem số đầy đủ). Chỉ lưu khi có Consent; số tài khoản được mã hóa.
+Tài khoản nhận lương của gia sư (trung tâm chuyển tiền công qua Payout; **không** dùng cho VietQR học phí, học phí luôn về tài khoản trung tâm, docs/08 C10) hoặc tài khoản của người thanh toán (để trung tâm hoàn tiền, chỉ Admin xem số đầy đủ). Chỉ lưu khi có Consent; số tài khoản được mã hóa.
 _Tránh dùng_: Payment method, ví
 
 **Masking** – Che dữ liệu:
@@ -164,7 +168,7 @@ _Tránh dùng_: Hashing, ẩn danh (Anonymisation là việc khác)
 
 ### Mô hình trung tâm ([docs/08](docs/08-trung-tam-spec.md), [ADR-0010](docs/adr/0010-centre-model.md))
 
-Các thuật ngữ dưới đây được cài đặt dần theo phase P2–P7 của docs/08; tên trong code đã chốt từ bây giờ. P1 (học sinh thuộc trung tâm, "Giáo viên dạy học sinh") đã cài đặt, xem mục Student ở trên. P2 (liên kết gia đình, hồ sơ người học, khảo sát đầu vào, "Xem như con", học sinh tự đăng ký) đã cài đặt. P3 (catalog lớp, danh bạ gia sư, lịch trống thực tế, yêu thích, đề xuất cho phụ huynh, yêu cầu học tạo từ đề xuất) đã cài đặt. P4 (yêu cầu học, đề xuất gia sư, học thử) đã cài đặt. P5 (lớp học trực tuyến: nội dung buổi, tài liệu, bài tập, bài nộp, tiến trình) đã cài đặt. P6 (xin nghỉ, xác nhận buổi, phản ánh, đánh giá gia sư) đã cài đặt. P7 (bảng điều khiển trung tâm, dữ liệu mẫu) đã cài đặt.
+Các thuật ngữ dưới đây được cài đặt dần theo phase P2–P7 của docs/08; tên trong code đã chốt từ bây giờ. P1 (học sinh thuộc trung tâm, "Gia sư dạy học sinh") đã cài đặt, xem mục Student ở trên. P2 (liên kết gia đình, hồ sơ người học, khảo sát đầu vào, "Xem như con", học sinh tự đăng ký) đã cài đặt. P3 (catalog lớp, danh bạ gia sư, lịch trống thực tế, yêu thích, đề xuất cho phụ huynh, yêu cầu học tạo từ đề xuất) đã cài đặt. P4 (yêu cầu học, đề xuất gia sư, học thử) đã cài đặt. P5 (lớp học trực tuyến: nội dung buổi, tài liệu, bài tập, bài nộp, tiến trình) đã cài đặt. P6 (xin nghỉ, xác nhận buổi, phản ánh, đánh giá gia sư) đã cài đặt. P7 (bảng điều khiển trung tâm, dữ liệu mẫu) đã cài đặt.
 
 **Self-registered student** – Học sinh tự đăng ký (`Student.selfRegistered`):
 Học sinh tự tạo tài khoản, chọn vai trò học sinh và khai họ tên, ngày sinh: hệ thống tạo hồ sơ `Student` của trung tâm gắn với đúng tài khoản đó, không gắn với hồ sơ người khác đã nhập cùng email. Dưới 18 tuổi thì chưa ghi danh được lớp có thu phí cho đến khi có phụ huynh chính (BR-ST-11).
@@ -188,7 +192,7 @@ _Tránh dùng_: Placement test, bài kiểm tra đầu vào
 
 **Class catalog** – Lớp đang tuyển sinh (catalog, `GET /classes/catalog`):
 Các lớp `OPEN` của gia sư `VERIFIED` còn chỗ, kèm khối, hình thức (`OFFLINE` / `ONLINE`), nơi học, học phí niêm yết và lịch học trong tuần (lấy từ các buổi sắp tới). Gia đình chỉ thấy học phí niêm yết, không thấy đơn giá công của gia sư (docs/08 C10).
-_Tránh dùng_: Marketplace, chợ lớp, danh sách lớp (là `/classes` của giáo viên)
+_Tránh dùng_: Marketplace, chợ lớp, danh sách lớp (là `/classes` của gia sư)
 
 **Tutor directory** – Danh bạ gia sư (`GET /tutors/directory`):
 Hồ sơ công khai của các gia sư `VERIFIED`: tên hiển thị, loại, trường, môn × khối đã duyệt, chứng chỉ đã duyệt kèm nhãn "Đã xác minh bởi Trung tâm", khu vực, lịch trống thực tế, thống kê. Không bao giờ có email, số điện thoại, file, số hiệu văn bằng (BR-TU-07).

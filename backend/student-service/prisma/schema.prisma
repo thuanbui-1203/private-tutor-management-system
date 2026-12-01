@@ -32,6 +32,10 @@ model Student {
   userId          String?         @unique @map("user_id") @db.Uuid
   fullName        String          @map("full_name") @db.VarChar(100)
   email           String?         @db.VarChar(255)
+  /// Vietnamese mobile, optional (docs/11 S1); only the centre sees it.
+  phone           String?         @db.VarChar(10)
+  /// Province the Student lives in (2025 codes), optional.
+  provinceCode    Int?            @map("province_code") @db.SmallInt
   dob             DateTime        @db.Date
   school          String?         @db.VarChar(150)
   grade           Int?            @db.SmallInt
@@ -66,6 +70,8 @@ model Parent {
   fullName  String          @map("full_name") @db.VarChar(100)
   phone     String          @db.VarChar(20)
   email     String?         @db.VarChar(255)
+  /// Province the Parent lives in (2025 codes), optional (docs/11 S1).
+  provinceCode Int?         @map("province_code") @db.SmallInt
   /// The Tutor (or Admin) who added this Parent.
   createdBy String          @map("created_by") @db.Uuid
   createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)

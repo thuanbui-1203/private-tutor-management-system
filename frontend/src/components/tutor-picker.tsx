@@ -16,9 +16,9 @@ export function TutorPicker({
 }) {
   const tutors = useLoad(() => api.get<UserView[]>('/users', { role: 'TUTOR', status: 'ACTIVE' }));
   return (
-    <Field label="Giáo viên phụ trách">
+    <Field label="Gia sư phụ trách">
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{tutors.loading ? 'Đang tải…' : 'Chọn giáo viên'}</option>
+        <option value="">{tutors.loading ? 'Đang tải…' : 'Chọn gia sư'}</option>
         {(tutors.data ?? []).map((t) => (
           <option key={t.id} value={t.id}>
             {t.email}

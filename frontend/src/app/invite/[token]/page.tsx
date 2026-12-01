@@ -49,8 +49,8 @@ export default function InvitePage() {
       <AuthLayout>
         <h1>Lời mời không còn hiệu lực</h1>
         <Notice tone="warning">
-          Liên kết này đã hết hạn (sau 7 ngày), đã được dùng, hoặc đã bị thu hồi vì giáo viên gửi
-          lời mời mới. Hãy nhờ giáo viên gửi lại lời mời.
+          Liên kết này đã hết hạn (sau 7 ngày), đã được dùng, hoặc đã bị thu hồi vì gia sư gửi lời
+          mời mới. Hãy nhờ gia sư gửi lại lời mời.
         </Notice>
         <p>
           Đã kích hoạt rồi? <Link href="/login">Đăng nhập</Link>

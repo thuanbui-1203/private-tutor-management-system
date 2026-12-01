@@ -3,6 +3,7 @@
  * The Tutor's own profile (docs/07 §2): who they are, what and where they teach, when, and the
  * credentials an Admin checks before the profile is verified.
  */
+import { CurrencyInput } from '@/components/currency-input';
 import { useState } from 'react';
 import {
   ActionButton,
@@ -15,6 +16,13 @@ import {
   Notice,
   useLoad,
 } from '@/components/ui';
+import {
+  isVnPhone,
+  PHONE_HINT,
+  PhoneInput,
+  phoneDigits,
+  ProvinceSelect,
+} from '@/components/contact-fields';
 import { useLocations } from '@/components/locations';
 import { ApiError, api, describeError, downloadFile } from '@/lib/api';
 import { formatDate, formatMoney, WEEKDAY_LABEL } from '@/lib/format';
@@ -42,6 +50,18 @@ interface SubjectDraft {
   suggestedFee: string;
 }
 const num = (s: string) => (s.trim() === '' ? null : Number(s));
+
+/** The fields POST /tutors/me/submit names as missing, in Vietnamese. */
+const MISSING_LABEL: Record<string, string> = {
+  kind: 'loại gia sư',
+  displayName: 'tên hiển thị',
+  phone: 'số điện thoại',
+  provinceCode: 'tỉnh/thành nơi ở',
+  school: 'trường',
+  subjects: 'môn dạy',
+  areas: 'khu vực',
+  credentials: 'minh chứng',
+};
 
 export default function TutorProfilePage() {
   const state = useLoad(() => api.get<TutorProfileView>('/tutors/me'));
@@ -102,12 +122,13 @@ function Profile({
         <section className="card" style={{ marginTop: '1rem' }}>
           <h2 style={{ marginTop: 0 }}>Gửi duyệt</h2>
           <p className="hint">
-            Cần đủ: loại gia sư, tên hiển thị, trường, ít nhất một môn, một khu vực và một minh
-            chứng. Sinh viên cần thẻ sinh viên; giáo viên đang dạy cần xác nhận đã báo Hiệu trưởng.
+            Cần đủ: loại gia sư, tên hiển thị, số điện thoại, tỉnh/thành nơi ở, trường, ít nhất một
+            môn, một khu vực và một minh chứng. Sinh viên cần thẻ sinh viên; giáo viên đang dạy cần
+            xác nhận đã báo Hiệu trưởng.
           </p>
           {missing.length > 0 && (
             <div className="alert error" role="alert">
-              Còn thiếu: {missing.join(', ')}
+              Còn thiếu: {missing.map((m) => MISSING_LABEL[m] ?? m).join(', ')}
             </div>
           )}
           <ErrorBox error={error} />
@@ -129,6 +150,8 @@ function BasicsForm({
 }) {
   const [kind, setKind] = useState<TutorKind | ''>(p.kind ?? '');
   const [displayName, setDisplayName] = useState(p.displayName ?? '');
+  const [phone, setPhone] = useState(p.phone ?? '');
+  const [provinceCode, setProvinceCode] = useState<number | null>(p.provinceCode);
   const [bio, setBio] = useState(p.bio ?? '');
   const [school, setSchool] = useState(p.school ?? '');
   const [schoolCountry, setSchoolCountry] = useState(p.schoolCountry ?? 'VN');
@@ -150,10 +173,14 @@ function BasicsForm({
   async function save() {
     setError('');
     setSaved('');
+    if (phone.trim() && !isVnPhone(phone))
+      return setError(`Số điện thoại chưa đúng. ${PHONE_HINT}.`);
     try {
       const { data } = await api.put<TutorProfileView>('/tutors/me', {
         kind: kind || null,
         displayName: displayName.trim() || null,
+        phone: phone.trim() ? phoneDigits(phone.trim()) : null,
+        provinceCode,
         bio: bio.trim() || null,
         school: school.trim() || null,
         schoolCountry: schoolCountry.trim().toUpperCase() || null,
@@ -196,6 +223,12 @@ function BasicsForm({
           </Field>
           <Field label="Tên hiển thị">
             <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+          </Field>
+          <Field label="Số điện thoại" hint={`${PHONE_HINT}. Bắt buộc để gửi duyệt.`}>
+            <PhoneInput value={phone} onChange={setPhone} />
+          </Field>
+          <Field label="Tỉnh/thành nơi ở" hint="Bắt buộc để gửi duyệt">
+            <ProvinceSelect value={provinceCode} onChange={setProvinceCode} />
           </Field>
           <Field label="Trường" hint="Nơi bạn đang học, đã học hoặc đang dạy">
             <input value={school} onChange={(e) => setSchool(e.target.value)} />
@@ -255,11 +288,10 @@ function BasicsForm({
                   onChange={(e) => set({ gradeTo: e.target.value })}
                 />
               </Field>
-              <Field label="Học phí gợi ý (₫/buổi)">
-                <input
-                  inputMode="numeric"
+              <Field label="Học phí gợi ý (mỗi buổi)">
+                <CurrencyInput
                   value={s.suggestedFee}
-                  onChange={(e) => set({ suggestedFee: e.target.value.replace(/\D/g, '') })}
+                  onValueChange={(v) => set({ suggestedFee: v })}
                 />
               </Field>
               {reviewed && (

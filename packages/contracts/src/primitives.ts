@@ -30,3 +30,13 @@ export const Contact = z
     message: 'contact needs an email or a phone',
   });
 export type Contact = z.infer<typeof Contact>;
+
+/**
+ * A Vietnamese mobile number: 10 digits starting 03, 05, 07, 08 or 09. Spaces, dots and dashes
+ * are dropped and +84 / 84 becomes 0, so "+84 912.345.678" is stored as "0912345678".
+ */
+export const VnPhone = z
+  .string()
+  .trim()
+  .transform((s) => s.replace(/[\s.()-]/g, '').replace(/^(\+84|84)(?=\d{9}$)/, '0'))
+  .pipe(z.string().regex(/^0[35789]\d{8}$/, 'expected a Vietnamese mobile number: 10 digits'));

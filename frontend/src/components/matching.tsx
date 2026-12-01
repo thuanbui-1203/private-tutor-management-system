@@ -4,6 +4,9 @@
  * centre's matching queue (Staff, Admin), and the trial assessment of a proposed Tutor. A trial
  * is free for the family; the Tutor's pay for it is shown only to that Tutor and the centre.
  */
+import { formatPhone } from '@/components/contact-fields';
+import { ListToolbar, SearchBox, useDebounced } from '@/components/search-box';
+import { CurrencyInput } from '@/components/currency-input';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -313,7 +316,10 @@ export function RequestFormPage() {
             <input value={form.tutorWishes} onChange={set('tutorWishes')} maxLength={500} />
           </Field>
           <Field label="Ngân sách mỗi buổi (VND)">
-            <input type="number" min={1} step={1000} value={form.budget} onChange={set('budget')} />
+            <CurrencyInput
+              value={form.budget}
+              onValueChange={(v) => set('budget')({ target: { value: v } })}
+            />
           </Field>
         </div>
         <Field label="Ghi chú cho trung tâm">
@@ -584,13 +590,42 @@ const QUEUE_FILTERS: (LearningRequestStatus | '')[] = [
   'CANCELLED',
 ];
 
+/** GET /students/contacts: who to call about a Student (docs/11 S1). */
+interface StudentContact {
+  studentId: string;
+  phone: string | null;
+  from: 'STUDENT' | 'PARENT' | null;
+  parentName: string | null;
+}
+
 /** Staff / Admin: every learning request, newest first, by status (docs/08 §4.2). */
 export function MatchingQueuePage() {
   const [status, setStatus] = useState<LearningRequestStatus | ''>('');
-  const list = useLoad(
-    () => api.get<LearningRequestView[]>('/learning-requests', { status: status || undefined }),
-    [status],
-  );
+  const [search, setSearch] = useState('');
+  const q = useDebounced(search.trim());
+  const list = useLoad(async () => {
+    const rows = await api.get<LearningRequestView[]>('/learning-requests', {
+      status: status || undefined,
+      q: q || undefined,
+    });
+    // Who to call: the Student's own phone, or the primary Parent's (docs/11 S1). The endpoint
+    // takes at most 100 ids per call, so larger queues are fetched in chunks.
+    const ids = [...new Set(rows.map((r) => r.studentId))];
+    const chunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += 100) chunks.push(ids.slice(i, i + 100));
+    let contactsFailed = false;
+    const contacts = (
+      await Promise.all(
+        chunks.map((c) =>
+          api.get<StudentContact[]>('/students/contacts', { ids: c.join(',') }).catch(() => {
+            contactsFailed = true;
+            return [] as StudentContact[];
+          }),
+        ),
+      )
+    ).flat();
+    return { rows, contactsFailed, contacts: new Map(contacts.map((c) => [c.studentId, c])) };
+  }, [status, q]);
   return (
     <>
       <h1>Yêu cầu học</h1>
@@ -598,53 +633,83 @@ export function MatchingQueuePage() {
         Nhận yêu cầu, đề xuất 1–3 gia sư, xếp học thử miễn phí (tối đa 2 buổi), rồi ghi danh vào lớp
         chính thức hoặc đổi gia sư.
       </p>
-      <Field label="Trạng thái">
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value as LearningRequestStatus | '')}
-        >
-          {QUEUE_FILTERS.map((s) => (
-            <option key={s} value={s}>
-              {s ? LEARNING_REQUEST_STATUS[s] : 'Tất cả'}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <ListToolbar
+        filters={
+          <Field label="Trạng thái">
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value as LearningRequestStatus | '')}
+            >
+              {QUEUE_FILTERS.map((s) => (
+                <option key={s} value={s}>
+                  {s ? LEARNING_REQUEST_STATUS[s] : 'Tất cả'}
+                </option>
+              ))}
+            </select>
+          </Field>
+        }
+        search={
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            label="Tìm yêu cầu"
+            placeholder="Tên học sinh, môn"
+          />
+        }
+      />
       <Loaded state={list}>
-        {(rows) =>
+        {({ rows, contacts, contactsFailed }) =>
           rows.length === 0 ? (
-            <Empty>Không có yêu cầu học nào.</Empty>
+            <Empty>
+              {q ? `Không tìm thấy yêu cầu nào khớp “${q}”.` : 'Không có yêu cầu học nào.'}
+            </Empty>
           ) : (
-            <div className="table-wrap">
-              <table aria-label="Hàng đợi yêu cầu học">
-                <thead>
-                  <tr>
-                    <th>Ngày gửi</th>
-                    <th>Học sinh</th>
-                    <th>Nhu cầu</th>
-                    <th>Trạng thái</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.id}>
-                      <td>
-                        <DateText value={r.createdAt.slice(0, 10)} />
-                      </td>
-                      <td>{r.studentName ?? '(chưa rõ tên)'}</td>
-                      <td>{r.class ? `Lớp ${r.class.name}` : needText(r) || '—'}</td>
-                      <td>
-                        <RequestBadge status={r.status} />
-                      </td>
-                      <td>
-                        <Link href={`/admin/requests/${r.id}`}>Mở</Link>
-                      </td>
+            <>
+              {contactsFailed && (
+                <Notice tone="warning">
+                  Không tải được số điện thoại của một số học sinh. Tải lại trang để thử lại.
+                </Notice>
+              )}
+              <div className="table-wrap">
+                <table aria-label="Hàng đợi yêu cầu học">
+                  <thead>
+                    <tr>
+                      <th>Ngày gửi</th>
+                      <th>Học sinh</th>
+                      <th>Số điện thoại</th>
+                      <th>Nhu cầu</th>
+                      <th>Trạng thái</th>
+                      <th />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <DateText value={r.createdAt.slice(0, 10)} />
+                        </td>
+                        <td>{r.studentName ?? '(chưa rõ tên)'}</td>
+                        <td>
+                          {formatPhone(contacts.get(r.studentId)?.phone)}
+                          {contacts.get(r.studentId)?.from === 'PARENT' && (
+                            <div className="hint">
+                              Phụ huynh: {contacts.get(r.studentId)?.parentName}
+                            </div>
+                          )}
+                        </td>
+                        <td>{r.class ? `Lớp ${r.class.name}` : needText(r) || '—'}</td>
+                        <td>
+                          <RequestBadge status={r.status} />
+                        </td>
+                        <td>
+                          <Link href={`/admin/requests/${r.id}`}>Mở</Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )
         }
       </Loaded>
@@ -720,15 +785,12 @@ function ProposeForm({ r, onDone }: { r: LearningRequestView; onDone: (m: string
                       <>
                         {isAdmin && (
                           <Field label={`Đơn giá công mỗi buổi – ${name}`}>
-                            <input
-                              type="number"
-                              min={1}
-                              step={1000}
+                            <CurrencyInput
                               value={p.payRate}
-                              onChange={(e) =>
+                              onValueChange={(v) =>
                                 setPicked((all) => ({
                                   ...all,
-                                  [t.tutorId]: { ...p, payRate: e.target.value },
+                                  [t.tutorId]: { ...p, payRate: v },
                                 }))
                               }
                             />
@@ -803,13 +865,7 @@ function PayRateForm({
   return (
     <div className="row" role="group" aria-label={`Đặt đơn giá công – ${name}`}>
       <Field label={`Đơn giá công mỗi buổi – ${name}`}>
-        <input
-          type="number"
-          min={1}
-          step={1000}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
+        <CurrencyInput value={value} onValueChange={setValue} />
       </Field>
       <ActionButton
         variant="secondary"

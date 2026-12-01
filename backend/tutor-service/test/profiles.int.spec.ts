@@ -60,6 +60,8 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
   const profile = (over: object = {}) => ({
     kind: 'STUDENT',
     displayName: 'Nguyễn Văn An',
+    phone: '0912345678',
+    provinceCode: 79,
     bio: 'Sinh viên năm 3 sư phạm Toán',
     school: 'Đại học Sư phạm TP.HCM',
     schoolCountry: 'VN',
@@ -273,6 +275,84 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
     await http().put('/tutors/me').set(who).send(profile()).expect(409);
     await http().post('/tutors/me/credentials').set(who).send(credential()).expect(409);
     expect(await outbox(id)).toEqual(['DRAFT>SUBMITTED']);
+  });
+
+  it('a phone and a province are needed to submit; Identity gets a copy; the centre searches them (docs/11 S1)', async () => {
+    const who = as('TUTOR');
+    const id = who['x-user-id'];
+    await http()
+      .put('/tutors/me')
+      .set(who)
+      .send(profile({ kind: 'GRADUATE', phone: null, provinceCode: null }))
+      .expect(200);
+    await http()
+      .post('/tutors/me/credentials')
+      .set(who)
+      .send(credential({ kind: 'DEGREE' }))
+      .expect(201);
+    const { body: missing } = await http().post('/tutors/me/submit').set(who).expect(422);
+    expect(missing.missing).toEqual(['phone', 'provinceCode']);
+
+    await http()
+      .put('/tutors/me')
+      .set(who)
+      .send(profile({ phone: '0912' }))
+      .expect(400);
+    await http()
+      .put('/tutors/me')
+      .set(who)
+      .send(profile({ provinceCode: 2 }))
+      .expect(400);
+    const saved = await http()
+      .put('/tutors/me')
+      .set(who)
+      .send(profile({ kind: 'GRADUATE', displayName: 'Lý Thu Sương', phone: '+84 386 111 222' }))
+      .expect(200);
+    expect(saved.body).toMatchObject({ phone: '0386111222', provinceCode: 79 });
+    const copies = await env.db.query(
+      `SELECT payload->'data' AS d FROM outbox_events WHERE event_type = 'TutorContactChanged'
+        AND payload->'data'->>'tutorId' = $1 ORDER BY created_at`,
+      [id],
+    );
+    expect(copies.rows.at(-1).d).toEqual({
+      tutorId: id,
+      fullName: 'Lý Thu Sương',
+      phone: '0386111222',
+      provinceCode: 79,
+    });
+    // Saving the same contact again publishes nothing new.
+    await http()
+      .put('/tutors/me')
+      .set(who)
+      .send(profile({ kind: 'GRADUATE', displayName: 'Lý Thu Sương', phone: '0386111222' }))
+      .expect(200);
+    const again = await env.db.query(
+      `SELECT 1 FROM outbox_events WHERE event_type = 'TutorContactChanged'
+        AND payload->'data'->>'tutorId' = $1`,
+      [id],
+    );
+    expect(again.rows).toHaveLength(copies.rows.length);
+    await http().post('/tutors/me/submit').set(who).expect(200);
+
+    const search = async (q: string) =>
+      (await http().get('/tutors').query({ q }).set(as('STAFF')).expect(200)).body;
+    const [row] = (await search('thu sương')).filter((r: { tutorId: string }) => r.tutorId === id);
+    expect(row).toMatchObject({ phone: '0386111222', provinceCode: 79 });
+    for (const q of ['111222', 'ho chi minh'])
+      expect((await search(q)).map((r: { tutorId: string }) => r.tutorId)).toContain(id);
+    expect((await search('ha noi')).map((r: { tutorId: string }) => r.tutorId)).not.toContain(id);
+    // An e-mail only identity-service knows: the page passes the matching accounts as orIds.
+    const byEmail = async (orIds: string) =>
+      (
+        await http()
+          .get('/tutors')
+          .query({ q: 'su@example.com', orIds })
+          .set(as('STAFF'))
+          .expect(200)
+      ).body as { tutorId: string }[];
+    expect((await byEmail(id)).map((r) => r.tutorId)).toContain(id);
+    expect((await byEmail(randomUUID())).map((r) => r.tutorId)).not.toContain(id);
+    await http().get('/tutors').query({ q: 'x', orIds: 'not-a-uuid' }).set(as('STAFF')).expect(400);
   });
 
   it('Admin review: items first, a reason for bad news, evidence kept; nobody reviews themselves', async () => {

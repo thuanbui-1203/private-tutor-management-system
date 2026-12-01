@@ -16,6 +16,8 @@ import {
   Notice,
   useLoad,
 } from '@/components/ui';
+import { formatPhone, useProvinceName } from '@/components/contact-fields';
+import { ListToolbar, SearchBox, useDebounced } from '@/components/search-box';
 import { api, describeError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { ROLE_LABEL } from '@/lib/labels';
@@ -35,7 +37,13 @@ export default function UsersPage() {
   const isAdmin = session?.role === 'ADMIN';
   const [role, setRole] = useState('');
   const [status, setStatus] = useState('');
-  const users = useLoad(() => api.get<UserView[]>('/users', { role, status }), [role, status]);
+  const [search, setSearch] = useState('');
+  const q = useDebounced(search.trim());
+  const provinceName = useProvinceName();
+  const users = useLoad(
+    () => api.get<UserView[]>('/users', { role, status, q: q || undefined }),
+    [role, status, q],
+  );
   const [target, setTarget] = useState<UserView | null>(null);
   const [to, setTo] = useState<Role>('STAFF');
   const [message, setMessage] = useState('');
@@ -49,39 +57,52 @@ export default function UsersPage() {
       )}
       {message && <Notice tone="success">{message}</Notice>}
       <ErrorBox error={error} />
-      <div className="row">
-        <Field label="Vai trò">
-          <select value={role} onChange={(e) => setRole(e.target.value)} style={{ maxWidth: 220 }}>
-            <option value="">Tất cả</option>
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABEL[r]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Trạng thái">
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            style={{ maxWidth: 220 }}
-          >
-            <option value="">Tất cả</option>
-            <option value="ACTIVE">Đang hoạt động</option>
-            <option value="PENDING">Chờ kích hoạt</option>
-            <option value="DISABLED">Đã vô hiệu hóa</option>
-          </select>
-        </Field>
-      </div>
+      <ListToolbar
+        filters={
+          <>
+            <Field label="Vai trò">
+              <select value={role} onChange={(e) => setRole(e.target.value)}>
+                <option value="">Tất cả</option>
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABEL[r]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Trạng thái">
+              <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="">Tất cả</option>
+                <option value="ACTIVE">Đang hoạt động</option>
+                <option value="PENDING">Chờ kích hoạt</option>
+                <option value="DISABLED">Đã vô hiệu hóa</option>
+              </select>
+            </Field>
+          </>
+        }
+        search={
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            label="Tìm người dùng"
+            placeholder="Tên, số điện thoại, tỉnh, email"
+          />
+        }
+      />
       <Loaded state={users}>
         {(list) =>
           list.length === 0 ? (
-            <Empty>Không có người dùng nào.</Empty>
+            <Empty>
+              {q ? `Không tìm thấy người dùng nào khớp “${q}”.` : 'Không có người dùng nào.'}
+            </Empty>
           ) : (
-            <div className="table-wrap" style={{ marginTop: '1rem' }}>
+            <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
+                    <th>Họ và tên</th>
+                    <th>Số điện thoại</th>
+                    <th>Tỉnh/thành</th>
                     <th>Email</th>
                     <th>Vai trò</th>
                     <th>Tham gia</th>
@@ -92,6 +113,9 @@ export default function UsersPage() {
                 <tbody>
                   {list.map((u) => (
                     <tr key={u.id}>
+                      <td>{u.fullName ?? '—'}</td>
+                      <td>{formatPhone(u.phone)}</td>
+                      <td>{provinceName(u.provinceCode)}</td>
                       <td>{u.email}</td>
                       <td>{u.role ? ROLE_LABEL[u.role] : '—'}</td>
                       <td>

@@ -17,6 +17,13 @@ const EMULATOR = process.env.TEST_AUTH_EMULATOR ?? '127.0.0.1:9099';
 const PROJECT = 'demo-tms';
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://localhost:6379';
 const SERVICES = ['identity', 'student', 'class', 'schedule', 'billing', 'audit', 'tutor'] as const;
+/** Every byte value, a few times over: a binary body must cross the proxy unchanged. */
+const BINARY = Buffer.concat([
+  Buffer.from('%PDF-1.4\n'),
+  ...Array.from({ length: 64 }, (_, i) =>
+    Buffer.from(Array.from({ length: 256 }, (_, b) => (b + i) % 256)),
+  ),
+]);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface Seen {
@@ -103,6 +110,15 @@ describe('API gateway (#8)', () => {
         req.on('data', (c) => (body += c));
         req.on('end', () => {
           seen.push({ service, method: req.method!, path: req.url!, headers: req.headers, body });
+          if (req.url!.endsWith('/file')) {
+            // A stored file, as tutor-service sends a credential's scan.
+            res.writeHead(200, {
+              'content-type': 'application/pdf',
+              'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent('bằng.pdf')}`,
+              'content-length': String(BINARY.length),
+            });
+            return void res.end(BINARY);
+          }
           res.writeHead(200, { 'content-type': 'application/json', 'x-upstream': service });
           res.end(JSON.stringify({ service }));
         });
@@ -319,6 +335,27 @@ describe('API gateway (#8)', () => {
     const billing = upstreams[SERVICES.indexOf('billing')];
     await new Promise((r) => billing.close(r));
     await http().get('/api/billing/invoices').set('authorization', `Bearer ${idToken}`).expect(502);
+  });
+
+  it('streams a credential file byte for byte, its name readable by the frontend', async () => {
+    const { idToken } = await account({ role: 'ADMIN' });
+    const res = await http()
+      .get(`/api/tutors/${randomUUID()}/credentials/${randomUUID()}/file`)
+      .set('authorization', `Bearer ${idToken}`)
+      .set('origin', 'http://localhost:5173')
+      .buffer(true)
+      .parse((r, done) => {
+        const parts: Buffer[] = [];
+        r.on('data', (c: Buffer) => parts.push(c));
+        r.on('end', () => done(null, Buffer.concat(parts)));
+      })
+      .expect(200);
+    expect(last().service).toBe('tutor');
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(Buffer.compare(res.body as Buffer, BINARY)).toBe(0);
+    expect(res.headers['content-disposition']).toContain("filename*=UTF-8''b%E1%BA%B1ng.pdf");
+    // Without this, fetch() in the browser cannot read the file name (cross-origin API).
+    expect(res.headers['access-control-expose-headers']).toContain('content-disposition');
   });
 
   it('answers CORS preflight for the frontend origin', async () => {

@@ -55,7 +55,7 @@ export default function TutorHomePage() {
 
   return (
     <>
-      <PageHead title="Tổng quan giáo viên" sub={`${weekdayOf(today)}, ${formatDate(today)}`}>
+      <PageHead title="Tổng quan gia sư" sub={`${weekdayOf(today)}, ${formatDate(today)}`}>
         <Link className="btn secondary" href="/tutor/calendar">
           <CalendarClock size={18} aria-hidden="true" />
           Lịch tháng

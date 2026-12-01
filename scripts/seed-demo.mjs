@@ -474,12 +474,21 @@ async function register(email, role, profile) {
   return signIn(email);
 }
 
+/** A made-up but valid Vietnamese mobile, the same for an e-mail on every run. */
+function demoPhone(email) {
+  let h = 0;
+  for (const c of email) h = (h * 31 + c.charCodeAt(0)) % 100_000_000;
+  return `09${String(h).padStart(8, '0')}`;
+}
+
 /** A Tutor's profile, a credential and submission; the Admin verifies it unless `review` is false. */
 async function newTutor(t, admin, review = true) {
   const api = await register(t.email, 'TUTOR');
   await api.ok('PUT', '/tutors/me', {
     kind: 'GRADUATE',
     displayName: t.name,
+    phone: demoPhone(t.email),
+    provinceCode: 1,
     school: 'Đại học Sư phạm Hà Nội',
     schoolCountry: 'VN',
     subjects: t.subjects,
@@ -552,16 +561,25 @@ async function retireReviewer() {
  */
 async function staffAccount(admin) {
   let api = await signIn(STAFF_EMAIL);
-  if (roleOf(api) === 'STAFF') return api;
-  // Identity gives a known address its role back on a new emulator account (signInAgain).
-  if (!roleOf(api)) api = await register(STAFF_EMAIL, 'PARENT');
-  if (roleOf(api) === 'STAFF') return api;
-  const me = await api.ok('GET', '/users/me');
-  await admin.ok('PATCH', `/users/${me.id}`, { role: 'STAFF' });
-  // The grant revoked the old tokens; revocation is compared in whole seconds.
-  await sleep(1100);
-  console.log(`✓ Staff ${STAFF_EMAIL} (Giáo vụ)`);
-  return signIn(STAFF_EMAIL);
+  if (roleOf(api) !== 'STAFF') {
+    // Identity gives a known address its role back on a new emulator account (signInAgain).
+    if (!roleOf(api)) api = await register(STAFF_EMAIL, 'PARENT');
+    if (roleOf(api) !== 'STAFF') {
+      const me = await api.ok('GET', '/users/me');
+      await admin.ok('PATCH', `/users/${me.id}`, { role: 'STAFF' });
+      // The grant revoked the old tokens; revocation is compared in whole seconds.
+      await sleep(1100);
+      console.log(`✓ Staff ${STAFF_EMAIL} (Giáo vụ)`);
+      api = await signIn(STAFF_EMAIL);
+    }
+  }
+  // Their contact card (docs/11 S1), shown in the Admin's "Người dùng" list.
+  await api.ok('PATCH', '/users/me', {
+    fullName: 'Phạm Thu Hà',
+    phone: demoPhone(STAFF_EMAIL),
+    provinceCode: 1,
+  });
+  return api;
 }
 
 /** A Class's weekly Schedules from tomorrow, once schedule-service knows the Class. */
@@ -702,7 +720,7 @@ async function firstTutors(admin, staff) {
       let note = enr.status;
       if (cls.feeType === 'MONTHLY' && pay) {
         const amount = await payEnrollment(staff, enr.id, pay);
-        note += ` → paid ${pay} (${amount.toLocaleString('vi-VN')} ₫)`;
+        note += ` → paid ${pay} (${amount.toLocaleString('vi-VN')} VND)`;
       }
       console.log(`  ✓ Enrolled in "${cls.name}": ${note}`);
     }

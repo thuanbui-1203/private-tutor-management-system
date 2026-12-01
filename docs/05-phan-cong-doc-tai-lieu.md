@@ -56,7 +56,7 @@ Frontend (#23) không tách thành người thứ tư khi đọc: mỗi người
 - Nhận: `UserRegistered` (Student gắn `user_id`).
 
 **Tự kiểm tra:**
-- Giáo viên tự đăng ký thì những bước nào chạy ở frontend, ở Firebase và ở Identity? Khi nào ID token mới có `role`?
+- Gia sư tự đăng ký thì những bước nào chạy ở frontend, ở Firebase và ở Identity? Khi nào ID token mới có `role`?
 - Học sinh 17 tuổi và học sinh 19 tuổi khác nhau thế nào về phụ huynh chính và người thanh toán?
 - Phụ huynh phụ được xem gì, không được xem gì?
 - Khi nào được ẩn danh một học sinh, và dữ liệu nào vẫn được giữ lại?
@@ -117,7 +117,7 @@ Frontend (#23) không tách thành người thứ tư khi đọc: mỗi người
 - Thanh toán vượt số còn nợ thì sao? Ghi nhầm một khoản thanh toán thì sửa thế nào?
 - Vì sao Billing giữ bản sao lớp, học sinh và buổi học thay vì gọi sang service khác lúc tính phí?
 
-**Frontend (#23):** user story 54–62 (học phí phía giáo viên), 68–72 và 75–76 (học phí phía phụ huynh / học sinh).
+**Frontend (#23):** user story 54–62 (học phí phía gia sư), 68–72 và 75–76 (học phí phía phụ huynh / học sinh).
 
 ---
 
@@ -131,7 +131,7 @@ Mỗi mục dưới đây cần hai người thống nhất trước khi code (�
 | Điểm danh → học phí | 2, 3 | Payload `AttendanceRecorded` / `AttendanceCorrected`; khi nào tính phí, khi nào sinh dòng điều chỉnh |
 | Lịch → tỉ lệ học phí | 2, 3 | `SessionScheduled` / `SessionCancelled` / `SessionRescheduled` nuôi bảng `session_calendar` của Billing |
 | Trạng thái học sinh | 1, 2, 3 | `StudentStatusChanged`: Class tạm dừng / rút ghi danh, Billing ngừng tính phí |
-| Vô hiệu hóa giáo viên | 1, 2 | Identity gọi `GET /internal/tutors/{id}/open-classes` của Class (BR-CL-08) |
+| Vô hiệu hóa gia sư | 1, 2 | Identity gọi `GET /internal/tutors/{id}/open-classes` của Class (BR-CL-08) |
 | Ẩn danh học sinh | 1, 3 | Student gọi `GET /internal/students/{id}/open-invoices` của Billing (BR-ST-08) |
 | Lời mời khi tạo học sinh | 1 | Student gọi `POST /internal/invitations` của Identity |
 

@@ -123,7 +123,11 @@ describe('Student: Student and Parent records (#9)', () => {
   it('creates a minor with a primary Parent: Parent pays, Parent is invited, StudentCreated published', async () => {
     const lan = `lan.${randomUUID().slice(0, 6)}@example.com`;
     const res = await minorWithParents([parent(true, lan), parent(false)]).expect(201);
-    expect(res.body).toMatchObject({ payer: 'PRIMARY_PARENT', note: 'yếu hình học' });
+    expect(res.body).toMatchObject({ payer: 'PRIMARY_PARENT' });
+    // The Tutor who added them does not get the family's contact or the note back (docs/11 S1).
+    expect(res.body.note).toBeUndefined();
+    expect(res.body.payerContact).toBeUndefined();
+    expect(res.body.parents[0].phone).toBeUndefined();
     expect(res.body).not.toHaveProperty('tutorId'); // a centre Student (docs/08 C9)
     expect(res.body.invitation).toMatchObject({ status: 'sent', to: 'PARENT', email: lan });
     expect(invitations.at(-1)).toEqual({
@@ -209,8 +213,22 @@ describe('Student: Student and Parent records (#9)', () => {
     const secondary = await activate('PARENT', binh);
     const self = await activate('STUDENT', kid);
 
+    // The Tutor sees the learner, never the family's contact (docs/11 S1).
     const owner = (await http().get(`/students/${s.id}`).set(tutor).expect(200)).body;
-    expect(owner).toMatchObject({ note: 'yếu hình học', payer: 'PRIMARY_PARENT' });
+    expect(owner).toMatchObject({ payer: 'PRIMARY_PARENT' });
+    for (const key of ['note', 'email', 'phone', 'payerContact'])
+      expect(owner[key]).toBeUndefined();
+    for (const p of owner.parents) {
+      expect(p.phone).toBeUndefined();
+      expect(p.email).toBeUndefined();
+    }
+    expect(JSON.stringify(owner)).not.toContain(lan);
+    expect(JSON.stringify(owner)).not.toContain('0901234567');
+    // The centre sees everything.
+    const centre = (await http().get(`/students/${s.id}`).set(as('STAFF')).expect(200)).body;
+    expect(centre).toMatchObject({ note: 'yếu hình học', email: kid });
+    expect(centre.payerContact).toMatchObject({ phone: '0901234567', email: lan });
+    expect(centre.parents[0]).toMatchObject({ phone: '0901234567', email: lan });
 
     const p1 = (await http().get(`/students/${s.id}`).set(primary).expect(200)).body;
     expect(p1.note).toBeUndefined();
@@ -236,6 +254,60 @@ describe('Student: Student and Parent records (#9)', () => {
     await http().get(`/students/${s.id}`).set(as('PARENT')).expect(404); // another family's Parent
     await http().get(`/students/${s.id}`).set(as('STUDENT')).expect(404);
     await http().get(`/students/${s.id}`).expect(401);
+  });
+
+  it('copies the contact of a linked account to Identity and gives the centre who to call (docs/11 S1)', async () => {
+    const lan = `lan.${randomUUID().slice(0, 6)}@example.com`;
+    const kid = `kid.${randomUUID().slice(0, 6)}@example.com`;
+    const { body: s } = await minorWithParents([parent(true, lan)], { email: kid }).expect(201);
+    const parentUser = await activate('PARENT', lan);
+    const studentUser = await activate('STUDENT', kid);
+    const contactOf = async (userId: string) =>
+      (
+        await db.query(
+          `SELECT payload->'data' AS data FROM outbox_events
+            WHERE event_type = 'FamilyContactChanged' AND payload->'data'->>'userId' = $1
+            ORDER BY created_at DESC LIMIT 1`,
+          [userId],
+        )
+      ).rows[0]?.data;
+    expect(await contactOf(parentUser['x-user-id'])).toEqual({
+      userId: parentUser['x-user-id'],
+      role: 'PARENT',
+      fullName: 'Nguyễn Thị Lan',
+      phone: '0901234567',
+      provinceCode: null,
+    });
+    expect(await contactOf(studentUser['x-user-id'])).toMatchObject({
+      role: 'STUDENT',
+      phone: null,
+    });
+
+    // A minor without a phone: the centre calls the primary Parent.
+    const staff = as('STAFF');
+    const ask = (who: Record<string, string>) =>
+      http().get('/students/contacts').query({ ids: s.id }).set(who);
+    expect((await ask(staff).expect(200)).body).toEqual([
+      { studentId: s.id, phone: '0901234567', from: 'PARENT', parentName: 'Nguyễn Thị Lan' },
+    ]);
+    await ask(tutor).expect(403);
+
+    // The Student's own phone (any common spelling, stored as 10 digits) comes first.
+    await http()
+      .patch(`/students/${s.id}`)
+      .set(staff)
+      .send({ phone: '098 765 4321', provinceCode: 79 })
+      .expect(200);
+    expect((await ask(staff).expect(200)).body[0]).toMatchObject({
+      phone: '0987654321',
+      from: 'STUDENT',
+    });
+    expect(await contactOf(studentUser['x-user-id'])).toMatchObject({
+      phone: '0987654321',
+      provinceCode: 79,
+    });
+    await http().patch(`/students/${s.id}`).set(staff).send({ phone: '12345' }).expect(400);
+    await http().patch(`/students/${s.id}`).set(staff).send({ provinceCode: 2 }).expect(400);
   });
 
   it("GET /parents/me/children lists only this Parent's children", async () => {
@@ -302,14 +374,33 @@ describe('Student: Student and Parent records (#9)', () => {
   it("changing the primary Parent's phone publishes StudentUpdated with the new Payer contact", async () => {
     const { body: s } = await minorWithParents([parent(true)]).expect(201);
     const parentId = s.parents.find((p: { isPrimary: boolean }) => p.isPrimary).id;
-    await http().patch(`/parents/${parentId}`).set(tutor).send({ phone: '0999888777' }).expect(200);
+    const patched = await http()
+      .patch(`/parents/${parentId}`)
+      .set(tutor)
+      .send({ phone: '0999888777' })
+      .expect(200);
+    // A Tutor gets no read-back of the family's contact (docs/11 S1).
+    expect(patched.body).toEqual({ id: parentId, fullName: expect.any(String) });
+    const noop = await http()
+      .patch(`/parents/${parentId}`)
+      .set(tutor)
+      .send({ fullName: patched.body.fullName })
+      .expect(200);
+    expect(noop.body.phone).toBeUndefined();
+    expect(noop.body.email).toBeUndefined();
+    const asStaff = await http()
+      .patch(`/parents/${parentId}`)
+      .set(as('STAFF'))
+      .send({ fullName: patched.body.fullName })
+      .expect(200);
+    expect(asStaff.body.phone).toBe('0999888777');
     const events = await outboxFor(s.id);
     expect(events.at(-1)).toMatchObject({ event_type: 'StudentUpdated' });
     expect(events.at(-1).data.payerContact.phone).toBe('0999888777');
     await http()
       .patch(`/parents/${parentId}`)
       .set(otherTutor)
-      .send({ phone: '0'.repeat(10) })
+      .send({ phone: '0999888776' })
       .expect(404);
   });
 

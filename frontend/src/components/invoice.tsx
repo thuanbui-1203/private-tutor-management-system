@@ -5,6 +5,7 @@
  * and reversals, and for the centre: record a payment, reverse one, void and replace. A Tutor
  * never opens it: tuition is the centre's (docs/08 C10).
  */
+import { CurrencyInput } from '@/components/currency-input';
 import Link from 'next/link';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
@@ -359,7 +360,7 @@ function RecordPayment({
       <strong>Ghi nhận thanh toán</strong>
       <div className="grid">
         <Field label="Số tiền (VND)" hint={`Còn phải trả ${formatMoney(outstanding)}`}>
-          <input type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <CurrencyInput value={amount} onValueChange={setAmount} />
         </Field>
         <Field label="Hình thức">
           <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>

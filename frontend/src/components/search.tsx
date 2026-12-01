@@ -100,10 +100,10 @@ export const SUBJECTS = [
 
 const FEE_RANGES: { value: string; label: string }[] = [
   { value: '', label: 'Mọi mức' },
-  { value: '-200000', label: 'Dưới 200.000 đ' },
-  { value: '200000-300000', label: '200.000–300.000 đ' },
-  { value: '300000-500000', label: '300.000–500.000 đ' },
-  { value: '500000-', label: 'Từ 500.000 đ' },
+  { value: '-200000', label: 'Dưới 200.000 VND' },
+  { value: '200000-300000', label: '200.000–300.000 VND' },
+  { value: '300000-500000', label: '300.000–500.000 VND' },
+  { value: '500000-', label: 'Từ 500.000 VND' },
 ];
 
 const feeRangeOf = (f: SearchFilters) =>

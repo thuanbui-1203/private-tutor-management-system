@@ -12,9 +12,12 @@ import {
   Notice,
   useLoad,
 } from '@/components/ui';
+import { formatPhone, useProvinceName } from '@/components/contact-fields';
 import { AreaList } from '@/components/locations';
+import { ListToolbar, SearchBox, useDebounced } from '@/components/search-box';
 import { api, describeError, downloadFile } from '@/lib/api';
 import { formatDate, formatMoney, WEEKDAY_LABEL } from '@/lib/format';
+import type { UserView } from '@/lib/types';
 import {
   CREDENTIAL_LABEL,
   DECISION_LABEL,
@@ -39,42 +42,75 @@ const FILTERS: [string, string][] = [
 export default function TutorReviewPage() {
   const [filter, setFilter] = useState('waiting');
   const [openId, setOpenId] = useState<string | null>(null);
-  const list = useLoad(
-    () =>
-      api.get<TutorSummary[]>(
-        '/tutors',
-        filter === 'waiting' ? { waiting: 'true' } : { status: filter },
-      ),
-    [filter],
-  );
+  const [search, setSearch] = useState('');
+  const q = useDebounced(search.trim());
+  // The e-mail is the account's (identity-service), not part of the profile: accounts whose e-mail
+  // matches are passed as orIds, and the e-mails shown are looked up for exactly the listed rows.
+  const list = useLoad(async () => {
+    // E-mails are extra: if identity-service cannot answer, the list still shows (e-mail '—').
+    const byEmail = q
+      ? await api.get<UserView[]>('/users', { role: 'TUTOR', q }).catch(() => [] as UserView[])
+      : [];
+    const rows = await api.get<TutorSummary[]>('/tutors', {
+      ...(filter === 'waiting' ? { waiting: 'true' } : { status: filter }),
+      q: q || undefined,
+      orIds: byEmail.length
+        ? byEmail
+            .slice(0, 200)
+            .map((u) => u.id)
+            .join(',')
+        : undefined,
+    });
+    const accounts = rows.length
+      ? await api
+          .get<UserView[]>('/users', {
+            role: 'TUTOR',
+            ids: rows.map((r) => r.tutorId).join(','),
+          })
+          .catch(() => [] as UserView[])
+      : [];
+    const email = new Map(accounts.map((u) => [u.id, u.email]));
+    return rows.map((r) => ({ ...r, email: email.get(r.tutorId) }));
+  }, [filter, q]);
+  const provinceName = useProvinceName();
   return (
     <>
       <h1>Duyệt hồ sơ gia sư</h1>
-      <Field label="Hiển thị">
-        <select
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          style={{ maxWidth: 240 }}
-        >
-          {FILTERS.map(([v, l]) => (
-            <option key={v} value={v}>
-              {l}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <ListToolbar
+        filters={
+          <Field label="Hiển thị">
+            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+              {FILTERS.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Field>
+        }
+        search={
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            label="Tìm hồ sơ"
+            placeholder="Tên, số điện thoại, tỉnh, email"
+          />
+        }
+      />
       <Loaded state={list}>
         {(rows) =>
           rows.length === 0 ? (
-            <Empty>Không có hồ sơ nào.</Empty>
+            <Empty>{q ? `Không tìm thấy hồ sơ nào khớp “${q}”.` : 'Không có hồ sơ nào.'}</Empty>
           ) : (
-            <div className="table-wrap" style={{ marginTop: '1rem' }}>
+            <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
                     <th>Gia sư</th>
+                    <th className="nowrap">Số điện thoại</th>
                     <th>Loại</th>
                     <th>Trạng thái</th>
+                    <th>Email</th>
                     <th>Gửi lúc</th>
                     <th className="num">Mục chờ duyệt</th>
                     <th></th>
@@ -83,13 +119,20 @@ export default function TutorReviewPage() {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.tutorId}>
-                      <td>{r.displayName ?? '(chưa đặt tên)'}</td>
+                      <td>
+                        {r.displayName ?? '(chưa đặt tên)'}
+                        {r.provinceCode && (
+                          <div className="hint">{provinceName(r.provinceCode)}</div>
+                        )}
+                      </td>
+                      <td className="nowrap">{formatPhone(r.phone)}</td>
                       <td>{r.kind ? KIND_LABEL[r.kind] : '—'}</td>
                       <td>
                         <Badge tone={PROFILE_STATUS[r.status][1]}>
                           {PROFILE_STATUS[r.status][0]}
                         </Badge>
                       </td>
+                      <td>{r.email ?? '—'}</td>
                       <td>
                         <DateTime value={r.submittedAt} />
                       </td>
@@ -127,6 +170,7 @@ const DECISIONS_FOR: Record<ProfileStatus, string[]> = {
 
 function Review({ tutorId, onDecided }: { tutorId: string; onDecided: () => void }) {
   const state = useLoad(() => api.get<TutorProfileView>(`/tutors/${tutorId}`), [tutorId]);
+  const provinceName = useProvinceName();
   const [items, setItems] = useState<Record<string, { status: string; note: string }>>({});
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -203,6 +247,9 @@ function Review({ tutorId, onDecided }: { tutorId: string; onDecided: () => void
                 mình: {p.noOwnPupils ? 'có' : 'chưa'}.
               </p>
             )}
+            <p>
+              Số điện thoại: {formatPhone(p.phone)} · Tỉnh/thành: {provinceName(p.provinceCode)}
+            </p>
             {p.bio && <p>{p.bio}</p>}
 
             <h3>Minh chứng</h3>

@@ -1,14 +1,14 @@
 # 01. Nghiệp vụ hệ thống
 
-> Hệ thống quản lý học sinh quy mô nhỏ cho gia sư / giáo viên dạy kèm (Tutor Management System – TMS).
+> Hệ thống quản lý học sinh quy mô nhỏ cho gia sư / gia sư dạy kèm (Tutor Management System – TMS).
 > Sơ đồ liên quan: [use-case](diagrams/01-usecase.puml), [activity](diagrams/04-activity-attendance-billing.puml), [state](diagrams/09-state-lifecycle.puml).
 
 ## 1. Bối cảnh
 
 | Mục | Mô tả |
 |---|---|
-| Đối tượng dùng | 1 gia sư độc lập hoặc nhóm / trung tâm nhỏ 1–5 giáo viên |
-| Quy mô | Mỗi giáo viên khoảng 10–100 học sinh; lớp 1-1 hoặc lớp nhóm 2–8 em |
+| Đối tượng dùng | 1 gia sư độc lập hoặc nhóm / trung tâm nhỏ 1–5 gia sư |
+| Quy mô | Mỗi gia sư khoảng 10–100 học sinh; lớp 1-1 hoặc lớp nhóm 2–8 em |
 | Vấn đề | Lịch chồng chéo, quên buổi dạy bù, tính học phí theo buổi dễ sai, khó báo tiến độ cho phụ huynh |
 | Mục tiêu | Một nơi duy nhất quản lý học sinh, lịch, điểm danh, điểm số, học phí; tự động nhắc lịch và nhắc phí |
 
@@ -16,9 +16,9 @@
 
 | Vai trò | Mô tả | Phạm vi dữ liệu được xem |
 |---|---|---|
-| `ADMIN` | Chủ trung tâm | Toàn bộ dữ liệu, báo cáo doanh thu, quản lý giáo viên |
-| `STAFF` | Giáo vụ ([docs/08 C2](08-trung-tam-spec.md)) | Vận hành trung tâm trên dữ liệu của mọi giáo viên: duyệt hồ sơ gia sư, học sinh, lớp, lịch, điểm danh, hóa đơn, ghi nhận thanh toán. **Không** chi lương, không xem số tài khoản ngân hàng đầy đủ, không xem nhật ký, không xem doanh thu, không phân quyền. Chỉ Admin cấp / thu hồi (BR-AU-03) |
-| `TUTOR` | Giáo viên | Lớp, lịch do mình dạy (`tutor_id = mình`); học sinh mình dạy hoặc đã dạy (suy ra từ ghi danh vào lớp của mình) hoặc mình vừa thêm (chỉ sửa và ghi danh khi không có giáo viên khác đang dạy em và mình đang dạy hoặc đã thêm em, BR-ST-09); tiền công của mình (`/tutor/pay`); **không** xem hóa đơn, thanh toán, công nợ hay doanh thu học phí của gia đình (học phí là của trung tâm, [docs/08 C10](08-trung-tam-spec.md), BR-BI-10); lý do xin nghỉ / phản ánh của học sinh trong buổi của lớp mình. Học sinh thuộc trung tâm, không thuộc riêng giáo viên nào ([docs/08 C9](08-trung-tam-spec.md)) |
+| `ADMIN` | Chủ trung tâm | Toàn bộ dữ liệu, báo cáo doanh thu, quản lý gia sư |
+| `STAFF` | Giáo vụ ([docs/08 C2](08-trung-tam-spec.md)) | Vận hành trung tâm trên dữ liệu của mọi gia sư: duyệt hồ sơ gia sư, học sinh, lớp, lịch, điểm danh, hóa đơn, ghi nhận thanh toán. **Không** chi lương, không xem số tài khoản ngân hàng đầy đủ, không xem nhật ký, không xem doanh thu, không phân quyền. Chỉ Admin cấp / thu hồi (BR-AU-03) |
+| `TUTOR` | Gia sư | Lớp, lịch do mình dạy (`tutor_id = mình`); học sinh mình dạy hoặc đã dạy (suy ra từ ghi danh vào lớp của mình) hoặc mình vừa thêm (chỉ sửa và ghi danh khi không có gia sư khác đang dạy em và mình đang dạy hoặc đã thêm em, BR-ST-09); tiền công của mình (`/tutor/pay`); **không** xem hóa đơn, thanh toán, công nợ hay doanh thu học phí của gia đình (học phí là của trung tâm, [docs/08 C10](08-trung-tam-spec.md), BR-BI-10); lý do xin nghỉ / phản ánh của học sinh trong buổi của lớp mình. Học sinh thuộc trung tâm, không thuộc riêng gia sư nào ([docs/08 C9](08-trung-tam-spec.md)) |
 | `PARENT` | Phụ huynh | Chỉ dữ liệu của con mình (bảng `student_parents`); chỉ phụ huynh chính xem học phí |
 | `STUDENT` | Học sinh | Chỉ dữ liệu của bản thân; xem học phí khi là người thanh toán (Payer) của chính mình, hoặc **dưới 18 tuổi** (chỉ đọc hóa đơn của mình, phụ huynh chính vẫn là Payer, [docs/10](10-giao-dien.md)) |
 | `SYSTEM` | Tác vụ định kỳ (cron) | Chốt hóa đơn, nhắc lịch, đánh dấu quá hạn |
@@ -27,7 +27,7 @@
 
 | Chức năng | ADMIN | STAFF | TUTOR | PARENT | STUDENT |
 |---|:-:|:-:|:-:|:-:|:-:|
-| Quản lý giáo viên (vô hiệu hóa), phân quyền | ✔ | | | | |
+| Quản lý gia sư (vô hiệu hóa), phân quyền | ✔ | | | | |
 | Duyệt hồ sơ gia sư | ✔ | ✔ | | | |
 | Thêm / sửa học sinh | ✔ | ✔ | ✔ | | |
 | Tạo lớp, ghi danh | ✔ | ✔ | ✔ | | |
@@ -39,7 +39,7 @@
 | Bảng học phí niêm yết: xem / sửa | ✔ / ✔ | ✔ / | ✔ / | ✔ / | ✔ / |
 | Ghi nhận thanh toán | ✔ | ✔ | | | |
 | Báo cáo doanh thu | ✔ | | ✔ (của mình) | | |
-| Chi trả công giáo viên, số tài khoản ngân hàng, nhật ký | ✔ | | | | |
+| Chi trả công gia sư, số tài khoản ngân hàng, nhật ký | ✔ | | | | |
 
 Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 
@@ -47,21 +47,21 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 
 ### 3.1. Tài khoản (Identity)
 
-- Giáo viên tự đăng ký hoặc được Admin mời qua email.
+- Gia sư tự đăng ký hoặc được Admin mời qua email.
 - Giáo vụ (`STAFF`) không tự đăng ký được: người đó đăng nhập như mọi người, rồi Admin đổi vai trò sang `STAFF` ở màn "Người dùng" (BR-AU-03).
 - Giáo vụ và Admin vào app là thấy **bảng điều khiển trung tâm** ([docs/08 P7](08-trung-tam-spec.md)): yêu cầu học chờ ghép gia sư, buổi học thử sắp tới, phản ánh đang mở, hóa đơn quá hạn, hồ sơ gia sư và đánh giá chờ duyệt, mỗi mục có số lượng và đường dẫn tới màn xử lý (BR-AU-04).
-- Tài khoản phụ huynh và học sinh do giáo viên **mời**: hệ thống gửi link kích hoạt, người nhận tự đặt mật khẩu.
+- Tài khoản phụ huynh và học sinh do gia sư **mời**: hệ thống gửi link kích hoạt, người nhận tự đặt mật khẩu.
 - Học sinh và phụ huynh cũng **tự tạo tài khoản** được ([docs/08 §3.1](08-trung-tam-spec.md)). Học sinh khai họ tên và ngày sinh khi đăng ký thì có ngay hồ sơ học sinh của trung tâm; gia đình liên kết với nhau bằng mã liên kết gia đình (BR-ST-10), không bao giờ tự gắn theo email.
 - Đăng nhập bằng email + mật khẩu qua **Firebase Authentication** (giai đoạn sau có thể thêm Google) ([ADR-0004](adr/0004-firebase-authentication.md)).
 - Firebase lưu mật khẩu, cấp ID token (hiệu lực 1 giờ, SDK tự làm mới), xử lý quên mật khẩu và chặn đăng nhập sai liên tục (thay cho quy tắc tự khóa 15 phút trước đây).
-- Identity Service vẫn quản lý vai trò (lưu thành custom claim trên tài khoản Firebase), lời mời và việc vô hiệu hóa giáo viên. Mỗi lần đổi vai trò hoặc vô hiệu hóa, Identity thu hồi phiên đăng nhập để thay đổi có hiệu lực ngay.
+- Identity Service vẫn quản lý vai trò (lưu thành custom claim trên tài khoản Firebase), lời mời và việc vô hiệu hóa gia sư. Mỗi lần đổi vai trò hoặc vô hiệu hóa, Identity thu hồi phiên đăng nhập để thay đổi có hiệu lực ngay.
 
 ### 3.2. Học sinh (Student)
 
 - Hồ sơ gồm họ tên, ngày sinh, trường, khối lớp, ghi chú (điểm yếu, mục tiêu), phụ huynh liên kết.
 - Một phụ huynh có thể có nhiều con; mỗi học sinh có tối đa 1 phụ huynh chính.
 - Phụ huynh tự thêm hồ sơ con được; con chưa có tài khoản thì phụ huynh dùng chế độ **"Xem như con"** để làm thay ở các màn học tập, mọi thao tác ghi `actedBy` là phụ huynh.
-- **Hồ sơ người học** (trường, khối, chương trình, học lực theo môn, mục tiêu, khu vực, hình thức, khung giờ rảnh) và **khảo sát đầu vào** theo môn (tự đánh giá, không chấm tự động): học sinh và phụ huynh sửa; giáo viên đang dạy em chỉ xem; Giáo vụ, Admin xem và sửa ([docs/08 §3.2](08-trung-tam-spec.md)).
+- **Hồ sơ người học** (trường, khối, chương trình, học lực theo môn, mục tiêu, khu vực, hình thức, khung giờ rảnh) và **khảo sát đầu vào** theo môn (tự đánh giá, không chấm tự động): học sinh và phụ huynh sửa; gia sư đang dạy em chỉ xem; Giáo vụ, Admin xem và sửa ([docs/08 §3.2](08-trung-tam-spec.md)).
 - Vòng đời học sinh: `ACTIVE → PAUSED → ACTIVE`, `ACTIVE → GRADUATED`, `ACTIVE/PAUSED → DROPPED`.
 - **Quy tắc:**
   - BR-ST-01: không được xóa hẳn học sinh còn hóa đơn `ISSUED` hoặc `OVERDUE`.
@@ -86,7 +86,7 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 
 ### 3.4. Lịch học và điểm danh (Schedule & Attendance)
 
-- Giáo viên khai báo lịch lặp (ví dụ thứ 2 và thứ 5, 19:00–20:30, từ 01/09 đến 31/12). Hệ thống sinh sẵn các buổi học, mỗi lần tối đa 3 tháng.
+- Gia sư khai báo lịch lặp (ví dụ thứ 2 và thứ 5, 19:00–20:30, từ 01/09 đến 31/12). Hệ thống sinh sẵn các buổi học, mỗi lần tối đa 3 tháng.
 - Vòng đời buổi học: `SCHEDULED → IN_PROGRESS → COMPLETED`, hoặc `CANCELLED`, `RESCHEDULED`, `MISSED`.
 - Bốn trạng thái điểm danh:
 
@@ -99,12 +99,12 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 
 - **Xin nghỉ và xác nhận buổi** (docs/08 §5.2, P6): học sinh / phụ huynh gửi **đơn xin nghỉ** trước giờ học; điểm danh của em đi theo đơn (BR-SC-11). Sau buổi, khi gia sư đã điểm danh và ghi nội dung buổi, học sinh từ 18 tuổi hoặc phụ huynh chính **xác nhận** hoặc **phản ánh** trong 48 giờ, kèm đánh giá gia sư nếu muốn; Giáo vụ xử lý phản ánh (BR-SC-12). Công của gia sư chỉ được chi khi buổi đã xác nhận xong (docs/02 §8).
 - **Quy tắc:**
-  - BR-SC-01: một giáo viên không được có 2 buổi học trùng giờ (kiểm tra khi tạo lịch, dời buổi, dạy bù).
+  - BR-SC-01: một gia sư không được có 2 buổi học trùng giờ (kiểm tra khi tạo lịch, dời buổi, dạy bù).
   - BR-SC-02: chỉ được điểm danh khi buổi đã bắt đầu và chưa đóng.
   - BR-SC-03: chỉ được sửa điểm danh trong vòng 48 giờ sau buổi học. Khi sửa, hệ thống phát `AttendanceCorrected` để Billing điều chỉnh phí.
-  - BR-SC-04: giáo viên hủy buổi thì không tính phí cho học sinh nào và gợi ý tạo buổi bù.
+  - BR-SC-04: gia sư hủy buổi thì không tính phí cho học sinh nào và gợi ý tạo buổi bù.
   - BR-SC-05: buổi bù liên kết với buổi gốc qua `makeup_of`, tính phí như một buổi bình thường (chỉ với lớp `PER_SESSION`; lớp `MONTHLY` không tính thêm).
-  - BR-SC-06: quá 24h sau giờ kết thúc mà chưa điểm danh thì buổi chuyển `MISSED` và giáo viên nhận nhắc nhở.
+  - BR-SC-06: quá 24h sau giờ kết thúc mà chưa điểm danh thì buổi chuyển `MISSED` và gia sư nhận nhắc nhở.
 
 ### 3.5. Học tập (Academic)
 
@@ -131,7 +131,7 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
   - BR-BI-02: hóa đơn có tổng bằng 0 sẽ tự `VOID` khi chốt.
   - BR-BI-03: quá hạn thì chuyển `OVERDUE` vào ngày hôm sau hạn thanh toán và gửi nhắc vào các ngày hạn + 1, + 5, + 10 (áp dụng cho cả hóa đơn tháng và hóa đơn ghi danh).
   - BR-BI-04: không sửa hóa đơn đã `ISSUED`; nếu sai thì `VOID` rồi phát hành hóa đơn thay thế. Hóa đơn tháng chỉ có tối đa 1 bản không `VOID` cho mỗi (học sinh, kỳ). Sửa điểm danh sau khi chốt hóa đơn tạo **dòng điều chỉnh (Adjustment)** trên hóa đơn kế tiếp, không sửa hóa đơn cũ ([ADR-0002](adr/0002-immutable-invoices-with-adjustments.md)).
-  - BR-BI-05: lớp `MONTHLY` tạo 1 dòng phí cố định cho tháng, không đổi khi giáo viên hủy buổi hay có buổi bù; học sinh vào hoặc rời giữa tháng thì tính theo tỉ lệ số buổi trong khoảng thời gian học. Nếu đã thu thừa thì chênh lệch được điều chỉnh ở hóa đơn kế tiếp, hệ thống không hoàn tiền.
+  - BR-BI-05: lớp `MONTHLY` tạo 1 dòng phí cố định cho tháng, không đổi khi gia sư hủy buổi hay có buổi bù; học sinh vào hoặc rời giữa tháng thì tính theo tỉ lệ số buổi trong khoảng thời gian học. Nếu đã thu thừa thì chênh lệch được điều chỉnh ở hóa đơn kế tiếp, hệ thống không hoàn tiền.
   - BR-BI-06: lớp `MONTHLY` khi ghi danh sẽ phát hành ngay **hóa đơn ghi danh** (phí tháng đầu theo tỉ lệ, hạn 7 ngày). Hóa đơn tháng sau đó không lặp lại dòng phí này. Lớp `PER_SESSION` không có hóa đơn ghi danh.
   - BR-BI-07: khoản thanh toán không được vượt số còn nợ của hóa đơn; thanh toán không sửa / xóa, ghi sai thì tạo bút toán đảo (Reversal). Trạng thái hóa đơn luôn được suy ra từ các khoản thanh toán.
   - BR-BI-08: phí `ABSENT` cấu hình theo từng lớp (mặc định có tính phí), thay cho biến môi trường toàn cục.
@@ -157,26 +157,26 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 ## 4. Các luồng nghiệp vụ chính
 
 ### 4.1. Bắt đầu với một học sinh mới
-1. Giáo viên tạo hồ sơ học sinh và nhập thông tin phụ huynh.
+1. Gia sư tạo hồ sơ học sinh và nhập thông tin phụ huynh.
 2. Hệ thống gửi lời mời kích hoạt tài khoản cho phụ huynh (tùy chọn).
-3. Giáo viên ghi danh học sinh vào một lớp có sẵn hoặc tạo lớp 1-1 mới.
+3. Gia sư ghi danh học sinh vào một lớp có sẵn hoặc tạo lớp 1-1 mới.
 4. Hệ thống thêm học sinh vào các buổi sắp tới và gửi email chào mừng kèm lịch học.
 
 ### 4.2. Một buổi học
 1. Trước 1 giờ: học sinh và phụ huynh nhận nhắc lịch.
-2. Đến giờ, giáo viên mở buổi rồi điểm danh.
+2. Đến giờ, gia sư mở buổi rồi điểm danh.
 3. Billing tự cộng khoản phí; phụ huynh của học sinh vắng không phép nhận tin báo.
-4. Giáo viên nhập nhận xét và giao bài tập (tùy chọn).
+4. Gia sư nhập nhận xét và giao bài tập (tùy chọn).
 
 ### 4.3. Cuối tháng
 1. Ngày 1: Billing chốt hóa đơn, phụ huynh nhận email hóa đơn kèm mã QR chuyển khoản.
 2. Học sinh và phụ huynh xem báo cáo tiến độ tháng trên trang Tiến trình (academic-service, chưa gửi email).
-3. Khi phụ huynh chuyển khoản, giáo viên ghi nhận thủ công, hoặc hệ thống tự đối soát qua webhook ngân hàng nếu đã tích hợp (xem [04-tich-hop-ben-ngoai.md](04-tich-hop-ben-ngoai.md)).
+3. Khi phụ huynh chuyển khoản, gia sư ghi nhận thủ công, hoặc hệ thống tự đối soát qua webhook ngân hàng nếu đã tích hợp (xem [04-tich-hop-ben-ngoai.md](04-tich-hop-ben-ngoai.md)).
 4. Từ ngày 11, hóa đơn chưa thanh toán chuyển `OVERDUE` và hệ thống gửi nhắc.
 
 ### 4.4. Hủy buổi và dạy bù
-1. Giáo viên hủy buổi và nhập lý do. Hệ thống phát `SessionCancelled`, Notification báo cho học sinh và phụ huynh.
-2. Giáo viên chọn "Tạo buổi bù" và chọn giờ mới; hệ thống kiểm tra trùng lịch.
+1. Gia sư hủy buổi và nhập lý do. Hệ thống phát `SessionCancelled`, Notification báo cho học sinh và phụ huynh.
+2. Gia sư chọn "Tạo buổi bù" và chọn giờ mới; hệ thống kiểm tra trùng lịch.
 3. Buổi bù được tạo với `makeup_of` trỏ về buổi gốc, kèm `SessionScheduled` để nhắc lịch.
 
 ## 5. Danh mục event nghiệp vụ
@@ -190,7 +190,7 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 | `ClassCreated` | `class.created` | Class | classId, tutorId, feeType, feeAmount, chargeAbsent, effectiveFrom, kind?, trialPay? | Billing (lớp `TRIAL`: `trialPay` = đơn giá Admin đặt cho đề xuất và người đặt, thành mức công của lớp học thử, docs/08 C3), Schedule (`kind`: buổi của lớp `TRIAL` là buổi học thử), Academic (bản sao lớp: gia sư của lớp, docs/08 §5.1) |
 | `ClassUpdated` | `class.updated` | Class | classId, tutorId, feeType, feeAmount, chargeAbsent, effectiveFrom, kind? | Billing, Schedule, Academic |
 | `ClassClosed` | `class.closed` | Class | classId | Schedule, Academic (lớp đóng: chỉ còn xem, không giao bài, không nộp bài mới) |
-| `StudentEnrolled` | `enrollment.enrolled` | Class | enrollmentId, classId, tutorId?, studentId, studentName, feeType, status, joinedAt, classKind? | Schedule, Billing (lớp `MONTHLY` → hóa đơn ghi danh), Student (giáo viên của lớp được xem học sinh, docs/08 P1; lớp học thử `TRIAL` thì không), Academic (roster: ai được xem tài liệu, bài tập của lớp, BR-AC-03) |
+| `StudentEnrolled` | `enrollment.enrolled` | Class | enrollmentId, classId, tutorId?, studentId, studentName, feeType, status, joinedAt, classKind? | Schedule, Billing (lớp `MONTHLY` → hóa đơn ghi danh), Student (gia sư của lớp được xem học sinh, docs/08 P1; lớp học thử `TRIAL` thì không), Academic (roster: ai được xem tài liệu, bài tập của lớp, BR-AC-03) |
 | `EnrollmentConfirmed` | `enrollment.confirmed` | Schedule | enrollmentId, classId, studentId | Class, Notification (gửi email chào mừng, BR-NO-01) |
 | `EnrollmentSyncFailed` | `enrollment.sync-failed` | Schedule | enrollmentId, classId, studentId, error | Class (bù trừ → `REJECTED`) |
 | `StudentWithdrawn` | `enrollment.withdrawn` | Class | enrollmentId, classId, studentId, reason (`REQUESTED`, `UNPAID`, `CLASS_CLOSED`, `STUDENT_STATUS`, `SYNC_FAILED`) | Schedule, Billing, Academic (rời roster: không nộp bài mới, vẫn xem bài cũ của mình) |
@@ -211,6 +211,8 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 | `PaymentReceived` | `payment.received` | Billing | invoiceId, invoiceKind, enrollmentId?, amount, method, invoiceStatus | Class (kích hoạt ghi danh `AWAITING_PAYMENT`), Notification |
 | `InvoiceOverdue` | `invoice.overdue` | Billing | invoiceId, daysOverdue | Notification |
 | `TutorStatusChanged` | `tutor.status-changed` | Tutor | tutorId, from, to | Class (BR-TU-01: chỉ gia sư `VERIFIED` nhận học sinh) |
+| `TutorContactChanged` | `tutor.contact-changed` | Tutor | tutorId, fullName, phone, provinceCode | Identity (bản sao họ tên, số điện thoại, tỉnh / thành trên tài khoản cho danh sách và ô tìm kiếm của Admin, docs/11 S1) |
+| `FamilyContactChanged` | `family.contact-changed` | Student | userId, role (`PARENT` / `STUDENT`), fullName, phone, provinceCode | Identity (như trên, cho phụ huynh và học sinh có tài khoản; phát khi sửa hồ sơ hoặc khi hồ sơ vừa gắn với tài khoản) |
 
 Nguồn chuẩn của bảng này là package `@tms/contracts` (`packages/contracts`): mỗi event có kiểu dữ liệu, routing key và bộ kiểm tra (zod). Một test đọc bảng này và báo lỗi nếu hai bên lệch nhau, nên khi đổi event phải sửa cả hai trong cùng một PR.
 
@@ -240,7 +242,7 @@ Mọi event đều có phần chung (envelope):
 | Sẵn sàng | Một service phụ lỗi (Notification, Academic) không làm gián đoạn điểm danh và học phí |
 | Nhất quán | Nhất quán cuối cùng (eventual consistency) giữa các service, trễ < 5s; không mất event (Outbox); không xử lý trùng (idempotent consumer) |
 | Bảo mật | HTTPS, đăng nhập qua Firebase Authentication, gateway xác thực Firebase ID token, phân quyền ở từng service, không log thông tin cá nhân |
-| Quyền riêng tư | Dữ liệu trẻ vị thành niên: chỉ phụ huynh và giáo viên phụ trách được xem; hỗ trợ xóa / ẩn danh khi nghỉ học |
+| Quyền riêng tư | Dữ liệu trẻ vị thành niên: chỉ phụ huynh và gia sư phụ trách được xem; hỗ trợ xóa / ẩn danh khi nghỉ học |
 | Nhật ký kiểm toán | Mọi request (kể cả `GET` và request bị gateway từ chối) có Access record; mọi thay đổi nghiệp vụ có Change record ghi cùng transaction, không sửa/xóa được; không ghi nội dung request, token hay giá trị dữ liệu cá nhân ([ADR-0005](adr/0005-audit-log.md)) |
 | Dữ liệu nhạy cảm | Thông tin ngân hàng chỉ lưu khi người dùng đồng ý, số tài khoản mã hóa; rút đồng ý thì xóa số đầy đủ, chỉ giữ bản đã che ([ADR-0006](adr/0006-bank-details-with-consent.md)) |
 | Khả năng quan sát | Log có `correlationId`, endpoint `/health/live` và `/health/ready`, metrics Prometheus |
@@ -252,21 +254,21 @@ Thuật ngữ chuẩn nằm ở [GLOSSARY.md](../GLOSSARY.md); quyết định k
 
 | Mã | Quy tắc |
 |---|---|
-| BR-AU-01 | Mỗi người dùng giữ đúng 1 vai trò. Admin có thể sở hữu lớp như một giáo viên. |
+| BR-AU-01 | Mỗi người dùng giữ đúng 1 vai trò. Admin có thể sở hữu lớp như một gia sư. |
 | BR-AU-02 | Lời mời kích hoạt dùng 1 lần, hiệu lực 7 ngày; gửi lại sẽ thu hồi link cũ. |
-| BR-AU-03 | Vai trò `STAFF` (Giáo vụ) chỉ do Admin cấp hoặc thu hồi; không ai tự chọn `STAFF` hay `ADMIN` khi đăng ký, và `ADMIN` chỉ đến từ `ADMIN_EMAILS`, không cấp qua màn "Người dùng". Giáo vụ không dạy: lớp Giáo vụ tạo phải ghi giáo viên phụ trách (`tutorId`); học sinh thì thuộc trung tâm, không ghi giáo viên (docs/08 C9). Giáo vụ không chi lương, không xem số tài khoản ngân hàng đầy đủ (kể cả mã VietQR của hóa đơn), nhật ký, doanh thu, không phân quyền và không ẩn danh học sinh ([docs/08 C2](08-trung-tam-spec.md)). |
+| BR-AU-03 | Vai trò `STAFF` (Giáo vụ) chỉ do Admin cấp hoặc thu hồi; không ai tự chọn `STAFF` hay `ADMIN` khi đăng ký, và `ADMIN` chỉ đến từ `ADMIN_EMAILS`, không cấp qua màn "Người dùng". Giáo vụ không dạy: lớp Giáo vụ tạo phải ghi gia sư phụ trách (`tutorId`); học sinh thì thuộc trung tâm, không ghi gia sư (docs/08 C9). Giáo vụ không chi lương, không xem số tài khoản ngân hàng đầy đủ (kể cả mã VietQR của hóa đơn), nhật ký, doanh thu, không phân quyền và không ẩn danh học sinh ([docs/08 C2](08-trung-tam-spec.md)). |
 | BR-AU-04 | Bảng điều khiển trung tâm (docs/08 P7) chỉ Giáo vụ và Admin xem (gia sư, gia đình → 403). Mỗi service tự đếm phần dữ liệu của mình (`GET /learning-requests/dashboard`, `/sessions/dashboard`, `/billing/invoices/dashboard`, `/tutors/dashboard`), không gom qua service khác; một service ngừng thì chỉ các ô của nó trống. Số tiền còn nợ trên hóa đơn quá hạn là tổng hóa đơn trừ thanh toán (bút toán đảo cộng lại). Bảng chỉ đếm và dẫn đường; việc xử lý vẫn ở màn riêng với quyền của màn đó. |
 | BR-ST-04 | Mọi học sinh có tài khoản theo mặc định (tạo lời mời khi thêm học sinh). Dưới 18 tuổi bắt buộc có thông tin phụ huynh; lời mời gửi cho học sinh nếu em có email, và cho cả phụ huynh chính (nếu có email và chưa có tài khoản); em chưa có email thì chỉ mời phụ huynh chính. Lời mời được gửi qua email. |
 | BR-ST-05 | Mỗi học sinh có 1 người thanh toán (Payer) duy nhất: phụ huynh chính, hoặc chính học sinh nếu đã đủ 18 tuổi. Đủ 18 tuổi không tự đổi Payer. |
 | BR-ST-06 | Một học sinh có thể có nhiều phụ huynh, đúng 1 phụ huynh chính. Phụ huynh phụ xem lịch, điểm, nhận xét nhưng không xem học phí. |
-| BR-ST-07 | Ghi chú trong hồ sơ học sinh chỉ giáo viên, Admin và Giáo vụ xem. |
+| BR-ST-07 | Ghi chú trong hồ sơ học sinh chỉ Admin và Giáo vụ xem. Gia sư cũng không nhận liên hệ của gia đình (email học sinh, số điện thoại / email phụ huynh, liên hệ người thanh toán) từ API ([docs/11 S1](11-rank-vi-pham-spec.md)). |
 | BR-ST-08 | Ẩn danh học sinh chỉ thực hiện theo yêu cầu, khi học sinh đã `DROPPED` / `GRADUATED` và mọi hóa đơn đã `PAID` hoặc `VOID`; dữ liệu cá nhân bị xóa, số liệu tiền được giữ với mã giả danh. |
-| BR-ST-09 | Học sinh thuộc trung tâm (docs/08 C9). Giáo viên **xem** học sinh mình dạy, đã dạy hoặc vừa thêm, nhưng chỉ **sửa** (thông tin, phụ huynh, liên hệ phụ huynh chính, trạng thái) và **ghi danh** vào lớp mình khi không có giáo viên nào khác đang dạy em (ghi danh còn hiệu lực ở lớp của người khác) và chính mình đang dạy em hoặc là người đã thêm em; ngược lại → 403 khi sửa, 422 khi ghi danh (như học sinh không tồn tại), do Giáo vụ / Admin làm. Lý do: đổi trạng thái tạm dừng / rút em khỏi mọi lớp (BR-ST-03) và liên hệ người thanh toán dùng chung cho mọi hóa đơn. Hóa đơn có dòng của nhiều giáo viên: mỗi giáo viên chỉ thấy dòng và tổng của lớp mình, không thấy thanh toán; chỉ Giáo vụ / Admin ghi nhận, đảo, hủy và lấy VietQR (docs/08 C10). |
+| BR-ST-09 | Học sinh thuộc trung tâm (docs/08 C9). Gia sư **xem** học sinh mình dạy, đã dạy hoặc vừa thêm, nhưng chỉ **sửa** (thông tin, phụ huynh, liên hệ phụ huynh chính, trạng thái) và **ghi danh** vào lớp mình khi không có gia sư nào khác đang dạy em (ghi danh còn hiệu lực ở lớp của người khác) và chính mình đang dạy em hoặc là người đã thêm em; ngược lại → 403 khi sửa, 422 khi ghi danh (như học sinh không tồn tại), do Giáo vụ / Admin làm. Lý do: đổi trạng thái tạm dừng / rút em khỏi mọi lớp (BR-ST-03) và liên hệ người thanh toán dùng chung cho mọi hóa đơn. Hóa đơn có dòng của nhiều gia sư: mỗi gia sư chỉ thấy dòng và tổng của lớp mình, không thấy thanh toán; chỉ Giáo vụ / Admin ghi nhận, đảo, hủy và lấy VietQR (docs/08 C10). |
 | BR-ST-10 | Liên kết gia đình chỉ bằng **mã liên kết gia đình** (docs/08 §3.1): 6 chữ số, hiệu lực 72 giờ, dùng một lần, chỉ lưu bản băm; mở link email (có `linkId`) mà nhập sai 5 lần thì khóa mã đó; chỉ nhập 6 chữ số thì mỗi tài khoản sai tối đa 5 lần mỗi giờ (429), mã dành cho loại tài khoản kia cũng tính là sai; sinh mã mới thì mã cũ mất hiệu lực. Hai chiều: phụ huynh tạo hồ sơ con rồi mời con (con nhập mã thì nhận hồ sơ đó), hoặc học sinh mời giám hộ (phụ huynh nhập mã là xác nhận). Phụ huynh đầu tiên được liên kết thành phụ huynh chính. Mã có thể gửi qua email; tự đăng ký không bao giờ tự liên kết theo email. Mỗi lần liên kết ghi Change record. |
 | BR-ST-11 | Học sinh **dưới 18 tuổi** (theo ngày ở Việt Nam) chỉ được ghi danh vào lớp có thu phí khi đã có phụ huynh chính liên kết; không thì 422 `GUARDIAN_REQUIRED`. Từ 18 tuổi tự là người thanh toán (`SELF`) được. Học thử miễn phí (docs/08 C3, P4) không cần. |
 | BR-CL-06 | Ghi danh `PENDING` (chờ Student Service), `AWAITING_PAYMENT` và `ACTIVE` đều giữ chỗ. |
 | BR-CL-07 | Lớp `MONTHLY`: ghi danh ở trạng thái `AWAITING_PAYMENT` cho đến khi thanh toán hóa đơn ghi danh; sau 7 ngày chưa thanh toán thì chuyển `WITHDRAWN` (lý do `UNPAID`), nhả chỗ và phát `StudentWithdrawn`. Trong 7 ngày vẫn được học; khoản đã phát sinh không bị xóa. |
-| BR-CL-08 | Giáo viên chỉ bị vô hiệu hóa (không xóa) và chỉ khi không còn lớp đang mở; Admin chuyển lớp sang giáo viên khác trước. |
+| BR-CL-08 | Gia sư chỉ bị vô hiệu hóa (không xóa) và chỉ khi không còn lớp đang mở; Admin chuyển lớp sang gia sư khác trước. |
 | BR-CL-09 | Đề xuất cho phụ huynh (docs/08 §4.1): chỉ học sinh **dưới 18 tuổi** đã có phụ huynh chính gửi (từ 18 tuổi → 422 `NOT_A_MINOR`, tự gửi yêu cầu học; chưa có phụ huynh chính → 422 `GUARDIAN_REQUIRED`), cho đúng một lớp đang trong catalog hoặc một gia sư đã xác minh; mỗi đề xuất giống hệt chỉ một bản đang chờ. Cả phụ huynh chính và phụ thấy đề xuất, chỉ **phụ huynh chính** đồng ý (tạo `LearningRequest` `SUBMITTED` trong cùng giao dịch) hoặc từ chối kèm lý do bắt buộc. Mỗi bước ghi Change record. |
 | BR-CL-10 | Yêu cầu học (docs/08 §4.2): phụ huynh chính, học sinh **từ 18 tuổi** (dưới 18 → 422 `ASK_A_PARENT`, gửi đề xuất cho phụ huynh), hoặc Giáo vụ / Admin gửi; phụ huynh phụ → 403; mỗi học sinh chỉ một yêu cầu đang mở cho mỗi môn (409). Trạng thái `SUBMITTED → MATCHING` (Giáo vụ nhận) `→ PROPOSED` (1–3 gia sư `VERIFIED`, mỗi người một đơn giá công do **Admin** đặt, Giáo vụ gửi đơn giá → 403 `PAY_RATE_ADMIN_ONLY`; trước khi gia đình chọn có thể gửi danh sách mới) `→ TRIAL_SCHEDULED → TRIAL_DONE → ENROLLED`, hoặc `CANCELLED` từ mọi trạng thái còn mở (gia đình hoặc Giáo vụ, kèm lý do); `TRIAL_DONE → MATCHING` khi Giáo vụ đổi gia sư (kèm lý do; gia sư đã học thử cho yêu cầu này không được đề xuất lại). Gia đình chọn gia sư: phụ huynh chính hoặc học sinh từ 18 tuổi (Giáo vụ ghi nhận thay khi gia đình báo). Gia sư chỉ thấy yêu cầu mình được đề xuất, khi đề xuất còn hiệu lực (`PROPOSED`, `CHOSEN`, `ENROLLED`; không được chọn hoặc đã kết thúc → 404), gồm tên học sinh, khối, môn, mục tiêu, lịch mong muốn, khu vực đến phường/xã và đơn giá công của mình; **không** thấy liên lạc, ngân sách, yêu cầu về gia sư hay ghi chú của gia đình. Gia đình không thấy đơn giá công (C10), cũng không thấy lý do nội bộ trung tâm kết thúc đề xuất (lý do đổi gia sư, danh sách mới). Mỗi bước ghi người làm, thời điểm (`learning_request_steps`) và Change record. Ghi danh chính thức: từ `SUBMITTED` / `MATCHING` (lớp gia đình đã chọn), `PROPOSED` (đã chọn gia sư; chưa chọn → 409 `NOT_CHOSEN_YET`) hoặc `TRIAL_DONE`, vào một lớp `REGULAR` (của gia sư đã chọn, nếu có) theo luồng ghi danh thường (hóa đơn ghi danh, `AWAITING_PAYMENT`, `GUARDIAN_REQUIRED`...); ghi danh và đổi trạng thái yêu cầu trong cùng một transaction, hai lần ghi danh cùng lúc thì một lần 409 và không để lại ghi danh, event hay hóa đơn nào. |
 | BR-CL-11 | Học thử (docs/08 C3): Giáo vụ xếp học thử khi gia đình đã chọn gia sư; hệ thống tạo lớp `TRIAL` (1-1, `PER_SESSION` 0 đồng, không thu vắng, không vào catalog, không ghi danh tay, không sửa được), ghi danh học sinh ngay (`ACTIVE`, **không** cần phụ huynh chính, không làm gia sư thành người "đang dạy" em nên gia sư không xem được hồ sơ và liên lạc gia đình). Mỗi lớp học thử tối đa **2** buổi (`Session.kind = TRIAL`, chỉ buổi lẻ, không lịch lặp; buổi đã hủy không tính). Không có hóa đơn cho gia đình; gia sư được trả **đủ** đơn giá công của đề xuất, do **Admin** đặt (Giáo vụ không đặt lương, P0; chưa có đơn giá → 409 `PAY_RATE_REQUIRED` khi xếp học thử) (`ClassCreated.trialPay` thành `PayRate` của lớp học thử, công tính theo BR-PY-01: không ai có mặt thì không có công). Gia sư nộp đánh giá đầu vào và lộ trình, học sinh / phụ huynh gửi mức phù hợp 1–5, chỉ sau khi có ít nhất một buổi học thử đã điểm danh (409 `TRIAL_NOT_HELD`). Ghi danh chính thức, đổi gia sư hay hủy yêu cầu thì lớp học thử đóng (các buổi tương lai bị hủy); lớp học thử không đóng riêng được (`POST /classes/{id}/close` → 422 `TRIAL_CLASS`). |
@@ -275,7 +277,7 @@ Thuật ngữ chuẩn nằm ở [GLOSSARY.md](../GLOSSARY.md); quyết định k
 | BR-AC-04 | Dòng thời gian và huy hiệu ([docs/10](10-giao-dien.md) 2.6, 2.7): chỉ những gì người xem được xem (BR-AC-03: gia đình của em, gia sư của lớp, trung tâm), mục của cả lớp chỉ trong thời gian em ở lớp; không bao giờ có lý do xin nghỉ, lý do phản ánh hay dữ liệu bạn cùng lớp. Đã xem / chưa xem tính theo tài khoản đang xem. Không có chat, diễn đàn hay nhắn tin trực tiếp với gia sư. |
 | BR-TU-07 | Danh bạ gia sư chỉ có gia sư `VERIFIED` và chỉ các trường công khai: tên hiển thị, loại, trường, môn × khối đã duyệt, bằng cấp / chứng chỉ đã duyệt còn hạn (tên, nơi cấp, điểm, nhãn "Đã xác minh bởi Trung tâm"), khu vực, lịch trống thực tế (khung giờ dạy 4 tuần tới trừ các buổi đã xếp), thống kê (số buổi đã dạy, số học sinh, điểm đánh giá trung bình đã duyệt). **Không bao giờ** có email, số điện thoại, file, số hiệu văn bằng, GPA, giới thiệu hay học phí đề xuất (docs/08 §4.1). Khách chưa đăng nhập nhận đúng các trường này (docs/10); "Học phí dự kiến" là giá niêm yết của trung tâm, không phải học phí đề xuất của gia sư. |
 | BR-SC-07 | Lịch lặp (Schedule) bất biến: muốn đổi thì kết thúc lịch cũ và tạo lịch mới; người nhận chỉ thấy 1 thông báo "đổi lịch". |
-| BR-SC-08 | Học sinh **không có** đơn xin nghỉ: `EXCUSED` do giáo viên chọn (gia đình báo trực tiếp). Học sinh có đơn: trạng thái vắng theo đơn (BR-SC-11). |
+| BR-SC-08 | Học sinh **không có** đơn xin nghỉ: `EXCUSED` do gia sư chọn (gia đình báo trực tiếp). Học sinh có đơn: trạng thái vắng theo đơn (BR-SC-11). |
 | BR-SC-11 | Đơn xin nghỉ (docs/08 §5.2): học sinh, phụ huynh (chính hoặc phụ), hoặc Giáo vụ ghi nhận thay, gửi trước giờ bắt đầu buổi `SCHEDULED` cho em có trong danh sách lớp ngày đó; mỗi buổi một đơn còn hiệu lực. Gửi **từ 24 giờ trở lên** trước giờ học → vắng có phép `EXCUSED` (không thu phí, không tính công, C5); **dưới 24 giờ** → vẫn nhận đơn nhưng ghi vắng không phép `ABSENT` (thu phí theo `chargeAbsent`, gia sư không được công cho em, C4). Học sinh **dưới 18 tuổi** tự gửi thì đơn chờ **phụ huynh chính** đồng ý; tới giờ học mà chưa đồng ý thì tính như báo dưới 24 giờ (C4), từ chối thì coi như không có đơn. Mốc 24 giờ tính từ lúc gửi đơn. Rút đơn trước giờ học: người gửi đơn, hoặc phụ huynh chính (đơn của bất kỳ ai trong gia đình); phụ huynh phụ và học sinh chỉ rút đơn mình gửi. Khi gia sư điểm danh, học sinh có đơn mà gia sư chọn vắng thì hệ thống ghi theo đơn; chọn có mặt / đi trễ (em vẫn đến) thì giữ nguyên. Giáo vụ / Admin không bị ép theo đơn (sửa khi xử lý phản ánh). |
 | BR-SC-12 | Xác nhận buổi (docs/08 §5.2, C6): buổi có điểm danh **và** tóm tắt sau buổi của gia sư thì mỗi học sinh trong phiếu có một xác nhận, hạn 48 giờ từ lúc đủ hai thứ đó. Chỉ học sinh **từ 18 tuổi** hoặc **phụ huynh chính** xác nhận hoặc phản ánh (kèm lý do); quá hạn thì tự xác nhận. Phản ánh mở thì công của buổi chờ; Giáo vụ / Admin xử lý: **đúng** (có thể sửa điểm danh của em theo luồng có sẵn, kể cả sau hạn 48 giờ sửa điểm danh; billing điều chỉnh phí và công) hoặc **bác bỏ**, kèm ghi chú gia đình thấy. Gia sư **đổi trạng thái** điểm danh của em sau khi khung xác nhận đã mở (trong hạn sửa 48 giờ) thì xác nhận của em quay lại chờ (kể cả đã xác nhận hoặc tự xác nhận), hạn 48 giờ mới tính từ lúc sửa, công của buổi chờ lại; chỉ sửa ghi chú thì không. Khi gia đình đã phản ánh (đang mở hoặc đã xử lý) thì gia sư không sửa điểm danh của em nữa (409 `ATTENDANCE_UNDER_REVIEW`), chỉ Giáo vụ / Admin. Lý do xin nghỉ và lý do phản ánh: trung tâm và **gia sư của chính lớp đó** xem được (trên phiếu điểm danh buổi của lớp mình, P8); gia sư khác không mở được phiếu (404). Buổi đã điểm danh trước P6 coi như đã xác nhận. |
 | BR-TU-05 | Đánh giá gia sư (1–5 sao, nhận xét) gửi kèm lúc xác nhận buổi, mỗi cặp học sinh – gia sư tối đa một lần mỗi tháng (tháng của buổi; 409 `RATING_LIMIT`). Giáo vụ / Admin duyệt trước khi công khai trên danh bạ gia sư; công khai không có tên hay id học sinh. |

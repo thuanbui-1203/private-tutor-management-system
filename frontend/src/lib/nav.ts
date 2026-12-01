@@ -84,13 +84,21 @@ const PRICE_LIST: NavItem = {
   group: CENTRE,
 };
 
+/** A Staff member's or Admin's own name, phone and province (docs/11 S1). */
+const CONTACT_CARD: NavItem = {
+  href: '/admin/account',
+  label: 'Thông tin liên hệ',
+  icon: UserRound,
+  group: ACCOUNT,
+};
+
 /**
  * Admin: the centre console (their home, docs/08 P7), the Tutors list, then every Tutor screen
  * (they see the whole centre, BR-AU-01).
  */
 export const ADMIN_NAV: NavItem[] = [
   { href: '/admin/overview', label: 'Tổng quan', icon: Gauge },
-  { href: '/admin', label: 'Giáo viên', icon: GraduationCap, group: CENTRE },
+  { href: '/admin', label: 'Gia sư', icon: GraduationCap, group: CENTRE },
   { href: '/admin/users', label: 'Người dùng', icon: UserCog, group: CENTRE },
   { href: '/admin/tutors', label: 'Duyệt gia sư', icon: BadgeCheck, group: CENTRE },
   { href: '/admin/requests', label: 'Yêu cầu học', icon: ClipboardList, group: CENTRE },
@@ -103,6 +111,7 @@ export const ADMIN_NAV: NavItem[] = [
   ...TUTOR_NAV.filter((n) => n.group === CLASSES && n.href !== '/tutor/requests'),
   ...CENTRE_MONEY_NAV,
   ...TUTOR_NAV.filter((n) => n.group === MONEY || n.group === ACCOUNT),
+  CONTACT_CARD,
 ];
 /**
  * Staff (Giáo vụ, docs/08 C2): the centre's daily work. No payroll, no bank account numbers,
@@ -121,6 +130,7 @@ export const STAFF_NAV: NavItem[] = [
   { href: '/tutor/classes', label: 'Lớp học', icon: BookOpen, group: CLASSES },
   { href: '/tutor/schedule', label: 'Lịch dạy', icon: CalendarRange, group: CLASSES },
   { href: '/tutor/invoices', label: 'Hóa đơn', icon: Receipt, group: MONEY },
+  CONTACT_CARD,
 ];
 
 /** Every page Staff may open: the menu above, their sub-pages, and the Attendance sheets. */

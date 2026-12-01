@@ -1,4 +1,5 @@
 'use client';
+import { CurrencyInput } from '@/components/currency-input';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
@@ -45,7 +46,7 @@ export default function NewClassPage() {
 
   async function submit() {
     setError('');
-    if (isStaff && !tutorId) return setError('Cần chọn giáo viên phụ trách lớp.');
+    if (isStaff && !tutorId) return setError('Cần chọn gia sư phụ trách lớp.');
     if (!name.trim() || !subject.trim()) return setError('Cần nhập tên lớp và môn học.');
     const problem = listingError(listing);
     if (problem) return setError(problem);
@@ -134,21 +135,15 @@ export default function NewClassPage() {
                     : 'Chọn khối và hình thức để xem giá niêm yết'
                 }
               >
-                <input
-                  type="number"
-                  min={1}
-                  step={1000}
-                  value={feeAmount}
-                  onChange={(e) => setFeeAmount(e.target.value)}
-                />
+                <CurrencyInput value={feeAmount} onValueChange={setFeeAmount} />
               </Field>
             </>
           )}
         </div>
         {isTutor && (
           <Notice tone="info">
-            Học phí của lớp do trung tâm niêm yết theo môn, khối và hình thức; giáo viên không đặt
-            học phí. Hãy chọn khối lớp và hình thức học ở phần Thông tin tuyển sinh bên dưới.
+            Học phí của lớp do trung tâm niêm yết theo môn, khối và hình thức; gia sư không đặt học
+            phí. Hãy chọn khối lớp và hình thức học ở phần Thông tin tuyển sinh bên dưới.
           </Notice>
         )}
         {!isTutor && feeType === 'PER_SESSION' && (

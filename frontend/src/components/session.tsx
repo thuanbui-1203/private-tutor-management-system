@@ -74,8 +74,8 @@ export function Forbidden({ home }: { home?: string }) {
     <main className="centered">
       <h1>Bạn không có quyền xem trang này</h1>
       <p>
-        Trang này dành cho vai trò khác. Nếu bạn nghĩ đây là nhầm lẫn, hãy liên hệ giáo viên hoặc
-        quản trị viên.
+        Trang này dành cho vai trò khác. Nếu bạn nghĩ đây là nhầm lẫn, hãy liên hệ gia sư hoặc quản
+        trị viên.
       </p>
       <Link className="btn primary" href={home ?? '/'}>
         Về trang của tôi

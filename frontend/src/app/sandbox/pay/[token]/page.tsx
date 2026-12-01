@@ -12,7 +12,7 @@ import type { SandboxPaymentView } from '@/lib/payroll';
 
 type Outcome = 'SUCCESS' | 'SHORT' | 'FAIL';
 const RESULT = {
-  PAID: ['success', 'Đã thanh toán. Hệ thống đang chia tiền cho từng giáo viên.'],
+  PAID: ['success', 'Đã thanh toán. Hệ thống đang chia tiền cho từng gia sư.'],
   SHORT: ['warning', 'Đã chuyển thiếu. Kỳ chi trả vẫn chờ phần còn lại.'],
   FAILED: ['warning', 'Ngân hàng giả lập từ chối giao dịch. Chưa có tiền nào được chuyển.'],
 } as const;
@@ -56,7 +56,7 @@ export default function SandboxPayPage() {
           {(p) => (
             <>
               <p>
-                Trả công giáo viên kỳ {formatPeriod(p.period)}:{' '}
+                Trả công gia sư kỳ {formatPeriod(p.period)}:{' '}
                 <b>{formatMoney(p.total - p.received)}</b>
                 {p.received > 0 && ` (đã nhận ${formatMoney(p.received)})`}
               </p>

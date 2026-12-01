@@ -525,3 +525,45 @@ test('a proposed Tutor sees the need and their pay, and sends the trial assessme
   });
   expect(api.unmatched).toEqual([]);
 });
+
+test('the queue fetches phones in chunks of 100 and warns when they cannot load', async ({
+  page,
+}) => {
+  const user = await createUser('ADMIN');
+  const id = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+  const requests = Array.from({ length: 101 }, (_, i) => ({
+    ...baseRequest,
+    id: `lr${i}`,
+    studentId: id(i),
+    studentName: `Học sinh ${i}`,
+    status: 'SUBMITTED',
+    matches: [],
+  }));
+  const api = await stubApi(page, {
+    'GET /users/me': { body: meOf(user) },
+    'GET /learning-requests': { body: requests },
+    'GET /students/contacts': (req) => {
+      const ids = req.query.get('ids')!.split(',');
+      // The second chunk fails: its rows show '—' and the page says so.
+      if (ids.includes(id(100))) return { status: 503, body: { message: 'down' } };
+      return {
+        body: ids.map((s) => ({
+          studentId: s,
+          phone: '0901234567',
+          from: 'STUDENT',
+          parentName: null,
+        })),
+      };
+    },
+  });
+  await signIn(page, user);
+  await page.goto('/admin/requests');
+  const queue = page.getByRole('table', { name: 'Hàng đợi yêu cầu học' });
+  await expect(queue.getByRole('row', { name: /Học sinh 99\b/ })).toContainText('0901 234 567');
+  await expect(main(page)).toContainText('Không tải được số điện thoại của một số học sinh');
+  // Two chunks (100 + 1); the dev server may load the page twice.
+  const sizes = api
+    .find('GET', '/students/contacts')
+    .map((c) => c.query.get('ids')!.split(',').length);
+  expect([...new Set(sizes)].sort((a, b) => a - b)).toEqual([1, 100]);
+});

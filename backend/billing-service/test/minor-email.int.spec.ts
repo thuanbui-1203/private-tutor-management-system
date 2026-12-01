@@ -187,7 +187,7 @@ describe('Billing: minors read their Invoices, e-mailed Invoices (docs/10)', () 
       Text: string;
       Inline: { ContentType: string; ContentID: string }[];
     };
-    expect(full.Text).toContain('Còn phải đóng: 400.000 đ');
+    expect(full.Text).toContain('Còn phải đóng: 400.000 VND');
     expect(full.Text).toContain('Hạn thanh toán: 10/04/2026');
     expect(full.HTML).toContain('cid:vietqr');
     expect(full.Inline).toContainEqual(

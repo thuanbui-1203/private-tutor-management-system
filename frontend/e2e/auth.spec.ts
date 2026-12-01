@@ -24,7 +24,7 @@ test('a Tutor signs in and lands on the Tutor home; API calls carry the ID token
   const api = await stubApi(page, { 'GET /users/me': { body: meOf(tutor) } });
   await signIn(page, tutor);
   await expect(page).toHaveURL(/\/tutor$/);
-  await expect(page.getByRole('heading', { name: 'Tổng quan giáo viên' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tổng quan gia sư' })).toBeVisible();
   // The home in one call (docs/10 2.10), in the owner's order.
   await expect(page.getByRole('heading', { name: 'Hôm nay' })).toBeVisible();
   expect(api.find('GET', '/academic/tutor/home').length).toBeGreaterThan(0);
@@ -77,7 +77,7 @@ test('signed out: protected pages send you to sign in, and back afterwards', asy
   await page.getByRole('button', { name: 'Đăng nhập với Google' }).click();
   await expect(page).toHaveURL(/\/tutor$/);
   await page.reload(); // the session survives a reload
-  await expect(page.getByRole('heading', { name: 'Tổng quan giáo viên' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tổng quan gia sư' })).toBeVisible();
 });
 
 test('a 401 from the API (revoked session) signs out with an explanation', async ({ page }) => {

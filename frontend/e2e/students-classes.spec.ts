@@ -1,6 +1,6 @@
 /**
- * Tutor screens for Students, Classes and enrollment (#23, "Giáo viên – học sinh và phụ
- * huynh", "Giáo viên – lớp và ghi danh").
+ * Tutor screens for Students, Classes and enrollment (#23, "Gia sư – học sinh và phụ
+ * huynh", "Gia sư – lớp và ghi danh").
  */
 import { expect, test, type Page } from '@playwright/test';
 import { createUser, expectBearer, meOf, signIn, stubApi, type TestUser } from './support';
@@ -292,7 +292,7 @@ test('a Tutor creates a group Class without a fee: it takes the listed price (do
   });
   // The Class page shows the Tutor no fee and no way to change it (docs/08 C10).
   await expect(main(page).getByText('Trung tâm niêm yết và thu', { exact: false })).toBeVisible();
-  await expect(main(page).getByText('1.200.000 ₫')).toHaveCount(0);
+  await expect(main(page).getByText('1.200.000 VND')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Đổi học phí' })).toHaveCount(0);
 });
 

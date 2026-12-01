@@ -249,6 +249,9 @@ describe('Identity: Invitations and user administration (#7)', () => {
     expect(await ids({ role: 'TUTOR', status: 'DISABLED' })).toContain(tutor.id);
     await http().get('/users').set(TUTOR).expect(403);
     await http().get('/users').query({ role: 'OWNER' }).set(ADMIN).expect(400);
+    // Only the given ids (the rows the Tutor review page shows).
+    expect(await ids({ role: 'TUTOR', ids: `${tutor.id},${randomUUID()}` })).toEqual([tutor.id]);
+    await http().get('/users').query({ ids: 'nope' }).set(ADMIN).expect(400);
   });
 
   it('only an Admin may administer users, and not their own account', async () => {

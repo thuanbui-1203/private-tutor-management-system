@@ -17,8 +17,8 @@ Identity Service vẫn giữ những gì thuộc nghiệp vụ của hệ thốn
 - **Giáo vụ (`STAFF`)**, thêm 2026-11-29 ([docs/08 C2](../08-trung-tam-spec.md), [ADR-0010](0010-centre-model.md)): cũng không chọn được khi đăng ký (400). Người đó đăng nhập như mọi người, rồi **chỉ Admin** đổi vai trò sang `STAFF` (hoặc thu hồi) bằng `PATCH /users/{id}`; Identity đặt lại claim `role`, thu hồi phiên đăng nhập và ghi Change record. Gateway chỉ chuyển `X-User-Role: STAFF` xuống; từng service quyết định Giáo vụ được gì (ma trận ở [docs/02 §2b](../02-cac-service.md)): việc vận hành trung tâm như Admin, nhưng 403 ở chi lương, số tài khoản ngân hàng, nhật ký, doanh thu và phân quyền.
 - **Email đã có trong hệ thống**: chủ email đã được xác minh, nên tài khoản Firebase mới được nối lại với người dùng cũ và giữ nguyên vai trò. Người bị vô hiệu hóa thì bị từ chối.
 - **Lời mời** (token riêng của hệ thống, dùng 1 lần, hiệu lực 7 ngày, thu hồi được, BR-AU-02): chỉ người đăng nhập bằng **đúng email được mời** (Google, hoặc mật khẩu đặt cho email đó sau khi đã xác minh) mới nhận được. Link bị chuyển cho người khác thì vô dụng.
-- **Tự đăng ký không tự liên kết**: `UserRegistered` có `selfRegistered`, nên student-service không gắn người đó vào hồ sơ do người khác nhập cùng email. Chỉ nhận lời mời mới tính là đồng ý liên kết. Nếu không có quy tắc này, giáo viên nào cũng gắn được người khác vào học sinh của mình chỉ bằng cách gõ email của họ.
-- **Vô hiệu hóa** giáo viên sẽ vô hiệu hóa tài khoản Firebase và thu hồi refresh token.
+- **Tự đăng ký không tự liên kết**: `UserRegistered` có `selfRegistered`, nên student-service không gắn người đó vào hồ sơ do người khác nhập cùng email. Chỉ nhận lời mời mới tính là đồng ý liên kết. Nếu không có quy tắc này, gia sư nào cũng gắn được người khác vào học sinh của mình chỉ bằng cách gõ email của họ.
+- **Vô hiệu hóa** gia sư sẽ vô hiệu hóa tài khoản Firebase và thu hồi refresh token.
 
 Chúng tôi không tự băm mật khẩu và tự ký JWT RS256: đó là mã nguồn nhạy cảm về bảo mật, và Firebase đã làm việc này tốt hơn. Mật khẩu chỉ nằm ở Firebase.
 

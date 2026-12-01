@@ -9,7 +9,12 @@ import {
 import { enqueueEvent, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { STUDENT_PERSONAL, StudentsService, viewFor } from '../students/students.service';
+import {
+  STUDENT_PERSONAL,
+  StudentsService,
+  viewFor,
+  relationOf,
+} from '../students/students.service';
 import {
   checkTransition,
   OPEN_INVOICES_CHECKER,
@@ -43,7 +48,7 @@ export class LifecycleService implements OnApplicationBootstrap, OnApplicationSh
         include: { parents: { include: { parent: true }, orderBy: { isPrimary: 'desc' } } },
       });
     });
-    return viewFor(updated, 'staff');
+    return viewFor(updated, relationOf(actor));
   }
 
   /**

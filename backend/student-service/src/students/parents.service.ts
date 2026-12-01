@@ -43,6 +43,10 @@ export class ParentsService {
         after: updated,
       });
       await this.students.publishForParent(tx, id);
+      await this.students.publishContact(tx, updated, 'PARENT');
+      // The family's contact is the centre's, not the Tutor's (docs/11 S1): a Tutor who may change
+      // it gets no read-back of it, so a no-op update cannot be used to read it.
+      if (!isCentreRole(actor.role)) return { id: updated.id, fullName: updated.fullName };
       return updated;
     });
   }

@@ -201,7 +201,7 @@ describe('Student: lifecycle and Anonymisation (#10)', () => {
     expect(updated.rows[0].data.payerContact.email).toBe(`anonymised-${id}@example.invalid`);
 
     // The Parent still has another child, so their details are kept.
-    const sib = await http().get(`/students/${sibling}`).set(tutor).expect(200);
+    const sib = await http().get(`/students/${sibling}`).set(admin).expect(200);
     expect(sib.body.parents[0]).toMatchObject({ fullName: 'Nguyễn Thị Lan', phone: '0901234567' });
   });
 

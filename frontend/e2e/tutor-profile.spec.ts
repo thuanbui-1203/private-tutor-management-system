@@ -135,7 +135,7 @@ test('a Tutor fills in the profile, uploads a credential file and is told what i
   expect(Buffer.from(sent.file.contentBase64, 'base64').toString()).toBe('%PDF-1.4 the sinh vien');
 
   await main(page).getByRole('button', { name: 'Gửi duyệt' }).click();
-  await expect(main(page).getByRole('alert')).toContainText('Còn thiếu: areas');
+  await expect(main(page).getByRole('alert')).toContainText('Còn thiếu: khu vực');
 });
 
 test('a file over 5 MB is stopped before it is sent', async ({ page }) => {

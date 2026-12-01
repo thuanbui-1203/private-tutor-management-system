@@ -303,6 +303,71 @@ textarea:focus-visible {
   outline-offset: 0;
   border-color: var(--primary);
 }
+/* Admin lists: filters left, search right, outside the table (docs/11 S1). */
+.list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: var(--s-3);
+}
+.list-toolbar-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3);
+}
+.list-toolbar-filters .field select {
+  min-width: 10rem;
+}
+.list-toolbar-search {
+  margin-left: auto;
+  width: min(20rem, 100%);
+}
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-box svg {
+  position: absolute;
+  left: 0.7rem;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.search-box input {
+  width: 100%;
+  padding-left: 2.1rem;
+}
+@media (max-width: 640px) {
+  .list-toolbar-search {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+/* CurrencyInput: "1.500.000" with its unit inside the box. */
+.currency-input {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.currency-input input {
+  width: 100%;
+  padding-right: 3.2rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.currency-unit {
+  position: absolute;
+  right: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  pointer-events: none;
+}
 .checkbox {
   display: flex;
   gap: var(--s-2);
@@ -671,6 +736,10 @@ th.num,
 .money {
   text-align: right;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+td.nowrap,
+th.nowrap {
   white-space: nowrap;
 }
 tr.overdue td {

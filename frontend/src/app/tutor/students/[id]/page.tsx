@@ -1,4 +1,13 @@
 'use client';
+import {
+  formatPhone,
+  isVnPhone,
+  PHONE_HINT,
+  PhoneInput,
+  phoneDigits,
+  ProvinceSelect,
+  useProvinceName,
+} from '@/components/contact-fields';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -37,13 +46,14 @@ const STATUS_EFFECT: Partial<Record<StudentStatus, string>> = {
 };
 /** 403 from student-service: the Student is shared with another Tutor, or no longer taught (docs/08 P1). */
 const NOT_YOURS_TO_CHANGE = {
-  403: 'Học sinh này đang học cả lớp của giáo viên khác, hoặc bạn không còn dạy em: chỉ Giáo vụ hoặc quản trị viên mới thay đổi được.',
+  403: 'Học sinh này đang học cả lớp của gia sư khác, hoặc bạn không còn dạy em: chỉ Giáo vụ hoặc quản trị viên mới thay đổi được.',
 };
 
 export default function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
   // Tuition is the centre's (docs/08 C10): a Tutor does not see what the family owes.
   const centre = useAuth().session?.role !== 'TUTOR';
+  const provinceName = useProvinceName();
   const student = useLoad(() => api.get<StudentView>(`/students/${id}`), [id]);
   const classes = useLoad(() => api.get<StudentClassView[]>(`/students/${id}/classes`), [id]);
   const [editing, setEditing] = useState(false);
@@ -99,6 +109,12 @@ export default function StudentDetailPage() {
                     <div>
                       <div className="hint">Email</div>
                       {s.email ?? '—'}
+                    </div>
+                  )}
+                  {centre && (
+                    <div>
+                      <div className="hint">Số điện thoại · Tỉnh/thành</div>
+                      {formatPhone(s.phone)} · {provinceName(s.provinceCode)}
                     </div>
                   )}
                   <div>
@@ -320,6 +336,10 @@ function EditStudent({
   const [school, setSchool] = useState(student.school ?? '');
   const [grade, setGrade] = useState(student.grade ? String(student.grade) : '');
   const [note, setNote] = useState(student.note ?? '');
+  const [phone, setPhone] = useState(student.phone ?? '');
+  const [provinceCode, setProvinceCode] = useState<number | null>(student.provinceCode ?? null);
+  // The family's contact and the note are the centre's (docs/11 S1): a Tutor never sends them.
+  const centre = useAuth().session?.role !== 'TUTOR';
   const [error, setError] = useState('');
   return (
     <form className="card stack" onSubmit={(e) => e.preventDefault()}>
@@ -327,9 +347,19 @@ function EditStudent({
         <Field label="Họ tên học sinh">
           <input value={fullName} onChange={(e) => setFullName(e.target.value)} />
         </Field>
-        <Field label="Email học sinh">
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Field>
+        {centre && (
+          <>
+            <Field label="Email học sinh">
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+            <Field label="Số điện thoại học sinh" hint="Không bắt buộc">
+              <PhoneInput value={phone} onChange={setPhone} />
+            </Field>
+            <Field label="Tỉnh/thành" hint="Không bắt buộc">
+              <ProvinceSelect value={provinceCode} onChange={setProvinceCode} />
+            </Field>
+          </>
+        )}
         <Field label="Trường">
           <input value={school} onChange={(e) => setSchool(e.target.value)} />
         </Field>
@@ -344,9 +374,11 @@ function EditStudent({
           </select>
         </Field>
       </div>
-      <Field label="Ghi chú riêng" hint="Chỉ giáo viên và quản trị viên thấy">
-        <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
-      </Field>
+      {centre && (
+        <Field label="Ghi chú riêng" hint="Chỉ Giáo vụ và quản trị viên thấy">
+          <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      )}
       <ErrorBox error={error} />
       <div className="row">
         <ActionButton
@@ -354,13 +386,19 @@ function EditStudent({
           busyLabel="Đang lưu…"
           onClick={async () => {
             setError('');
+            if (centre && phone.trim() && !isVnPhone(phone))
+              return setError(`Số điện thoại chưa đúng. ${PHONE_HINT}.`);
             try {
               const res = await api.patch<StudentView>(`/students/${student.id}`, {
                 fullName: fullName.trim(),
-                email: email.trim() || null,
                 school: school.trim() || null,
                 grade: grade ? Number(grade) : null,
-                note: note.trim() || null,
+                ...(centre && {
+                  email: email.trim() || null,
+                  phone: phone.trim() ? phoneDigits(phone) : null,
+                  provinceCode,
+                  note: note.trim() || null,
+                }),
               });
               onDone(res.data);
             } catch (err) {

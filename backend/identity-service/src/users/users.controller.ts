@@ -14,7 +14,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { CurrentUser, Public, Roles, type AuthUser, ZodBody } from '@tms/common';
-import { Role } from '@tms/contracts';
+import { isProvinceCode, Role, VnPhone } from '@tms/contracts';
 import { FirebaseAuthService } from '../firebase/firebase-auth.service';
 import { UsersService, type UserView } from './users.service';
 
@@ -65,7 +65,29 @@ function plausibleBirthDate(dob: string): boolean {
 const UserQuery = z.object({
   role: Role.optional(),
   status: z.enum(['PENDING', 'ACTIVE', 'DISABLED']).optional(),
+  /** Name, e-mail, phone or province (docs/11 S1). */
+  q: z.string().trim().max(100).optional(),
+  /** Comma-separated ids (at most 200), only these users (e.g. the rows of the Tutor review list). */
+  ids: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v.split(',').filter(Boolean) : undefined))
+    .pipe(z.array(z.string().uuid()).max(200).optional()),
 });
+
+/** PATCH /users/me: a Staff member's or Admin's contact card; every field optional (docs/11 S1). */
+const ContactBody = z
+  .object({
+    fullName: z.string().trim().min(1).max(100).nullable(),
+    phone: VnPhone.nullable(),
+    provinceCode: z
+      .number()
+      .int()
+      .refine(isProvinceCode, { message: 'unknown province' })
+      .nullable(),
+  })
+  .partial()
+  .refine((c) => Object.keys(c).length > 0, { message: 'nothing to update' });
 
 @ApiTags('users')
 @Controller()
@@ -104,6 +126,19 @@ export class UsersController {
   @Get('users/me')
   me(@CurrentUser() user: AuthUser): Promise<UserView> {
     return this.users.findById(user.id);
+  }
+
+  /**
+   * Staff and Admins keep their contact card here. A Tutor's comes from their profile
+   * (PUT /tutors/me) and a Parent's or Student's from student-service, so they get 403.
+   */
+  @Roles('ADMIN', 'STAFF')
+  @Patch('users/me')
+  updateMe(
+    @CurrentUser() user: AuthUser,
+    @Body(new ZodBody(ContactBody)) body: z.infer<typeof ContactBody>,
+  ): Promise<UserView> {
+    return this.users.updateContact(user, body);
   }
 
   /** Admin and Staff: users by role / status (e.g. the Tutors list), newest first. */

@@ -262,6 +262,15 @@ describe('Class: learning requests, matching and trials (docs/08 P4)', () => {
     expect(made.body.tutorWishes).toBeUndefined();
     await create(f.primary).expect(409); // one open request per subject
 
+    // The centre's queue finds it by the Student's name or the subject (docs/11 S1).
+    const queue = async (q: string) =>
+      (await http().get('/learning-requests').query({ q }).set(staff).expect(200)).body.map(
+        (r: { id: string }) => r.id,
+      );
+    expect(await queue('minh châu')).toContain(id);
+    expect(await queue('toán')).toContain(id);
+    expect(await queue('không có ai tên này')).not.toContain(id);
+
     // Staff take it, then propose; a Tutor sees nothing before being proposed.
     await act(staff, id, 'matches', {
       tutors: [{ tutorId: tutorA['x-user-id'] }],

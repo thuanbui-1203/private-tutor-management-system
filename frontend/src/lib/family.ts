@@ -25,6 +25,7 @@ export interface ParentProfileView {
   fullName: string;
   phone: string;
   email: string | null;
+  provinceCode?: number | null;
 }
 
 export type Programme = 'MOET' | 'SPECIALIZED' | 'INTERNATIONAL' | 'BILINGUAL';

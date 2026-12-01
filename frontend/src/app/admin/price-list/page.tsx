@@ -4,6 +4,7 @@
  * read every row, past and upcoming. Families see the rows in force on the public page and as
  * "Học phí dự kiến" in the Tutor directory, never a Tutor's pay.
  */
+import { CurrencyInput } from '@/components/currency-input';
 import { Pencil, Plus, Tags, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { gradeText } from '@/components/public';
@@ -250,13 +251,9 @@ function PriceForm({ row, onDone }: { row: PriceRow | null; onDone: (saved?: str
           </select>
         </Field>
         <Field label="Số tiền (VND)">
-          <input
-            type="number"
-            min={1000}
-            step={1000}
-            inputMode="numeric"
+          <CurrencyInput
             value={d.amount}
-            onChange={set('amount')}
+            onValueChange={(v) => set('amount')({ target: { value: v } })}
           />
         </Field>
         <Field label="Áp dụng từ ngày">

@@ -4,6 +4,13 @@
  * directions (make one, or enter one and confirm), a Parent's own contact and the children they
  * add. The code is the only way an account joins a family on its own: never an e-mail match.
  */
+import {
+  isVnPhone,
+  PHONE_HINT,
+  PhoneInput,
+  phoneDigits,
+  ProvinceSelect,
+} from '@/components/contact-fields';
 import { useState, useSyncExternalStore } from 'react';
 import { useFamilyReload, useOptionalFamily } from '@/components/family';
 import {
@@ -400,6 +407,7 @@ function ParentProfileForm({
 }) {
   const [fullName, setFullName] = useState(profile?.fullName ?? '');
   const [phone, setPhone] = useState(profile?.phone ?? '');
+  const [provinceCode, setProvinceCode] = useState<number | null>(profile?.provinceCode ?? null);
   const [error, setError] = useState('');
   return (
     <form className="stack" onSubmit={(e) => e.preventDefault()}>
@@ -408,24 +416,24 @@ function ParentProfileForm({
         <Field label="Họ tên phụ huynh">
           <input value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={100} />
         </Field>
-        <Field label="Số điện thoại">
-          <input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            maxLength={20}
-          />
+        <Field label="Số điện thoại" hint={PHONE_HINT}>
+          <PhoneInput value={phone} onChange={setPhone} required />
+        </Field>
+        <Field label="Tỉnh/thành (không bắt buộc)">
+          <ProvinceSelect value={provinceCode} onChange={setProvinceCode} />
         </Field>
       </div>
       <ActionButton
         type="submit"
-        disabled={!fullName.trim() || phone.trim().length < 6}
+        disabled={!fullName.trim() || !phone.trim()}
         onClick={async () => {
           setError('');
+          if (!isVnPhone(phone)) return setError(`Số điện thoại chưa đúng. ${PHONE_HINT}.`);
           try {
             const res = await api.put<ParentProfileView>('/parents/me', {
               fullName: fullName.trim(),
-              phone: phone.trim(),
+              phone: phoneDigits(phone),
+              provinceCode,
             });
             onSaved(res.data);
           } catch (err) {

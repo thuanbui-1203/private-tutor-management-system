@@ -232,7 +232,7 @@ Người đánh giá độc lập chấm vòng đầu và chỉ ra các lỗi d�
 ### 2.34 Gia sư không thấy liên lạc gia đình và học phí
 
 - **Là gì:** trên trang học sinh (gia sư xem) bỏ "Người thanh toán", số điện thoại và email của phụ huynh (chỉ còn tên và nhãn "Phụ huynh chính", kèm dòng "Cần trao đổi với gia đình? Nhắn Giáo vụ của trung tâm") và cột "Học phí" của các lớp; danh sách lớp và trang thông tin lớp của gia sư không còn học phí và nút "Đổi học phí"; gửi lại lời mời không hiện email người nhận. Giáo vụ và Admin mở cùng trang vẫn thấy đủ.
-- **Mục tiêu:** C10 (gia sư không thấy học phí) và G11 (không có kênh liên lạc trực tiếp gia sư – gia đình để giao dịch không đi ra ngoài trung tâm). docs/08 P4 nói gia sư đang dạy "liên lạc gia đình"; hai quy tắc này mâu thuẫn, giao diện chọn cách chặt hơn. **Cần chủ dự án xác nhận**; API student-service vẫn trả số điện thoại cho gia sư đang dạy (chưa đổi ở vòng này).
+- **Mục tiêu:** C10 (gia sư không thấy học phí) và G11 (không có kênh liên lạc trực tiếp gia sư – gia đình để giao dịch không đi ra ngoài trung tâm). docs/08 P4 nói gia sư đang dạy "liên lạc gia đình"; hai quy tắc này mâu thuẫn, giao diện chọn cách chặt hơn. Chủ dự án đã xác nhận ngày 2026-12-01: từ [docs/11 S1](11-rank-vi-pham-spec.md) API student-service cũng không còn trả liên hệ gia đình và ghi chú cho gia sư.
 - **Kết quả:** mọi việc giữa gia sư và gia đình đi qua Giáo vụ; gia sư vẫn thấy đủ để dạy (chuyên cần, điểm, mục tiêu, ghi chú riêng).
 
 ### 2.35 Học phí lớp do trung tâm niêm yết, gia sư không nhập
@@ -284,6 +284,12 @@ Người đánh giá độc lập chấm vòng đầu và chỉ ra các lỗi d�
 - **Mục tiêu:** G1, G3: chữ dành cho người dùng, không cho lập trình viên; trang chủ tập trung vào lớp đang dạy.
 - **Kết quả:** không còn mã nội bộ hay bảng trống trên màn hình.
 
+### 2.43 Tiền "50.000 VND", ô nhập tiền và ô tìm kiếm danh sách (docs/11 S1)
+
+- **Là gì:** `formatMoney` / `<Money/>` viết mọi số tiền "1.500.000 VND"; `CurrencyInput` (`components/currency-input.tsx`) là ô nhập tiền duy nhất: chèn dấu chấm khi gõ, chữ "VND" trong ô, gửi số nguyên sạch. Các danh sách của Admin có `ListToolbar` (bộ lọc bên trái, `SearchBox` bên phải, ngoài bảng; xuống hàng trên điện thoại), tìm ở server sau 300 ms (`useDebounced`). Ô số điện thoại (`PhoneInput`) và tỉnh / thành (`ProvinceSelect`) dùng chung ở `components/contact-fields.tsx`.
+- **Mục tiêu:** một cách viết tiền và một cách tìm kiếm cho cả app.
+- **Kết quả:** chi tiết ở [docs/11 §10](11-rank-vi-pham-spec.md).
+
 ## 3. Ghi chú cho giai đoạn giao diện
 
 - Các màn hình gọi đúng API ở mục 2; không màn nào cần gọi N API cho một danh sách.
@@ -327,4 +333,4 @@ Mã nguồn: `frontend/src/app/globals.css` (token và thành phần), `frontend
 | Phụ huynh | Như học sinh dưới `/parent`, thêm thanh chọn con (từng con, "Tất cả" từ hai con, "+ Thêm con"), Đề xuất của con, Học phí đầy đủ với VietQR và gửi email, Tài khoản ngân hàng (nhóm "Thêm") |
 | Gia sư | Tổng quan `/tutor` · Học sinh `/tutor/students` (trang học sinh có biểu đồ) · Lớp học `/tutor/classes` (không có cột học phí) → trang lớp theo tuần `/tutor/classes/{id}/learning` (Mục lục, Theo tuần, Học sinh, Điểm, Quản lý lớp) · Lịch dạy · Lịch tháng `/tutor/calendar` · Yêu cầu học · Công dạy · TK nhận lương · Hồ sơ |
 | Giáo vụ | Tổng quan `/staff` · Yêu cầu học · Phản ánh · Duyệt đánh giá · Duyệt gia sư · Người dùng · Bảng học phí (chỉ xem) · Học sinh · Lớp học · Lịch dạy · Hóa đơn (bố cục cũ, hệ thống thiết kế mới) |
-| Admin | Như Giáo vụ, thêm Giáo viên, Nhật ký, Trả công, Doanh thu, TK phụ huynh, Bảng học phí (sửa được) và các màn của gia sư |
+| Admin | Như Giáo vụ, thêm Gia sư, Nhật ký, Trả công, Doanh thu, TK phụ huynh, Bảng học phí (sửa được) và các màn của gia sư |

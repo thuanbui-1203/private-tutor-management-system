@@ -12,6 +12,8 @@ import {
   Notice,
   useLoad,
 } from '@/components/ui';
+import { formatPhone, useProvinceName } from '@/components/contact-fields';
+import { ListToolbar, SearchBox, useDebounced } from '@/components/search-box';
 import { ApiError, api, describeError } from '@/lib/api';
 import type { UserView } from '@/lib/types';
 
@@ -23,36 +25,53 @@ const STATUS: Record<UserView['status'], [string, string]> = {
 
 export default function AdminHome() {
   const [status, setStatus] = useState('');
-  const tutors = useLoad(() => api.get<UserView[]>('/users', { role: 'TUTOR', status }), [status]);
+  const [search, setSearch] = useState('');
+  const q = useDebounced(search.trim());
+  const provinceName = useProvinceName();
+  const tutors = useLoad(
+    () => api.get<UserView[]>('/users', { role: 'TUTOR', status, q: q || undefined }),
+    [status, q],
+  );
   const [target, setTarget] = useState<{ user: UserView; to: 'ACTIVE' | 'DISABLED' } | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   return (
     <>
-      <h1>Giáo viên</h1>
+      <h1>Gia sư</h1>
       {message && <Notice tone="success">{message}</Notice>}
       <ErrorBox error={error} />
-      <Field label="Trạng thái">
-        <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-          style={{ maxWidth: 220 }}
-        >
-          <option value="">Tất cả</option>
-          <option value="ACTIVE">Đang hoạt động</option>
-          <option value="DISABLED">Đã vô hiệu hóa</option>
-        </select>
-      </Field>
+      <ListToolbar
+        filters={
+          <Field label="Trạng thái">
+            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="">Tất cả</option>
+              <option value="ACTIVE">Đang hoạt động</option>
+              <option value="DISABLED">Đã vô hiệu hóa</option>
+            </select>
+          </Field>
+        }
+        search={
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            label="Tìm gia sư"
+            placeholder="Tên, số điện thoại, tỉnh, email"
+          />
+        }
+      />
       <Loaded state={tutors}>
         {(list) =>
           list.length === 0 ? (
-            <Empty>Không có giáo viên nào.</Empty>
+            <Empty>{q ? `Không tìm thấy gia sư nào khớp “${q}”.` : 'Không có gia sư nào.'}</Empty>
           ) : (
-            <div className="table-wrap" style={{ marginTop: '1rem' }}>
+            <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
+                    <th>Họ và tên</th>
+                    <th>Số điện thoại</th>
+                    <th>Tỉnh/thành</th>
                     <th>Email</th>
                     <th>Tham gia</th>
                     <th>Trạng thái</th>
@@ -62,6 +81,9 @@ export default function AdminHome() {
                 <tbody>
                   {list.map((u) => (
                     <tr key={u.id}>
+                      <td>{u.fullName ?? '—'}</td>
+                      <td>{formatPhone(u.phone)}</td>
+                      <td>{provinceName(u.provinceCode)}</td>
                       <td>{u.email}</td>
                       <td>
                         <DateTime value={u.createdAt} />
@@ -124,7 +146,7 @@ export default function AdminHome() {
                 : undefined;
             setError(
               open?.length
-                ? `Không vô hiệu hóa được: giáo viên còn ${open.length} lớp đang mở. Hãy chuyển hoặc đóng các lớp đó trước.`
+                ? `Không vô hiệu hóa được: gia sư còn ${open.length} lớp đang mở. Hãy chuyển hoặc đóng các lớp đó trước.`
                 : describeError(err),
             );
           }
@@ -132,8 +154,8 @@ export default function AdminHome() {
       >
         <p>
           {target?.to === 'DISABLED'
-            ? 'Giáo viên sẽ bị đăng xuất ngay và không đăng nhập được nữa. Không vô hiệu hóa được khi còn lớp đang mở.'
-            : 'Giáo viên đăng nhập lại được bình thường.'}
+            ? 'Gia sư sẽ bị đăng xuất ngay và không đăng nhập được nữa. Không vô hiệu hóa được khi còn lớp đang mở.'
+            : 'Gia sư đăng nhập lại được bình thường.'}
         </p>
       </Confirm>
     </>

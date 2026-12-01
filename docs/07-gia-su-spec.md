@@ -1,7 +1,7 @@
 # 07. Spec phần gia sư
 
 > Trạng thái: đã duyệt 2026-11-25. **Đã cài đặt:** mục 2 (trừ minh chứng học viên BR-TU-05 và bảng điểm theo môn), danh mục ngân hàng, tỉnh, phường/xã ở mục 3 (chưa có tìm gia sư), mục 5, mục 6, mục 7 (trừ phụ huynh đồng ý ghi danh). Các mục khác chưa. Chạy và thử ở **local**.
-> "Giáo viên" (`Tutor`) là thuật ngữ chuẩn trong [GLOSSARY.md](../GLOSSARY.md); tài liệu này dùng "gia sư" theo yêu cầu gốc.
+> "Gia sư" (`Tutor`) là thuật ngữ chuẩn trong [GLOSSARY.md](../GLOSSARY.md).
 
 ## 1. Đã chốt
 
@@ -114,7 +114,7 @@ QR học phí **luôn** trỏ về tài khoản trung tâm (`BILLING_BANK_*`), d
 
 Tiền thật về sau: một lần quét chỉ đưa tiền vào **một** tài khoản; ngân hàng không tự chia. Thêm một `PayoutProvider` gọi API chi hộ (ví dụ payOS) là đủ, phần còn lại giữ nguyên. Sandbox quy ước: tài khoản tận cùng `0000` bị từ chối để thử tình huống lỗi.
 
-Chưa làm: khấu trừ thuế TNCN, tự tạo kỳ theo lịch, chọn ngân hàng từ danh sách (bước 3). Đã bỏ (P8): giáo viên xem số tài khoản phụ huynh (nay chỉ Admin, vì trung tâm hoàn tiền).
+Chưa làm: khấu trừ thuế TNCN, tự tạo kỳ theo lịch, chọn ngân hàng từ danh sách (bước 3). Đã bỏ (P8): gia sư xem số tài khoản phụ huynh (nay chỉ Admin, vì trung tâm hoàn tiền).
 
 **Ngân hàng:** lưu BIN + số tài khoản + tên, có Consent, mã hóa (ADR-0006). **Không lưu số thẻ.**
 
@@ -137,7 +137,7 @@ Gmail SMTP với App Password (cần bật xác minh 2 bước). Giới hạn Gm
 |---|---|
 | Service mới | tutor-service, academic-service (mỗi service một database, ADR-0003) |
 | `Student.tutorId` | Bỏ quan hệ một học sinh – một gia sư; quyền suy ra từ ghi danh (`tutor ↔ class ↔ student`). **Rủi ro nhất**: mọi kiểm tra quyền ở student, class, schedule, billing dựa vào trường này. Làm theo bước: thêm bảng quan hệ → ghi song song → chuyển đọc → xóa cột. **Đã làm** ở [docs/08 P1](08-trung-tam-spec.md) (bảng `tutor_students`) |
-| Hóa đơn | `tutorId` trên hóa đơn chuyển thành theo dòng phí; QR trỏ về trung tâm. **Đã làm** ở docs/08 P1: bỏ `invoices.tutor_id`, giữ `invoice_items.tutor_id`; hóa đơn nhiều giáo viên thì QR về trung tâm (khi `PAYOUT_MODE` bật thì mọi hóa đơn về trung tâm như trước) |
+| Hóa đơn | `tutorId` trên hóa đơn chuyển thành theo dòng phí; QR trỏ về trung tâm. **Đã làm** ở docs/08 P1: bỏ `invoices.tutor_id`, giữ `invoice_items.tutor_id`; hóa đơn nhiều gia sư thì QR về trung tâm (khi `PAYOUT_MODE` bật thì mọi hóa đơn về trung tâm như trước) |
 | ADR | 0001 (thêm: tự đăng ký + duyệt), 0004 (chỉ Google), 0006 (QR trung tâm), mới: 0007 file trên RTDB, 0008 chi trả qua port, 0009 xác minh gia sư |
 | Event mới | `TutorSubmitted`, `TutorVerified`, `TutorSuspended`, `LearningRequestCreated`, `MaterialPublished`, `AssignmentCreated`, `SubmissionGraded`, `WorkItemEligible`, `PayrollFunded`, `PayoutSettled` |
 
