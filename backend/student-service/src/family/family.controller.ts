@@ -13,6 +13,11 @@ const CreateCode = z.object({
     .email()
     .transform((e) => e.toLowerCase())
     .optional(),
+  /**
+   * Defaults by role: a Parent invites their child, a Student a guardian. The primary Parent may
+   * ask for STUDENT_INVITES_GUARDIAN to invite a second Parent (docs/hoc-sinh-phu-huynh.md Q4).
+   */
+  direction: z.enum(['PARENT_INVITES_CHILD', 'STUDENT_INVITES_GUARDIAN']).optional(),
 });
 const EnterCode = z.object({
   code: z.string().regex(/^\d{6}$/, 'a family link code has 6 digits'),

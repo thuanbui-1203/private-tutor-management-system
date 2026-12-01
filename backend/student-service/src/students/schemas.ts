@@ -93,6 +93,22 @@ export const ListStudents = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+/** GET /parents/verifications ("Duyệt phụ huynh"). */
+export const ParentVerificationQuery = z.object({
+  status: z.enum(['PENDING', 'VERIFIED', 'REJECTED']).default('PENDING'),
+  q: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type ParentVerificationQuery = z.infer<typeof ParentVerificationQuery>;
+
+/** POST /parents/{id}/verify | /reject: a reason is required to reject. */
+export const ParentReview = z.discriminatedUnion('decision', [
+  z.object({ decision: z.literal('VERIFY') }),
+  z.object({ decision: z.literal('REJECT'), reason: z.string().trim().min(1).max(500) }),
+]);
+export type ParentReview = z.infer<typeof ParentReview>;
+
 /** `?ids=a,b,c`: up to 100 Student ids. */
 export const ContactsQuery = z.object({
   ids: z

@@ -40,6 +40,7 @@ import {
 } from '@/lib/discovery';
 import { formatDateTime, WEEKDAY_LABEL } from '@/lib/format';
 import { FEE_TYPE_LABEL } from '@/lib/labels';
+import { familyErrorText } from '@/lib/family';
 import { KIND_LABEL } from '@/lib/tutors';
 import type { Page } from '@/lib/types';
 
@@ -743,7 +744,8 @@ export function ProposalsPage() {
                             setMessage('Đã đồng ý. Yêu cầu học đã được gửi cho trung tâm.');
                             reload();
                           } catch (err) {
-                            setError(describeError(err));
+                            // CLASS_NOT_LISTED / TUTOR_NOT_LISTED: it left the catalog (Q10a).
+                            setError(familyErrorText(err));
                           }
                         }}
                       >

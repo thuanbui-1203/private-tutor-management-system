@@ -41,6 +41,7 @@ describe('internal API DTOs', () => {
       payerContact: { name: 'Nguyễn Thị Lan', email: 'lan@example.com' },
       guardianRequired: true,
       minor: true,
+      paidEnrollmentBlock: 'GUARDIAN_REQUIRED',
     });
     // An older student-service does not say: never block an enrollment by accident, and never
     // treat the Student as a minor who sends proposals (docs/08 §4.1).
@@ -52,6 +53,7 @@ describe('internal API DTOs', () => {
     });
     expect(older.guardianRequired).toBe(false);
     expect(older.minor).toBe(false);
+    expect(older.paidEnrollmentBlock).toBeNull();
     expect(
       InternalStudentResponse.safeParse({ id: ids.student, fullName: 'An', status: 'ACTIVE' })
         .success,

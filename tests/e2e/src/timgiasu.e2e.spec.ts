@@ -139,6 +139,9 @@ describe('End-to-end: TimGiaSu backend (docs/10)', () => {
       ok(await parent.put('/parents/me', { fullName: 'Vũ Thu Hà', phone: '0903334455' }), 'me');
       const code = ok(await student.post('/family/codes', { studentId }), 'code');
       ok(await parent.post('/family/codes/accept', { code: code.code }), 'accept');
+      // A Parent who signed up on their own is verified by the centre first (Q1a).
+      const parentId = ok(await parent.get('/parents/me'), 'parent').id;
+      ok(await staff.post(`/parents/${parentId}/review`, { decision: 'VERIFY' }), 'verify');
       ok(await staff.post(`/classes/${classId}/enrollments`, { studentId }), 'enroll');
       invoiceId = (
         await eventually(async () => {

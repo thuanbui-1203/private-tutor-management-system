@@ -626,6 +626,17 @@ async function weekly(api, classId, slots) {
 }
 
 /** Staff record the whole (or half of the) Enrollment invoice: the centre takes the money (C10). */
+/**
+ * A Parent who signed up on their own waits for the centre's check before their children's first
+ * paid enrollment (docs/hoc-sinh-phu-huynh.md Q1a): Staff verify them ("Duyệt phụ huynh").
+ * Already verified on a re-run (409): nothing to do.
+ */
+async function verifyParent(staff, parent) {
+  const { id, verification } = await parent.ok('GET', '/parents/me');
+  if (verification === 'VERIFIED') return;
+  await staff.ok('POST', `/parents/${id}/review`, { decision: 'VERIFY' });
+}
+
 async function payEnrollment(staff, enrollmentId, pay) {
   const invoice = await eventually(() =>
     staff.ok('GET', `/billing/enrollments/${enrollmentId}/invoice`),
@@ -710,6 +721,7 @@ async function firstTutors(admin, staff) {
       const { key, fullName, phone, email } = s.parent;
       parent = await register(email, 'PARENT');
       await parent.ok('PUT', '/parents/me', { fullName, phone });
+      await verifyParent(staff, parent);
       parents[key] = parent;
       console.log(`✓ Parent ${email}`);
     }
@@ -830,6 +842,7 @@ async function centreStory(admin, staff) {
   const T = CENTRE.trang;
   const trang = await register(T.email, 'PARENT');
   await trang.ok('PUT', '/parents/me', { fullName: T.fullName, phone: T.phone });
+  await verifyParent(staff, trang);
   const { code } = await linh.ok('POST', '/family/codes', { studentId: linhId });
   await trang.ok('POST', '/family/codes/accept', { code });
   console.log(`✓ ${L.email} signed up on her own; ${T.email} linked by family code`);

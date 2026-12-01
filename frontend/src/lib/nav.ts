@@ -106,6 +106,14 @@ const VIOLATIONS: NavItem = {
   group: CENTRE,
 };
 
+/** "Duyệt phụ huynh" (docs/hoc-sinh-phu-huynh.md Q1a): Staff and the Admin verify Parents. */
+const PARENT_VERIFICATION: NavItem = {
+  href: '/admin/parents',
+  label: 'Duyệt phụ huynh',
+  icon: ShieldCheck,
+  group: CENTRE,
+};
+
 /** A Staff member's or Admin's own name, phone and province (docs/11 S1). */
 const CONTACT_CARD: NavItem = {
   href: '/admin/account',
@@ -123,6 +131,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: '/admin', label: 'Gia sư', icon: GraduationCap, group: CENTRE },
   { href: '/admin/users', label: 'Người dùng', icon: UserCog, group: CENTRE },
   { href: '/admin/tutors', label: 'Duyệt gia sư', icon: BadgeCheck, group: CENTRE },
+  PARENT_VERIFICATION,
   { href: '/admin/requests', label: 'Yêu cầu học', icon: ClipboardList, group: CENTRE },
   { href: '/admin/disputes', label: 'Phản ánh', icon: MessageSquareWarning, group: CENTRE },
   { href: '/admin/ratings', label: 'Duyệt đánh giá', icon: Star, group: CENTRE },
@@ -150,6 +159,7 @@ export const STAFF_NAV: NavItem[] = [
   { href: '/admin/ratings', label: 'Duyệt đánh giá', icon: Star, group: CENTRE },
   { href: '/admin/tutors', label: 'Duyệt gia sư', icon: BadgeCheck, group: CENTRE },
   { href: '/admin/users', label: 'Người dùng', icon: UserCog, group: CENTRE },
+  PARENT_VERIFICATION,
   VIOLATIONS,
   PRICE_LIST,
   { href: '/tutor/students', label: 'Học sinh', icon: Users, group: CLASSES },

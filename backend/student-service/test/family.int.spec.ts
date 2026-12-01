@@ -626,4 +626,143 @@ describe('Student: family accounts and learner profile (docs/08 P2)', () => {
         .expect(404);
     });
   });
+  describe('S6: family rules (docs/hoc-sinh-phu-huynh.md)', () => {
+    const staff = as('STAFF');
+    const parentIdOf = async (p: Record<string, string>) =>
+      (await http().get('/parents/me').set(p).expect(200)).body.id as string;
+
+    it('TC-LNK-26 / Q1a: a Parent who signs up on their own pays only once Staff verify them', async () => {
+      const { me, id } = await selfStudent();
+      const { code } = (
+        await http().post('/family/codes').set(me).send({ studentId: id }).expect(201)
+      ).body;
+      // e.g. the Student's own second account, registered as a Parent.
+      const fake = await parentWithProfile();
+      await http().post('/family/codes/accept').set(fake).send({ code }).expect(200);
+      expect(await internal(id)).toMatchObject({
+        guardianRequired: false,
+        paidEnrollmentBlock: 'PARENT_NOT_VERIFIED',
+      });
+      const parentId = await parentIdOf(fake);
+      expect((await http().get('/parents/me').set(fake).expect(200)).body.verification).toBe(
+        'PENDING',
+      );
+
+      // The "Duyệt phụ huynh" queue: Admin and Staff only, searchable by phone.
+      await http().get('/parents/verifications').set(as('TUTOR')).expect(403);
+      const queue = await http()
+        .get('/parents/verifications')
+        .query({ q: '0903334455' })
+        .set(staff)
+        .expect(200);
+      const row = queue.body.items.find((p: { id: string }) => p.id === parentId);
+      expect(row).toMatchObject({
+        verification: 'PENDING',
+        children: [expect.objectContaining({ id, isPrimary: true })],
+      });
+
+      // Rejecting needs a reason; the Parent sees it, corrects their details and is queued again.
+      const review = (body: object) =>
+        http().post(`/parents/${parentId}/review`).set(staff).send(body);
+      await review({ decision: 'REJECT' }).expect(400);
+      await review({ decision: 'REJECT', reason: 'Không gọi được số đã khai' }).expect(200);
+      expect((await http().get('/parents/me').set(fake).expect(200)).body).toMatchObject({
+        verification: 'REJECTED',
+        rejectionReason: 'Không gọi được số đã khai',
+      });
+      await http()
+        .put('/parents/me')
+        .set(fake)
+        .send({ fullName: 'Lê Thu Hà', phone: '0903334456' })
+        .expect(200);
+      expect((await http().get('/parents/me').set(fake).expect(200)).body.verification).toBe(
+        'PENDING',
+      );
+      expect((await internal(id)).paidEnrollmentBlock).toBe('PARENT_NOT_VERIFIED');
+
+      await review({ decision: 'VERIFY' }).expect(200);
+      await review({ decision: 'VERIFY' }).expect(409);
+      expect((await internal(id)).paidEnrollmentBlock).toBeNull();
+      expect(await changes('parent.verify', parentId)).toHaveLength(1);
+      expect(await changes('parent.reject', parentId)).toHaveLength(1);
+    });
+
+    it('TC-AGE-05 / Q2b: signed up at 17, now 18 with no Parent: PAYER_REQUIRED until "Tôi tự thanh toán"', async () => {
+      const { me, id } = await selfStudent();
+      await http().post('/students/me/self-pay').set(me).expect(422); // a minor never pays
+      // A birthday later (the test moves the date of birth instead of the clock).
+      await env.db.query('UPDATE students SET dob = $1 WHERE id = $2', [ADULT_DOB, id]);
+      expect(await internal(id)).toMatchObject({
+        guardianRequired: false,
+        minor: false,
+        paidEnrollmentBlock: 'PAYER_REQUIRED',
+      });
+      expect((await http().get('/students/me').set(me).expect(200)).body).toMatchObject({
+        paidEnrollmentBlock: 'PAYER_REQUIRED',
+      });
+      // Never switched silently: only on the Student's own request, with a Change record.
+      const mine = await http().post('/students/me/self-pay').set(me).expect(200);
+      expect(mine.body).toMatchObject({ payer: 'SELF', paidEnrollmentBlock: null });
+      expect((await internal(id)).paidEnrollmentBlock).toBeNull();
+      expect(await changes('student.self-pay', id)).toHaveLength(1);
+      await http().post('/students/me/self-pay').set(me).expect(409);
+    });
+
+    it('an adult with a primary Parent asks the centre to change the Payer (BR-ST-05)', async () => {
+      const { me, id } = await selfStudent(ADULT_DOB);
+      // Signed up at 18+: already SELF.
+      await http().post('/students/me/self-pay').set(me).expect(409);
+      await env.db.query(`UPDATE students SET payer = 'PRIMARY_PARENT' WHERE id = $1`, [id]);
+      const { code } = (
+        await http().post('/family/codes').set(me).send({ studentId: id }).expect(201)
+      ).body;
+      await http()
+        .post('/family/codes/accept')
+        .set(await parentWithProfile())
+        .send({ code })
+        .expect(200);
+      const asked = await http().post('/students/me/self-pay').set(me).expect(422);
+      expect(asked.body.code).toBe('ASK_THE_CENTRE');
+    });
+
+    it('Q4: the primary Parent invites a second Parent, who always joins as secondary', async () => {
+      const primary = await parentWithProfile();
+      const child = (
+        await http()
+          .post('/parents/me/children')
+          .set(primary)
+          .send({ fullName: 'Lê Bảo Ngọc', dob: MINOR_DOB })
+          .expect(201)
+      ).body;
+      const made = await http()
+        .post('/family/codes')
+        .set(primary)
+        .send({ studentId: child.id, direction: 'STUDENT_INVITES_GUARDIAN' })
+        .expect(201);
+      expect(made.body.direction).toBe('STUDENT_INVITES_GUARDIAN');
+      const second = await parentWithProfile();
+      const seen = await http()
+        .post('/family/codes/inspect')
+        .set(second)
+        .send({ code: made.body.code })
+        .expect(200);
+      expect(seen.body).toMatchObject({ inviterName: 'Lê Thu Hà', asSecondary: true });
+      const joined = await http()
+        .post('/family/codes/accept')
+        .set(second)
+        .send({ code: made.body.code })
+        .expect(200);
+      expect(joined.body.parents.map((p: { isPrimary: boolean }) => p.isPrimary)).toEqual([
+        true,
+        false,
+      ]);
+      // A secondary Parent does not invite others.
+      const refused = await http()
+        .post('/family/codes')
+        .set(second)
+        .send({ studentId: child.id, direction: 'STUDENT_INVITES_GUARDIAN' })
+        .expect(403);
+      expect(refused.body.code).toBe('PRIMARY_PARENT_ONLY');
+    });
+  });
 });

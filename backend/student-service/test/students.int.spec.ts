@@ -186,7 +186,7 @@ describe('Student: Student and Parent records (#9)', () => {
     const res = await minorWithParents([parent(true)]).expect(201);
     const updated = await http()
       .patch(`/students/${res.body.id}`)
-      .set(tutor)
+      .set(as('STAFF'))
       .send({ dob: ADULT_DOB })
       .expect(200);
     expect(updated.body.payer).toBe('PRIMARY_PARENT');
@@ -367,6 +367,7 @@ describe('Student: Student and Parent records (#9)', () => {
       payerContact: { name: 'Nguyễn Thị Lan', phone: '0901234567', email: 'payer@example.com' },
       guardianRequired: false, // a minor with a primary Parent (docs/08 §3.1)
       minor: true, // sends proposals to that Parent (docs/08 §4.1)
+      paidEnrollmentBlock: null, // a Parent a Tutor entered is verified already (Q1a)
     });
     await http().get(`/internal/students/${randomUUID()}`).expect(404);
   });
@@ -374,24 +375,12 @@ describe('Student: Student and Parent records (#9)', () => {
   it("changing the primary Parent's phone publishes StudentUpdated with the new Payer contact", async () => {
     const { body: s } = await minorWithParents([parent(true)]).expect(201);
     const parentId = s.parents.find((p: { isPrimary: boolean }) => p.isPrimary).id;
-    const patched = await http()
-      .patch(`/parents/${parentId}`)
-      .set(tutor)
-      .send({ phone: '0999888777' })
-      .expect(200);
-    // A Tutor gets no read-back of the family's contact (docs/11 S1).
-    expect(patched.body).toEqual({ id: parentId, fullName: expect.any(String) });
-    const noop = await http()
-      .patch(`/parents/${parentId}`)
-      .set(tutor)
-      .send({ fullName: patched.body.fullName })
-      .expect(200);
-    expect(noop.body.phone).toBeUndefined();
-    expect(noop.body.email).toBeUndefined();
+    // Only the centre changes a family's contact (docs/hoc-sinh-phu-huynh.md A1).
+    await http().patch(`/parents/${parentId}`).set(tutor).send({ phone: '0999888777' }).expect(403);
     const asStaff = await http()
       .patch(`/parents/${parentId}`)
       .set(as('STAFF'))
-      .send({ fullName: patched.body.fullName })
+      .send({ phone: '0999888777' })
       .expect(200);
     expect(asStaff.body.phone).toBe('0999888777');
     const events = await outboxFor(s.id);
@@ -401,16 +390,30 @@ describe('Student: Student and Parent records (#9)', () => {
       .patch(`/parents/${parentId}`)
       .set(otherTutor)
       .send({ phone: '0999888776' })
-      .expect(404);
+      .expect(403);
   });
 
   it('switches the primary Parent and refuses to remove the primary one', async () => {
     const { body: s } = await minorWithParents([parent(true), parent(false)]).expect(201);
     const [first, second] = s.parents;
-    await http().delete(`/students/${s.id}/parents/${first.id}`).set(tutor).expect(422);
-    const switched = await http()
+    const staff = as('STAFF');
+    // A Tutor no longer changes a family's links (docs/hoc-sinh-phu-huynh.md A1).
+    await http().delete(`/students/${s.id}/parents/${first.id}`).set(tutor).expect(403);
+    await http()
       .post(`/students/${s.id}/parents`)
       .set(tutor)
+      .send({ parentId: second.id, isPrimary: true })
+      .expect(403);
+    await http().patch(`/students/${s.id}`).set(tutor).send({ grade: 9 }).expect(403);
+    await http()
+      .post('/parents')
+      .set(tutor)
+      .send({ fullName: 'Lê Văn Năm', phone: '0901112224' })
+      .expect(403);
+    await http().delete(`/students/${s.id}/parents/${first.id}`).set(staff).expect(422);
+    const switched = await http()
+      .post(`/students/${s.id}/parents`)
+      .set(staff)
       .send({ parentId: second.id, isPrimary: true })
       .expect(201);
     expect(
@@ -418,7 +421,7 @@ describe('Student: Student and Parent records (#9)', () => {
         .filter((p: { isPrimary: boolean }) => p.isPrimary)
         .map((p: { id: string }) => p.id),
     ).toEqual([second.id]);
-    await http().delete(`/students/${s.id}/parents/${first.id}`).set(tutor).expect(200);
+    await http().delete(`/students/${s.id}/parents/${first.id}`).set(staff).expect(200);
   });
 
   it('tells other services how a user relates to a Student (/internal/.../access)', async () => {

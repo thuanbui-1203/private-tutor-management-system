@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   GoneException,
   HttpException,
   HttpStatus,
@@ -75,7 +76,14 @@ const parentView = (p: Parent) => ({
   phone: p.phone,
   email: p.email,
   provinceCode: p.provinceCode,
+  /** Staff / Admin verify a Parent who signed up on their own (docs/hoc-sinh-phu-huynh.md Q1a). */
+  verification: p.verification,
+  rejectionReason: p.rejectionReason,
 });
+
+/** A guardian code made by a Parent (the primary one, Q4) rather than by the Student. */
+const invitedByParent = (link: LinkWithStudent) =>
+  link.direction === 'STUDENT_INVITES_GUARDIAN' && link.createdBy !== link.student.userId;
 
 /** The kind of code each kind of account enters; none for other roles. */
 const codeFor = (actor: AuthUser): FamilyLink['direction'] | undefined =>
@@ -149,7 +157,15 @@ export class FamilyService {
       }
       const updated = await tx.parent.update({
         where: { id: current.id },
-        data: { ...body, ...(email && !current.email && { email }) },
+        data: {
+          ...body,
+          ...(email && !current.email && { email }),
+          // A rejected Parent who corrects their details goes back to the centre's queue.
+          ...(current.verification === 'REJECTED' && {
+            verification: 'PENDING',
+            rejectionReason: null,
+          }),
+        },
       });
       await recordChange(tx, {
         action: 'parent.update',
@@ -210,11 +226,29 @@ export class FamilyService {
    * Student invites a guardian. A new code revokes the older live one of the same Student and
    * direction. The code is returned once and, with `email`, sent by e-mail through Identity.
    */
-  async createCode(actor: AuthUser, body: { studentId: string; email?: string }) {
+  async createCode(
+    actor: AuthUser,
+    body: { studentId: string; email?: string; direction?: FamilyLink['direction'] },
+  ) {
     const { student, relation } = await this.students.visible(actor, body.studentId);
     let direction: FamilyLink['direction'];
     let inviterName: string;
-    if (actor.role === 'PARENT' && relation !== 'staff' && relation !== 'self') {
+    if (
+      actor.role === 'PARENT' &&
+      body.direction === 'STUDENT_INVITES_GUARDIAN' &&
+      relation === 'primary-parent'
+    ) {
+      // The primary Parent invites a second Parent (docs/hoc-sinh-phu-huynh.md G4, Q4): whoever
+      // enters it always joins as a secondary Parent.
+      direction = 'STUDENT_INVITES_GUARDIAN';
+      inviterName =
+        student.parents.find((p) => p.parent.userId === actor.id)?.parent.fullName ?? 'Phụ huynh';
+    } else if (actor.role === 'PARENT' && body.direction === 'STUDENT_INVITES_GUARDIAN') {
+      throw new ForbiddenException({
+        message: 'only the primary Parent invites another Parent',
+        code: 'PRIMARY_PARENT_ONLY',
+      });
+    } else if (actor.role === 'PARENT' && relation !== 'staff' && relation !== 'self') {
       if (student.userId) {
         throw new ConflictException({
           message: 'this child already signs in with their own account',
@@ -309,10 +343,12 @@ export class FamilyService {
       direction: link.direction,
       studentName: link.student.fullName,
       inviterName:
-        link.direction === 'STUDENT_INVITES_GUARDIAN'
+        link.direction === 'STUDENT_INVITES_GUARDIAN' && link.createdBy === link.student.userId
           ? link.student.fullName
           : (link.student.parents.find((p) => p.parent.userId === link.createdBy)?.parent
               .fullName ?? 'Phụ huynh'),
+      /** A Parent's invitation always makes a secondary Parent (Q4). */
+      asSecondary: invitedByParent(link),
       expiresAt: link.expiresAt.toISOString(),
     };
   }
@@ -381,7 +417,8 @@ export class FamilyService {
         code: FamilyError.ALREADY_LINKED,
       });
     }
-    const isPrimary = !primaryOf(link.student);
+    // A second Parent invited by the primary one never takes over as primary (Q4).
+    const isPrimary = !primaryOf(link.student) && !invitedByParent(link);
     const student = await this.prisma.$transaction(async (tx) => {
       await this.claim(tx, link, actor);
       await tx.studentParent.create({

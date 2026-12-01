@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -19,6 +21,8 @@ import {
   ListStudents,
   NewParent,
   ParentLink,
+  ParentReview,
+  ParentVerificationQuery,
   SelfProfile,
   UpdateParent,
   UpdateStudent,
@@ -85,7 +89,19 @@ export class StudentsController {
     return this.students.get(actor, id);
   }
 
-  @Roles('TUTOR', 'ADMIN', 'STAFF')
+  /** "Tôi tự thanh toán" (docs/hoc-sinh-phu-huynh.md Q2b): an adult with no Parent pays themselves. */
+  @Roles('STUDENT')
+  @Post('me/self-pay')
+  @HttpCode(HttpStatus.OK)
+  selfPay(@CurrentUser() actor: AuthUser) {
+    return this.students.selfPay(actor);
+  }
+
+  /**
+   * Who the family is and who pays is the centre's (docs/hoc-sinh-phu-huynh.md A1): a Tutor no
+   * longer changes a Student's details or Parents, only Staff and Admins do.
+   */
+  @Roles('ADMIN', 'STAFF')
   @Patch(':id')
   update(
     @CurrentUser() actor: AuthUser,
@@ -95,7 +111,7 @@ export class StudentsController {
     return this.students.update(actor, id, body);
   }
 
-  @Roles('TUTOR', 'ADMIN', 'STAFF')
+  @Roles('ADMIN', 'STAFF')
   @Post(':id/parents')
   addParent(
     @CurrentUser() actor: AuthUser,
@@ -105,7 +121,7 @@ export class StudentsController {
     return this.students.addParent(actor, id, link);
   }
 
-  @Roles('TUTOR', 'ADMIN', 'STAFF')
+  @Roles('ADMIN', 'STAFF')
   @Delete(':id/parents/:parentId')
   removeParent(
     @CurrentUser() actor: AuthUser,
@@ -127,7 +143,27 @@ export class ParentsController {
     return this.parents.myChildren(actor);
   }
 
-  @Roles('TUTOR', 'ADMIN', 'STAFF')
+  /** "Duyệt phụ huynh" (docs/hoc-sinh-phu-huynh.md Q1a): Parents who signed up on their own. */
+  @Roles('ADMIN', 'STAFF')
+  @Get('verifications')
+  verifications(
+    @Query(new ZodBody(ParentVerificationQuery)) query: z.infer<typeof ParentVerificationQuery>,
+  ) {
+    return this.parents.verifications(query);
+  }
+
+  @Roles('ADMIN', 'STAFF')
+  @Post(':id/review')
+  @HttpCode(HttpStatus.OK)
+  review(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodBody(ParentReview)) body: ParentReview,
+  ) {
+    return this.parents.review(actor, id, body);
+  }
+
+  @Roles('ADMIN', 'STAFF')
   @Post()
   create(
     @CurrentUser() actor: AuthUser,
@@ -136,7 +172,7 @@ export class ParentsController {
     return this.parents.create(actor, body);
   }
 
-  @Roles('TUTOR', 'ADMIN', 'STAFF')
+  @Roles('ADMIN', 'STAFF')
   @Patch(':id')
   update(
     @CurrentUser() actor: AuthUser,

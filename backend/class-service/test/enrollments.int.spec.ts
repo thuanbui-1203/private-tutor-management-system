@@ -21,7 +21,10 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
   let fakeStudents: Server;
   let studentServiceUp = true;
   /** studentId → what student-service knows (a centre Student: no Tutor, docs/08 C9). */
-  const known = new Map<string, { status: string; fullName: string; guardianRequired?: boolean }>();
+  const known = new Map<
+    string,
+    { status: string; fullName: string; guardianRequired?: boolean; paidEnrollmentBlock?: string }
+  >();
   /** `${studentId}:${userId}` → relation ('tutor' = teaches, taught or added them). */
   const relations = new Map<string, string>();
   /** `${studentId}:${userId}` of a Tutor who only taught the Student (ENROLLED), never added them. */
@@ -212,6 +215,18 @@ describe('Class: enrollment Saga, Class side (#12)', () => {
     expect((await enroll(classId, minor, as('STAFF')).expect(201)).body.status).toBe(
       'AWAITING_PAYMENT',
     );
+  });
+
+  it('an unverified primary Parent or no Payer: 422 with the reason student-service gives', async () => {
+    const classId = await newClass({ feeType: 'MONTHLY', feeAmount: 1500000 });
+    for (const code of ['PARENT_NOT_VERIFIED', 'PAYER_REQUIRED']) {
+      const id = studentOf(null);
+      known.set(id, { ...known.get(id)!, paidEnrollmentBlock: code });
+      expect((await enroll(classId, id, as('STAFF')).expect(422)).body.code).toBe(code);
+      // Verified (or "Tôi tự thanh toán"): the paid enrollment goes through.
+      known.set(id, { ...known.get(id)!, paidEnrollmentBlock: undefined });
+      await enroll(classId, id, as('STAFF')).expect(201);
+    }
   });
 
   it('a PENDING enrollment of a minor still without a primary Parent is rejected on reconcile', async () => {
