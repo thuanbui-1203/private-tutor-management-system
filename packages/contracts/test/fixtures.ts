@@ -109,6 +109,8 @@ export const validData: { [K in EventType]: EventData<K> } = {
     endAt: '2026-11-19T12:30:00Z',
     status: 'COMPLETED',
     presentStudentIds: [ids.student],
+    startedAt: '2026-11-19T11:03:00Z',
+    endedAt: '2026-11-19T12:29:00Z',
   },
   AttendanceRecorded: {
     sessionId: ids.session,

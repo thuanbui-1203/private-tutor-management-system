@@ -269,6 +269,9 @@ export const EVENT_CATALOG = {
         presentStudentIds: z
           .array(Id)
           .refine(distinct, { message: 'presentStudentIds must be unique' }),
+        /** When the Tutor pressed Start / End (docs/11 §4.2); absent until pressed. */
+        startedAt: IsoDateTime.optional(),
+        endedAt: IsoDateTime.optional(),
       })
       .refine((d) => Date.parse(d.startAt) < Date.parse(d.endAt), {
         message: 'endAt must be after startAt',

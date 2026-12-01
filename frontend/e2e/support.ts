@@ -155,6 +155,8 @@ export const EMPTY_CONSOLE: Record<string, Reply> = {
  * otherwise, so older tests need not stub the bell, the Tutor home or the family timeline.
  */
 export const EMPTY_TIMGIASU: Record<string, Reply> = {
+  // The Tutor home's Join / Start / End presses for today (docs/11 §4.2).
+  'GET /sessions': { body: [] },
   'GET /academic/notifications/badge': {
     body: { total: 0, toGrade: 0, leaveRequests: 0, disputes: 0, students: [] },
   },

@@ -48,11 +48,27 @@ export class SessionsController {
     return this.sessions.create(actor, body);
   }
 
+  /** "Vào lớp" (docs/11 §4.2): only the Session's own Tutor (an Admin who teaches included). */
+  @Post(':id/join')
+  @Roles('TUTOR', 'ADMIN')
+  @HttpCode(HttpStatus.OK)
+  join(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.sessions.join(actor, id);
+  }
+
   @Post(':id/start')
   @Roles('TUTOR', 'ADMIN', 'STAFF')
   @HttpCode(HttpStatus.OK)
   start(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.sessions.start(actor, id);
+  }
+
+  /** "Kết thúc" (docs/11 §4.2): records endedAt; the Session still completes with Attendance. */
+  @Post(':id/end')
+  @Roles('TUTOR', 'ADMIN', 'STAFF')
+  @HttpCode(HttpStatus.OK)
+  end(@CurrentUser() actor: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.sessions.end(actor, id);
   }
 
   @Post(':id/cancel')
