@@ -1,8 +1,9 @@
-import { Body, Controller, Module, Post } from '@nestjs/common';
+import { Body, Controller, Get, Module, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { Public, ZodBody } from '@tms/common';
 import { z } from 'zod';
 import { EnrollmentsModule } from '../enrollments/enrollments.module';
 import { EnrollmentsService } from '../enrollments/enrollments.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 const Now = z.object({ now: z.iso.datetime() });
 
@@ -14,7 +15,17 @@ const Now = z.object({ now: z.iso.datetime() });
 @Public()
 @Controller('internal/test')
 class E2eHooksController {
-  constructor(private readonly enrollments: EnrollmentsService) {}
+  constructor(
+    private readonly enrollments: EnrollmentsService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  /** What class-service knows of a Tutor (TutorStatusChanged): tests wait for it before enrolling. */
+  @Get('tutor-standing/:id')
+  async standing(@Param('id', ParseUUIDPipe) id: string) {
+    const row = await this.prisma.tutorStanding.findUnique({ where: { tutorId: id } });
+    return { status: row?.status ?? null };
+  }
 
   @Post('jobs')
   async jobs(@Body(new ZodBody(Now)) body: z.infer<typeof Now>) {

@@ -24,11 +24,13 @@ import {
   ProvinceSelect,
 } from '@/components/contact-fields';
 import { useLocations } from '@/components/locations';
+import { RecruitmentStatus } from '@/components/recruitment';
 import { ApiError, api, describeError, downloadFile } from '@/lib/api';
 import { formatDate, formatMoney, WEEKDAY_LABEL } from '@/lib/format';
 import {
   CREDENTIAL_LABEL,
   fileToBase64,
+  isHiredTutor,
   gradesLabel,
   ITEM_STATUS,
   KIND_LABEL,
@@ -61,6 +63,7 @@ const MISSING_LABEL: Record<string, string> = {
   subjects: 'môn dạy',
   areas: 'khu vực',
   credentials: 'minh chứng',
+  'a CV credential': 'CV',
 };
 
 export default function TutorProfilePage() {
@@ -110,6 +113,7 @@ function Profile({
       {p.status === 'SUBMITTED' && (
         <Notice>Hồ sơ đang chờ quản trị viên duyệt, tạm thời không sửa được.</Notice>
       )}
+      {p.recruitment && !p.code && <RecruitmentStatus recruitment={p.recruitment} />}
       {p.status === 'NEEDS_CHANGES' && (
         <Notice tone="warning">
           Quản trị viên yêu cầu bổ sung. Xem ghi chú ở từng mục, sửa rồi gửi lại.
@@ -123,8 +127,9 @@ function Profile({
           <h2 style={{ marginTop: 0 }}>Gửi duyệt</h2>
           <p className="hint">
             Cần đủ: loại gia sư, tên hiển thị, số điện thoại, tỉnh/thành nơi ở, trường, ít nhất một
-            môn, một khu vực và một minh chứng. Sinh viên cần thẻ sinh viên; giáo viên đang dạy cần
-            xác nhận đã báo Hiệu trưởng.
+            môn, một khu vực, CV và một minh chứng. Sinh viên cần thẻ sinh viên; giáo viên đang dạy
+            cần xác nhận đã báo Hiệu trưởng. Sau khi đạt vòng CV, trung tâm gửi email mời phỏng vấn
+            và dạy thử.
           </p>
           {missing.length > 0 && (
             <div className="alert error" role="alert">
@@ -521,7 +526,10 @@ function Credentials({
   locked: boolean;
   onChange: (p: TutorProfileView) => void;
 }) {
-  const [kind, setKind] = useState<CredentialKind>('STUDENT_CARD');
+  // An applicant starts with the CV (docs/11 §4).
+  const needsCv = !isHiredTutor(p) && !p.credentials.some((c) => c.kind === 'CV');
+  const [kind, setKind] = useState<CredentialKind>(needsCv ? 'CV' : 'STUDENT_CARD');
+  const isCv = kind === 'CV';
   const [title, setTitle] = useState('');
   const [issuer, setIssuer] = useState('');
   const [country, setCountry] = useState('VN');
@@ -543,16 +551,18 @@ function Credentials({
     try {
       const { data } = await api.post<TutorProfileView>('/tutors/me/credentials', {
         kind,
-        title: title.trim(),
-        issuer: issuer.trim(),
-        country: country.trim().toUpperCase(),
-        number: number.trim() || null,
-        score: score.trim() || null,
-        issuedOn: issuedOn || null,
-        expiresOn: expiresOn || null,
+        // A CV has no issuer: the Tutor wrote it.
+        title: isCv ? title.trim() || 'CV' : title.trim(),
+        issuer: isCv ? 'Tự khai' : issuer.trim(),
+        country: isCv ? 'VN' : country.trim().toUpperCase(),
+        number: isCv ? null : number.trim() || null,
+        score: isCv ? null : score.trim() || null,
+        issuedOn: isCv ? null : issuedOn || null,
+        expiresOn: isCv ? null : expiresOn || null,
         file: { name: file.name, contentBase64: await fileToBase64(file) },
       });
       onChange(data);
+      if (isCv) setKind('STUDENT_CARD');
       setTitle('');
       setNumber('');
       setScore('');
@@ -570,7 +580,14 @@ function Credentials({
 
   return (
     <section className="card" style={{ marginTop: '1rem' }} aria-label="Minh chứng">
-      <h2 style={{ marginTop: 0 }}>Minh chứng (bằng cấp, chứng chỉ, thẻ sinh viên, bảng điểm)</h2>
+      <h2 style={{ marginTop: 0 }}>
+        Minh chứng (CV, bằng cấp, chứng chỉ, thẻ sinh viên, bảng điểm)
+      </h2>
+      {needsCv && (
+        <Notice tone="warning">
+          Hồ sơ ứng tuyển cần CV (PDF hoặc ảnh). Chọn loại “{CREDENTIAL_LABEL.CV}” để tải lên.
+        </Notice>
+      )}
       <p className="hint">
         Không tải ảnh căn cước. Che những thông tin không cần thiết trước khi tải lên. Tệp chỉ bạn
         và quản trị viên xem được.
@@ -649,18 +666,26 @@ function Credentials({
                 ))}
               </select>
             </Field>
-            <Field label="Tên minh chứng">
+            <Field label="Tên minh chứng" hint={isCv ? 'Không bắt buộc, mặc định “CV”' : undefined}>
               <input value={title} onChange={(e) => setTitle(e.target.value)} />
             </Field>
-            <Field label="Nơi cấp">
-              <input value={issuer} onChange={(e) => setIssuer(e.target.value)} />
-            </Field>
-            <Field label="Quốc gia nơi cấp (mã 2 chữ)">
-              <input maxLength={2} value={country} onChange={(e) => setCountry(e.target.value)} />
-            </Field>
-            <Field label="Số hiệu" hint="Không bắt buộc; chỉ quản trị viên thấy">
-              <input value={number} onChange={(e) => setNumber(e.target.value)} />
-            </Field>
+            {!isCv && (
+              <>
+                <Field label="Nơi cấp">
+                  <input value={issuer} onChange={(e) => setIssuer(e.target.value)} />
+                </Field>
+                <Field label="Quốc gia nơi cấp (mã 2 chữ)">
+                  <input
+                    maxLength={2}
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                  />
+                </Field>
+                <Field label="Số hiệu" hint="Không bắt buộc; chỉ quản trị viên thấy">
+                  <input value={number} onChange={(e) => setNumber(e.target.value)} />
+                </Field>
+              </>
+            )}
             {(kind === 'CERTIFICATE' || kind === 'DEGREE') && (
               <Field
                 label="Điểm / xếp loại"
@@ -669,12 +694,24 @@ function Credentials({
                 <input maxLength={20} value={score} onChange={(e) => setScore(e.target.value)} />
               </Field>
             )}
-            <Field label="Ngày cấp">
-              <input type="date" value={issuedOn} onChange={(e) => setIssuedOn(e.target.value)} />
-            </Field>
-            <Field label="Hết hạn" hint="Để trống nếu không có hạn">
-              <input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
-            </Field>
+            {!isCv && (
+              <>
+                <Field label="Ngày cấp">
+                  <input
+                    type="date"
+                    value={issuedOn}
+                    onChange={(e) => setIssuedOn(e.target.value)}
+                  />
+                </Field>
+                <Field label="Hết hạn" hint="Để trống nếu không có hạn">
+                  <input
+                    type="date"
+                    value={expiresOn}
+                    onChange={(e) => setExpiresOn(e.target.value)}
+                  />
+                </Field>
+              </>
+            )}
             <Field label="Tệp (PDF, PNG, JPEG, tối đa 5 MB)">
               <input
                 type="file"
@@ -692,9 +729,7 @@ function Credentials({
               disabled={
                 !file ||
                 !!fileError ||
-                !title.trim() ||
-                !issuer.trim() ||
-                !/^[a-zA-Z]{2}$/.test(country)
+                (!isCv && (!title.trim() || !issuer.trim() || !/^[a-zA-Z]{2}$/.test(country)))
               }
             >
               Tải lên

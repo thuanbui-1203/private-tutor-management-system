@@ -213,6 +213,16 @@ export async function verify(tutor: Client, reviewer?: Client, profile: object =
   const pdf = Buffer.from('%PDF-1.4\nbang tot nghiep\n%%EOF\n').toString('base64');
   ok(
     await tutor.post('/tutors/me/credentials', {
+      kind: 'CV',
+      title: 'CV',
+      issuer: 'Tự khai',
+      country: 'VN',
+      file: { name: 'cv.pdf', contentBase64: pdf },
+    }),
+    'cv',
+  );
+  ok(
+    await tutor.post('/tutors/me/credentials', {
       kind: 'DEGREE',
       title: 'Cử nhân Sư phạm Toán',
       issuer: 'Đại học Sư phạm Hà Nội',
@@ -223,6 +233,21 @@ export async function verify(tutor: Client, reviewer?: Client, profile: object =
   );
   const p = ok(await tutor.post('/tutors/me/submit'), 'submit');
   const admin = reviewer ?? (await withClaims('ADMIN')).client;
+  const day = 86_400_000;
+  ok(await admin.post(`/tutors/${p.tutorId}/recruitment/cv`, {}), 'cv round');
+  ok(
+    await admin.post(`/tutors/${p.tutorId}/recruitment/invite`, {
+      interviewAt: new Date(Date.now() + day).toISOString(),
+      trialAt: new Date(Date.now() + 2 * day).toISOString(),
+      trialSubject: 'Toán',
+    }),
+    'invite',
+  );
+  for (const round of ['INTERVIEW', 'TRIAL'])
+    ok(
+      await admin.post(`/tutors/${p.tutorId}/recruitment/results`, { round, result: 'PASSED' }),
+      `${round} result`,
+    );
   ok(
     await admin.post(`/tutors/${p.tutorId}/review`, {
       decision: 'VERIFY',
@@ -231,6 +256,11 @@ export async function verify(tutor: Client, reviewer?: Client, profile: object =
     }),
     'review',
   );
+  // BR-TU-01: class-service takes Students only once it has the Tutor's standing.
+  await eventually(async () => {
+    const standing = await hook<{ status: string | null }>('class', `tutor-standing/${p.tutorId}`);
+    if (standing.status !== 'VERIFIED') throw new Error(`standing ${standing.status}`);
+  });
 }
 
 /** POST to a test-only hook on a service (never through the gateway). */

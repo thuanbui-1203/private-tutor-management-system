@@ -1,9 +1,18 @@
 /** Tutor profiles (tutor-service, docs/07 §2): what the API returns and Vietnamese labels. */
-import type { TutorRank as ContractRank } from '@tms/contracts';
+import type { TutorRank as ContractRank, RecruitmentStage, RoundResult } from '@tms/contracts';
+export type { RecruitmentStage, RoundResult } from '@tms/contracts';
+/** RECRUITMENT_STAGE_LABEL of @tms/contracts (types only are imported in the browser bundle). */
+export const RECRUITMENT_STAGE_LABEL: Record<RecruitmentStage, string> = {
+  APPLIED: 'Chờ duyệt CV',
+  CV_PASSED: 'Đạt vòng CV',
+  INVITED: 'Đã mời phỏng vấn và dạy thử',
+  HIRED: 'Đã nhận',
+  REJECTED: 'Không nhận',
+};
 export type ProfileStatus =
   'DRAFT' | 'SUBMITTED' | 'NEEDS_CHANGES' | 'VERIFIED' | 'REJECTED' | 'SUSPENDED';
 export type TutorKind = 'STUDENT' | 'TEACHER' | 'GRADUATE';
-export type CredentialKind = 'STUDENT_CARD' | 'DEGREE' | 'CERTIFICATE' | 'TRANSCRIPT';
+export type CredentialKind = 'STUDENT_CARD' | 'DEGREE' | 'CERTIFICATE' | 'TRANSCRIPT' | 'CV';
 export type ItemStatus = 'PENDING' | 'VERIFIED' | 'REJECTED' | 'EXPIRED';
 
 export interface SubjectView {
@@ -67,9 +76,34 @@ export interface CodeHistoryRow {
   createdAt: string;
 }
 
+/** The invitation to the interview and the trial teaching (docs/11 §4). */
+export interface InvitationView {
+  interviewAt: string;
+  trialAt: string;
+  online: boolean;
+  place: string;
+  trialSubject: string;
+  note: string | null;
+  invitedAt: string;
+}
+/** A Tutor's recruitment (docs/11 §4); the notes are the centre's only. */
+export interface RecruitmentView {
+  stage: RecruitmentStage;
+  appliedAt: string;
+  cvPassedAt: string | null;
+  invitation: InvitationView | null;
+  interviewResult: RoundResult | null;
+  trialResult: RoundResult | null;
+  decidedAt: string | null;
+  cvNote?: string | null;
+  interviewNote?: string | null;
+  trialNote?: string | null;
+}
+
 export interface TutorProfileView {
   tutorId: string;
   status: ProfileStatus;
+  recruitment: RecruitmentView | null;
   /** Rank and code once hired (docs/11 §1–§2). */
   rank: TutorRank | null;
   code: string | null;
@@ -106,6 +140,7 @@ export interface TutorSummary {
   provinceCode: number | null;
   kind: TutorKind | null;
   status: ProfileStatus;
+  recruitmentStage: RecruitmentStage | null;
   submittedAt: string | null;
   pendingCredentials: number;
   pendingSubjects: number;
@@ -135,7 +170,22 @@ export const CREDENTIAL_LABEL: Record<CredentialKind, string> = {
   DEGREE: 'Bằng cấp',
   CERTIFICATE: 'Chứng chỉ',
   TRANSCRIPT: 'Bảng điểm',
+  CV: 'CV (sơ yếu lý lịch)',
 };
+export const STAGE_TONE: Record<RecruitmentStage, string> = {
+  APPLIED: 'amber',
+  CV_PASSED: 'blue',
+  INVITED: 'blue',
+  HIRED: 'green',
+  REJECTED: 'red',
+};
+export const RESULT_LABEL: Record<RoundResult, [string, string]> = {
+  PASSED: ['Đạt', 'green'],
+  FAILED: ['Không đạt', 'red'],
+};
+/** Hired (docs/11 §4): through recruitment, or verified before it (they have a code). */
+export const isHiredTutor = (p: Pick<TutorProfileView, 'code' | 'recruitment'>) =>
+  p.code !== null || p.recruitment?.stage === 'HIRED';
 export const DECISION_LABEL: Record<string, string> = {
   VERIFY: 'Xác minh',
   NEEDS_CHANGES: 'Yêu cầu bổ sung',

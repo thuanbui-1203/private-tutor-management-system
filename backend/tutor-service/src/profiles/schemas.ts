@@ -1,4 +1,10 @@
-import { isProvinceCode, VnPhone } from '@tms/contracts';
+import {
+  isProvinceCode,
+  RecruitmentRound,
+  RecruitmentStage,
+  RoundResult,
+  VnPhone,
+} from '@tms/contracts';
 import { z } from 'zod';
 import { isProvince, wardIn } from '../locations/locations';
 
@@ -95,7 +101,8 @@ export type ProfileInput = z.infer<typeof ProfileInput>;
 
 export const CredentialInput = z
   .object({
-    kind: z.enum(['STUDENT_CARD', 'DEGREE', 'CERTIFICATE', 'TRANSCRIPT']),
+    /** CV: the applicant's CV (docs/11 §4), PDF or image like every credential. */
+    kind: z.enum(['STUDENT_CARD', 'DEGREE', 'CERTIFICATE', 'TRANSCRIPT', 'CV']),
     title: z.string().trim().min(1).max(200),
     issuer: z.string().trim().min(1).max(200),
     country,
@@ -134,6 +141,8 @@ export const ListQuery = z.object({
   status: z
     .enum(['DRAFT', 'SUBMITTED', 'NEEDS_CHANGES', 'VERIFIED', 'REJECTED', 'SUSPENDED'])
     .optional(),
+  /** Recruitment stage (docs/11 §4). */
+  stage: RecruitmentStage.optional(),
   /** Profiles waiting for an Admin: SUBMITTED, or VERIFIED with new items to check. */
   waiting: z.enum(['true', 'false']).optional(),
   /** Name, phone or province (accents ignored for the province). */
@@ -152,3 +161,30 @@ export const ListQuery = z.object({
 /** POST /tutors/{id}/rank-up: why, kept in the code history. */
 export const RankUpInput = z.object({ reason: z.string().trim().max(500).optional() });
 export type RankUpInput = z.infer<typeof RankUpInput>;
+
+const note = z.string().trim().max(500).nullable().default(null);
+
+/** POST /tutors/{id}/recruitment/cv: the CV round is passed. */
+export const CvInput = z.object({ note });
+
+/** POST /tutors/{id}/recruitment/invite (docs/11 §4). */
+export const InviteInput = z.object({
+  interviewAt: z.iso.datetime({ offset: true }),
+  trialAt: z.iso.datetime({ offset: true }),
+  online: z.boolean().default(false),
+  /** An address, or the meeting link when online; empty = the centre's address. */
+  place: z
+    .string()
+    .trim()
+    .max(300)
+    .nullable()
+    .default(null)
+    .transform((v) => v || null),
+  trialSubject: z.string().trim().min(1).max(50),
+  note: z.string().trim().max(1000).nullable().default(null),
+});
+export type InviteInput = z.infer<typeof InviteInput>;
+
+/** POST /tutors/{id}/recruitment/results: one round's Đạt / Không đạt. */
+export const ResultInput = z.object({ round: RecruitmentRound, result: RoundResult, note });
+export type ResultInput = z.infer<typeof ResultInput>;

@@ -17,8 +17,10 @@ import {
   ListChecks,
   MessageSquareWarning,
   Receipt,
+  ScrollText,
   Search,
   Send,
+  ShieldAlert,
   ShieldCheck,
   Star,
   Tags,
@@ -64,6 +66,17 @@ export const TUTOR_NAV: NavItem[] = [
   { href: '/tutor/bank-account', label: 'TK nhận lương', icon: Landmark, group: MONEY },
   { href: '/tutor/profile', label: 'Hồ sơ', icon: UserRound, group: ACCOUNT },
 ];
+
+/** A hired Tutor's rules and violations (docs/11 §4–§5); an applicant has neither yet. */
+const RULES = 'Nội quy';
+export const HIRED_TUTOR_NAV: NavItem[] = [
+  { href: '/tutor/rules', label: 'Nội quy & Quy định', icon: ScrollText, group: RULES },
+  { href: '/tutor/violations', label: 'Vi phạm của tôi', icon: ShieldAlert, group: RULES },
+];
+
+/** A Tutor's menu: the rules and violations once hired. */
+export const tutorNav = (hired: boolean) =>
+  hired ? [...TUTOR_NAV, ...HIRED_TUTOR_NAV] : TUTOR_NAV;
 
 /** The centre's money screens under /tutor: Admin (and Staff for invoices), never a Tutor. */
 const CENTRE_MONEY_NAV: NavItem[] = [

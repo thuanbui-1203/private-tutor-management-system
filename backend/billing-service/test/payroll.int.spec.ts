@@ -362,9 +362,13 @@ describe('Billing: payroll split (docs/07 §6)', () => {
     expect(bank.body.account.accountNumberMasked).toMatch(/5678$/);
     expect(JSON.stringify(bank.body)).not.toContain('12345678');
     await http().get(`/billing/bank-accounts/tutors/${t.id}`).set(as('STAFF')).expect(403);
-    expect(
-      (await http().get('/billing/payroll/rank-rates').set(as('STAFF')).expect(200)).body,
-    ).toEqual({ C: 50_000, TC: 70_000, TT: 85_000 });
+    expect((await http().get('/billing/payroll/rank-rates').set(admin).expect(200)).body).toEqual({
+      C: 50_000,
+      TC: 70_000,
+      TT: 85_000,
+    });
+    // Pay data: Staff never sees it (docs/11 §8).
+    await http().get('/billing/payroll/rank-rates').set(as('STAFF')).expect(403);
   });
 
   // ---------------------------------------------------------------- the split

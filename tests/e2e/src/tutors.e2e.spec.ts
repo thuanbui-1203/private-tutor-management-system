@@ -64,6 +64,15 @@ describe('End-to-end: Tutor verification', () => {
     });
     expect(added.status).toBe(201);
     const credentialId = added.body.credentials[0].id as string;
+    // An applicant sends a CV (docs/11 §4).
+    const cv = await tutor.post('/tutors/me/credentials', {
+      kind: 'CV',
+      title: 'CV',
+      issuer: 'Tự khai',
+      country: 'VN',
+      file: { name: 'cv.pdf', contentBase64: Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64') },
+    });
+    expect(cv.status).toBe(201);
     expect((await tutor.post('/tutors/me/submit')).body.status).toBe('SUBMITTED');
 
     // Only an Admin reviews, and the file comes back byte for byte, through the gateway.
@@ -82,10 +91,27 @@ describe('End-to-end: Tutor verification', () => {
 
     const waiting = await admin.get('/tutors?waiting=true');
     expect(waiting.body.map((r: { tutorId: string }) => r.tutorId)).toContain(tutorId);
+    // Recruitment (docs/11 §4): CV round, one invitation, both rounds, then the hire.
+    expect((await admin.post(`/tutors/${tutorId}/recruitment/cv`, {})).status).toBe(200);
+    const invited = await admin.post(`/tutors/${tutorId}/recruitment/invite`, {
+      interviewAt: new Date(Date.now() + 86_400_000).toISOString(),
+      trialAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+      trialSubject: 'Vật lý',
+    });
+    expect(invited.status).toBe(200);
+    expect((await tutor.get('/tutors/me')).body.recruitment.stage).toBe('INVITED');
+    for (const round of ['INTERVIEW', 'TRIAL'])
+      expect(
+        (await admin.post(`/tutors/${tutorId}/recruitment/results`, { round, result: 'PASSED' }))
+          .status,
+      ).toBe(200);
     const profile = (await admin.get(`/tutors/${tutorId}`)).body;
     const verified = await admin.post(`/tutors/${tutorId}/review`, {
       decision: 'VERIFY',
-      credentials: [{ id: credentialId, status: 'VERIFIED' }],
+      credentials: profile.credentials.map((c: { id: string }) => ({
+        id: c.id,
+        status: 'VERIFIED',
+      })),
       subjects: profile.subjects.map((s: { id: string }) => ({ id: s.id, status: 'VERIFIED' })),
     });
     expect(verified.status).toBe(200);

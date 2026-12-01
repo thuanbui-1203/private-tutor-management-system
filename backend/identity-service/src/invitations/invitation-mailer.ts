@@ -10,9 +10,24 @@ export interface InvitationMail {
   expiresAt: Date;
 }
 
+/** The SMTP transport from SMTP_* (Mailpit locally), or null when SMTP_HOST is not set. */
+export function smtpTransport(): Transporter | null {
+  return process.env.SMTP_HOST
+    ? createTransport({
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT || 587),
+        // 465 is implicit TLS; 587 / 1025 upgrade with STARTTLS when offered.
+        secure: (process.env.SMTP_SECURE || String(process.env.SMTP_PORT === '465')) === 'true',
+        ...(process.env.SMTP_USER && {
+          auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS ?? '' },
+        }),
+      })
+    : null;
+}
+
 const ROLE_LABEL = { PARENT: 'phụ huynh', STUDENT: 'học sinh' } as const;
 
-const escapeHtml = (s: string) =>
+export const escapeHtml = (s: string) =>
   s.replace(
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
@@ -103,17 +118,7 @@ Nếu bạn không biết về lời mời này, hãy bỏ qua email.</p>
 export class InvitationMailer {
   private readonly logger = new Logger(InvitationMailer.name);
   private readonly from = process.env.SMTP_FROM || 'TMS <no-reply@tms.local>';
-  private readonly transport: Transporter | null = process.env.SMTP_HOST
-    ? createTransport({
-        host: process.env.SMTP_HOST,
-        port: Number(process.env.SMTP_PORT || 587),
-        // 465 is implicit TLS; 587 / 1025 upgrade with STARTTLS when offered.
-        secure: (process.env.SMTP_SECURE || String(process.env.SMTP_PORT === '465')) === 'true',
-        ...(process.env.SMTP_USER && {
-          auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS ?? '' },
-        }),
-      })
-    : null;
+  private readonly transport = smtpTransport();
 
   get enabled() {
     return this.transport !== null;

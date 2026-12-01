@@ -387,7 +387,7 @@ function ConfirmationItem({
                 </select>
               </Field>
               {score > 0 && (
-                <Field label="Nhận xét về gia sư">
+                <Field label="Nhận xét về gia sư" hint="Không bắt buộc: chỉ chấm sao cũng được">
                   <textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
                 </Field>
               )}
