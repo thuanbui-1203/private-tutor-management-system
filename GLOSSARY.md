@@ -299,3 +299,41 @@ _Tránh dùng_: Dashboard gia sư (dễ nhầm với bảng điều khiển trun
 **Invoice e-mail** – Gửi hóa đơn qua email:
 Người thanh toán, Giáo vụ hoặc Admin gửi một hóa đơn đã phát hành tới email của người thanh toán: các dòng phí, tổng, đã trả, còn phải đóng, hạn, và ảnh VietQR về tài khoản trung tâm khi còn nợ. Tối đa 3 lần mỗi hóa đơn mỗi giờ; mỗi lần là một Change record. Học sinh dưới 18 xem hóa đơn của mình nhưng không gửi.
 _Tránh dùng_: Xuất PDF, tải hóa đơn
+
+### Rank và vi phạm ([docs/11](docs/11-rank-vi-pham-spec.md), [ADR-0011](docs/adr/0011-tutor-rank-and-violations.md))
+
+**Tutor rank** – Rank gia sư (`TutorRank`):
+Bậc 1–13 của gia sư, quyết định đơn giá công mỗi giờ (rank 1 = 50.000 đ, +25.000 đ mỗi bậc, rank 13 = 350.000 đ; `RANK_RATES` trong `@tms/contracts`). Lên một bậc mỗi 25 buổi tốt; không bao giờ giảm. Chỉ gia sư đó, Giáo vụ và Admin thấy. Thay cho đơn giá công theo lớp (`PayRate`, đã bỏ).
+_Tránh dùng_: Level, cấp độ, hạng, bậc lương (khi nói về rank)
+
+**Good session** – Buổi tốt (`GoodSession`):
+Buổi đã dạy (`COMPLETED`), gia đình đã xác nhận (`CLEARED`), có ít nhất một điểm sao đã duyệt với trung bình ≥ 4, và không có vi phạm đang chờ hay đã xác nhận. Chỉ buổi tốt được tính lên rank; buổi không ai chấm sao thì không tính.
+_Tránh dùng_: Buổi đạt, buổi hợp lệ
+
+**Session rating** – Điểm sao buổi học (`SessionRating`):
+Điểm 1–5 (kèm nhận xét tùy chọn) mà học sinh từ 18 tuổi hoặc phụ huynh chính gửi cùng xác nhận một buổi; mỗi học sinh mỗi buổi một lần. Không kèm nhận xét thì tự duyệt; có nhận xét thì Giáo vụ duyệt trước khi công khai. Thay cho đánh giá gia sư một lần mỗi tháng (`TutorRating` cũ).
+_Tránh dùng_: Review (dễ nhầm với duyệt hồ sơ), feedback
+
+**Violation** – Vi phạm (`Violation`):
+Một lỗi của gia sư gắn với một buổi: `LATE_START` (đi trễ quá 10 phút), `EARLY_END` (kết thúc sớm hơn 15 phút), `IDLE_AFTER_JOIN` (vào lớp mà quá 15 phút chưa bắt đầu), `LATE_NOTES` (tóm tắt buổi quá 7 ngày), `UNGRADED_HOMEWORK` (bài nộp chưa chấm quá 7 ngày sau hạn), `LATE_CANCEL` (gia sư hủy dưới 3 giờ trước giờ học). `PENDING` → Giáo vụ `CONFIRMED` / `DISMISSED`; xác nhận nhầm thì `REVOKED`. Gia sư được giải trình khi còn chờ.
+_Tránh dùng_: Lỗi (một mình), phạt (là mức phạt, bên dưới), report
+
+**Strike** – Lần vi phạm:
+Số thứ tự của một vi phạm đã xác nhận trong các vi phạm **cùng loại** của gia sư. Quyết định mức phạt: lần 1 `WARNING` (nhắc nhở), lần 2 `UNPAID_SESSION` (buổi đó 0 đ), lần 3 trở lên `UNPAID_SESSION_AND_FINE` (buổi đó 0 đ + trừ 100.000 đ), từ lần 4 thêm thông báo dừng hợp tác để Admin quyết định.
+_Tránh dùng_: Cảnh cáo (chỉ là lần 1)
+
+**Deduction** – Khoản trừ lương (`Deduction`):
+Số tiền trừ vào kỳ lương kế tiếp của gia sư do một vi phạm (100.000 đ từ lần 3). Kỳ lương không đủ thì phần còn lại trừ dồn sang kỳ sau; payout không bao giờ âm. Khác dòng `ADJUSTMENT` (sửa công của một buổi).
+_Tránh dùng_: Tiền phạt (trong code), khấu trừ thuế
+
+**Session check-in** – Vào lớp / Bắt đầu / Kết thúc:
+Ba nút của gia sư trên buổi học, ghi `joinedAt` (mở link phòng học, hoặc "Đã tới lớp" với lớp `OFFLINE`), `startedAt`, `endedAt`. Là nguồn để phát hiện đi trễ, kết thúc sớm, vào lớp không bắt đầu. Không phải điểm danh (điểm danh vẫn là bước hoàn tất buổi).
+_Tránh dùng_: Điểm danh gia sư, chấm công
+
+**Credential scan** – Scan chứng chỉ:
+Gửi ảnh / PDF chứng chỉ tới Claude để đọc và điền sẵn form chứng chỉ (loại, tên, nơi cấp, nước, số hiệu, điểm, ngày cấp, ngày hết hạn). Không lưu ảnh hay kết quả; gia sư kiểm tra rồi gửi credential như thường. Tối đa 20 lần mỗi gia sư mỗi ngày.
+_Tránh dùng_: OCR (trong giao diện), xác minh tự động (vẫn do Giáo vụ duyệt)
+
+**Select-or-other field** – Ô chọn sẵn có "Khác":
+Mẫu điều khiển dùng cho mọi form: danh sách giá trị có sẵn (từ danh mục chung ở `@tms/contracts`) với một giá trị mặc định; chỉ khi chọn "Khác" mới hiện ô gõ tay.
+_Tránh dùng_: Combobox, ô nhập tự do
