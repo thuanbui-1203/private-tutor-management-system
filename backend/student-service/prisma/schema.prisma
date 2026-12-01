@@ -63,6 +63,15 @@ model Student {
   @@map("students")
 }
 
+/// Has the centre checked that this Parent really is the family's (docs/hoc-sinh-phu-huynh.md G1)?
+/// A Parent who signed up on their own starts PENDING; one the centre or a Tutor entered starts
+/// VERIFIED. A primary Parent who pays must be VERIFIED before the child's first paid enrollment.
+enum ParentVerification {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
 model Parent {
   id        String          @id @default(uuid()) @db.Uuid
   /// Identity users.id, linked when the Parent accepts their invitation (UserRegistered).
@@ -74,6 +83,12 @@ model Parent {
   email     String?         @db.VarChar(255)
   /// Province the Parent lives in (2025 codes), optional (docs/11 S1).
   provinceCode Int?         @map("province_code") @db.SmallInt
+  verification ParentVerification @default(PENDING)
+  /// Staff or Admin who verified or rejected the Parent, and when.
+  reviewedBy   String?      @map("reviewed_by") @db.Uuid
+  reviewedAt   DateTime?    @map("reviewed_at") @db.Timestamptz(6)
+  /// Why the centre rejected the Parent; shown to them.
+  rejectionReason String?   @map("rejection_reason") @db.VarChar(500)
   /// The Tutor (or Admin) who added this Parent.
   createdBy String          @map("created_by") @db.Uuid
   createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -82,6 +97,7 @@ model Parent {
 
   @@index([email])
   @@index([userId])
+  @@index([verification])
   @@map("parents")
 }
 

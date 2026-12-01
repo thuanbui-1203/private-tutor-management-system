@@ -86,7 +86,7 @@ export default function StudentDetailPage() {
             {message && <Notice tone="success">{message}</Notice>}
             <ErrorBox error={error} />
 
-            {editing ? (
+            {editing && centre ? (
               <EditStudent
                 student={s}
                 onDone={(updated) => {
@@ -142,9 +142,12 @@ export default function StudentDetailPage() {
                   </div>
                 )}
                 <div className="row" style={{ marginTop: '0.75rem' }}>
-                  <button className="btn secondary" onClick={() => setEditing(true)}>
-                    Sửa thông tin
-                  </button>
+                  {/* A Student's details and Parents are the centre's to change (docs/hoc-sinh-phu-huynh.md A1). */}
+                  {centre && (
+                    <button className="btn secondary" onClick={() => setEditing(true)}>
+                      Sửa thông tin
+                    </button>
+                  )}
                   {inviteTarget && (
                     <ActionButton
                       variant="secondary"
@@ -255,7 +258,13 @@ export default function StudentDetailPage() {
                         <td data-label="Điện thoại">{p.phone ?? '—'}</td>
                         <td data-label="Email">{p.email ?? '—'}</td>
                         <td>
-                          {p.isPrimary && <span className="badge blue">Phụ huynh chính</span>}
+                          {p.isPrimary && <span className="badge blue">Phụ huynh chính</span>}{' '}
+                          {p.verification === 'PENDING' && (
+                            <span className="badge amber">Chờ duyệt</span>
+                          )}
+                          {p.verification === 'REJECTED' && (
+                            <span className="badge red">Không được duyệt</span>
+                          )}
                         </td>
                       </tr>
                     ))}

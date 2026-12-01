@@ -15,6 +15,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { useFamilyReload, useOptionalFamily } from '@/components/family';
 import {
   ActionButton,
+  Confirm,
   DateTime,
   Empty,
   ErrorBox,
@@ -27,8 +28,10 @@ import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import {
   familyErrorText,
+  PAID_BLOCK_TEXT,
   type FamilyCode,
   type FamilyCodeInfo,
+  type FamilyDirection,
   type ParentProfileView,
 } from '@/lib/family';
 import { ageOn, formatDate } from '@/lib/format';
@@ -184,7 +187,12 @@ export function EnterCode({
       ) : (
         <>
           <Notice tone="info">
-            {info.direction === 'STUDENT_INVITES_GUARDIAN' ? (
+            {info.direction === 'STUDENT_INVITES_GUARDIAN' && info.asSecondary ? (
+              <>
+                Phụ huynh <b>{info.inviterName}</b> mời bạn cùng làm phụ huynh (phụ huynh phụ) của
+                học sinh <b>{info.studentName}</b>.
+              </>
+            ) : info.direction === 'STUDENT_INVITES_GUARDIAN' ? (
               <>
                 Học sinh <b>{info.studentName}</b> mời bạn làm phụ huynh.
               </>
@@ -220,10 +228,13 @@ function MakeCode({
   student,
   label,
   emailLabel,
+  direction,
 }: {
   student: StudentView;
   label: string;
   emailLabel: string;
+  /** Only to ask for a code other than the role's default (a second Parent, Q4). */
+  direction?: FamilyDirection;
 }) {
   const [email, setEmail] = useState('');
   const [made, setMade] = useState<FamilyCode | null>(null);
@@ -242,6 +253,7 @@ function MakeCode({
             try {
               const res = await api.post<FamilyCode>('/family/codes', {
                 studentId: student.id,
+                ...(direction && { direction }),
                 ...(email.trim() && { email: email.trim() }),
               });
               setMade(res.data);
@@ -288,17 +300,64 @@ export function FamilyPage() {
 
 function StudentFamily() {
   const family = useOptionalFamily();
+  const reload = useFamilyReload();
+  const [confirming, setConfirming] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
   if (!family) return null;
   const me = family.current;
   return (
     <>
       <h1>Gia đình của {me.fullName}</h1>
+      {notice && <Notice tone="success">{notice}</Notice>}
+      <ErrorBox error={error} />
       {me.guardianRequired && (
         <Notice tone="warning">
           Bạn dưới 18 tuổi và chưa có phụ huynh chính: cần liên kết phụ huynh trước khi ghi danh lớp
           có thu phí.
         </Notice>
       )}
+      {me.paidEnrollmentBlock === 'PARENT_NOT_VERIFIED' && (
+        <Notice tone="info">{PAID_BLOCK_TEXT.PARENT_NOT_VERIFIED}</Notice>
+      )}
+      {me.paidEnrollmentBlock === 'PAYER_REQUIRED' && (
+        // docs/hoc-sinh-phu-huynh.md G2, Q2b: 18 or over with no Parent linked. Never switched
+        // silently: the Student chooses.
+        <div className="card stack" aria-label="Người thanh toán">
+          <h2>Người thanh toán học phí</h2>
+          <p>
+            Bạn đã đủ 18 tuổi nhưng chưa có phụ huynh liên kết, nên chưa có ai nhận và thanh toán
+            hóa đơn. Hãy mời phụ huynh bên dưới, hoặc tự thanh toán học phí của mình.
+          </p>
+          <div>
+            <button className="btn" onClick={() => setConfirming(true)}>
+              Tôi tự thanh toán
+            </button>
+          </div>
+        </div>
+      )}
+      <Confirm
+        open={confirming}
+        title="Bạn tự thanh toán học phí?"
+        confirmLabel="Tôi tự thanh toán"
+        onCancel={() => setConfirming(false)}
+        onConfirm={async () => {
+          setConfirming(false);
+          setError('');
+          try {
+            await api.post('/students/me/self-pay', {});
+            setNotice('Từ nay hóa đơn gửi cho bạn và bạn thanh toán trong mục Học phí.');
+            reload();
+          } catch (err) {
+            setError(familyErrorText(err));
+          }
+        }}
+      >
+        <p>
+          Hóa đơn của các lớp có thu phí sẽ gửi tới email của bạn. Muốn đổi lại người thanh toán sau
+          này, hãy nhờ Giáo vụ của trung tâm.
+        </p>
+      </Confirm>
       <div className="card">
         <h2>Phụ huynh</h2>
         <ParentsList student={me} />
@@ -360,23 +419,56 @@ function ParentFamily() {
           }}
         />
       </div>
+      {me.data?.verification === 'PENDING' && (
+        <Notice tone="info">
+          Trung tâm đang duyệt thông tin của bạn (thường gọi vào số điện thoại bạn đã khai). Bạn vẫn
+          xem lịch, bài tập của con; con chỉ ghi danh được lớp có thu phí sau khi bạn được duyệt.
+        </Notice>
+      )}
+      {me.data?.verification === 'REJECTED' && (
+        <Notice tone="warning">
+          Trung tâm chưa duyệt bạn làm phụ huynh
+          {me.data.rejectionReason ? `: ${me.data.rejectionReason}.` : '.'} Hãy sửa thông tin bên
+          dưới rồi lưu lại để gửi duyệt lần nữa, hoặc liên hệ trung tâm.
+        </Notice>
+      )}
       {family && (
         <div className="card">
           <h2>Các con</h2>
-          {family.students.map((s) => (
-            <div key={s.id} className="stack" style={{ marginBottom: '1rem' }}>
-              <p>
-                <b>{s.fullName}</b> · {formatDate(s.dob)}
-                {s.hasAccount ? ' · đã có tài khoản riêng' : ' · chưa có tài khoản'}
-              </p>
-              {s.guardianRequired && (
-                <Notice tone="warning">Chưa có phụ huynh chính cho học sinh này.</Notice>
-              )}
-              {s.hasAccount === false && (
-                <MakeCode student={s} label="Tạo mã cho con" emailLabel="Email của con" />
-              )}
-            </div>
-          ))}
+          {family.students.map((s) => {
+            const primary = s.parents.find((p) => p.isPrimary);
+            const iAmPrimary = Boolean(me.data && primary?.id === me.data.id);
+            return (
+              <div key={s.id} className="stack" style={{ marginBottom: '1rem' }}>
+                <p>
+                  <b>{s.fullName}</b> · {formatDate(s.dob)}
+                  {s.hasAccount ? ' · đã có tài khoản riêng' : ' · chưa có tài khoản'}
+                </p>
+                {s.guardianRequired && (
+                  <Notice tone="warning">Chưa có phụ huynh chính cho học sinh này.</Notice>
+                )}
+                {s.hasAccount === false && (
+                  <MakeCode student={s} label="Tạo mã cho con" emailLabel="Email của con" />
+                )}
+                {iAmPrimary && (
+                  // docs/hoc-sinh-phu-huynh.md G4, Q4: the other Parent joins as a secondary one.
+                  <details>
+                    <summary>Mời phụ huynh thứ hai</summary>
+                    <p className="muted">
+                      Người nhập mã này luôn là phụ huynh phụ: xem lịch, điểm, nhận xét của con;
+                      không xem học phí, không duyệt đề xuất.
+                    </p>
+                    <MakeCode
+                      student={s}
+                      direction="STUDENT_INVITES_GUARDIAN"
+                      label="Tạo mã mời phụ huynh"
+                      emailLabel="Email phụ huynh thứ hai"
+                    />
+                  </details>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
       <div className="card">

@@ -18,6 +18,8 @@ export interface FamilyCodeInfo {
   studentName: string;
   inviterName: string;
   expiresAt: string;
+  /** A second-Parent invitation from the primary Parent (Q4): the one who enters it is secondary. */
+  asSecondary?: boolean;
 }
 
 export interface ParentProfileView {
@@ -26,6 +28,9 @@ export interface ParentProfileView {
   phone: string;
   email: string | null;
   provinceCode?: number | null;
+  /** Staff / Admin verify a Parent who signed up on their own (docs/hoc-sinh-phu-huynh.md Q1a). */
+  verification?: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  rejectionReason?: string | null;
 }
 
 export type Programme = 'MOET' | 'SPECIALIZED' | 'INTERNATIONAL' | 'BILINGUAL';
@@ -111,6 +116,26 @@ const CODE_TEXT: Record<string, string> = {
     'Bạn đã nhập sai quá nhiều lần. Hãy thử lại sau 1 giờ hoặc mở liên kết trong email mời.',
   GUARDIAN_REQUIRED:
     'Học sinh dưới 18 tuổi cần liên kết phụ huynh chính trước khi ghi danh lớp có thu phí.',
+  PARENT_NOT_VERIFIED:
+    'Phụ huynh chính chưa được Giáo vụ duyệt: trung tâm sẽ liên hệ số điện thoại đã khai rồi duyệt, sau đó mới ghi danh được lớp có thu phí.',
+  PAYER_REQUIRED:
+    'Học sinh đã đủ 18 tuổi nhưng chưa có người thanh toán: liên kết phụ huynh, hoặc học sinh bấm "Tôi tự thanh toán" ở trang Gia đình.',
+  PRIMARY_PARENT_ONLY: 'Chỉ phụ huynh chính mới làm được việc này.',
+  ASK_THE_CENTRE:
+    'Phụ huynh chính đang là người thanh toán: muốn đổi, hãy nhờ Giáo vụ của trung tâm.',
+  MINOR_CANNOT_SELF_PAY: 'Dưới 18 tuổi thì phụ huynh chính là người thanh toán.',
+  ALREADY_SELF: 'Bạn đã là người tự thanh toán.',
+  CLASS_NOT_LISTED:
+    'Lớp này không còn nhận học sinh mới. Hãy từ chối đề xuất hoặc nhờ trung tâm tìm lớp khác.',
+  TUTOR_NOT_LISTED:
+    'Gia sư này hiện không nhận học sinh mới. Hãy từ chối đề xuất hoặc nhờ trung tâm tìm gia sư khác.',
+};
+
+/** Why a Student may not join a paid class yet, in Vietnamese (docs/hoc-sinh-phu-huynh.md §7). */
+export const PAID_BLOCK_TEXT: Record<string, string> = {
+  GUARDIAN_REQUIRED: CODE_TEXT.GUARDIAN_REQUIRED,
+  PARENT_NOT_VERIFIED: CODE_TEXT.PARENT_NOT_VERIFIED,
+  PAYER_REQUIRED: CODE_TEXT.PAYER_REQUIRED,
 };
 
 /** A Vietnamese sentence for a family / learner API error, by its `code` when there is one. */

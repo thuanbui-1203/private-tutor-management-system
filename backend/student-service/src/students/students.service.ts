@@ -47,6 +47,24 @@ export const primaryOf = (s: StudentRecord) => s.parents.find((p) => p.isPrimary
 /** Under 18 today (Vietnam date) and no primary Parent linked (docs/08 §3.1). */
 export const guardianRequired = (s: StudentRecord) => isMinor(dateOnly(s.dob)) && !primaryOf(s);
 
+/**
+ * Why this Student may not join a paid Class yet, or null (docs/hoc-sinh-phu-huynh.md §7):
+ * - GUARDIAN_REQUIRED: under 18 with no primary Parent (BR-ST-11);
+ * - PAYER_REQUIRED: 18 or over, Payer still PRIMARY_PARENT but no Parent linked (G2): link one, or
+ *   choose "Tôi tự thanh toán" (POST /students/me/self-pay);
+ * - PARENT_NOT_VERIFIED: the primary Parent pays but signed up on their own and Staff or an Admin
+ *   has not verified them yet (G1).
+ */
+export type PaidEnrollmentBlock = 'GUARDIAN_REQUIRED' | 'PARENT_NOT_VERIFIED' | 'PAYER_REQUIRED';
+export function paidEnrollmentBlock(s: StudentRecord): PaidEnrollmentBlock | null {
+  const primary = primaryOf(s);
+  const minor = isMinor(dateOnly(s.dob));
+  if (!primary && minor) return 'GUARDIAN_REQUIRED';
+  if (s.payer !== 'PRIMARY_PARENT') return null;
+  if (!primary) return 'PAYER_REQUIRED';
+  return primary.verification === 'VERIFIED' ? null : 'PARENT_NOT_VERIFIED';
+}
+
 export function payerContact(student: StudentRecord): Contact {
   const primary = primaryOf(student);
   if (student.payer === 'PRIMARY_PARENT' && primary) {
@@ -82,6 +100,8 @@ export function viewFor(student: StudentRecord, relation: Relation) {
     hasAccount: student.userId !== null,
     /** Under 18 with no primary Parent yet: no paid enrollment until one links (docs/08 §3.1). */
     guardianRequired: guardianRequired(student),
+    // Why no paid enrollment yet (docs/hoc-sinh-phu-huynh.md §7); a Tutor does not need to know.
+    ...(relation !== 'tutor' && { paidEnrollmentBlock: paidEnrollmentBlock(student) }),
     ...(centre && { note: student.note }),
     // A Tutor may know who pays (the kind), never how to reach them (docs/11 S1).
     ...((seesBilling || relation === 'tutor') && { payer: student.payer }),
@@ -94,7 +114,10 @@ export function viewFor(student: StudentRecord, relation: Relation) {
         phone: parent.phone,
         email: parent.email,
       }),
-      ...(centre && { provinceCode: parent.provinceCode }),
+      ...(centre && {
+        provinceCode: parent.provinceCode,
+        verification: parent.verification,
+      }),
     })),
   };
 }
@@ -243,6 +266,8 @@ export class StudentsService {
         phone: parent.phone,
         email: parent.email,
         provinceCode: parent.provinceCode,
+        verification: parent.verification,
+        rejectionReason: parent.rejectionReason,
       },
       children: parent.students
         .filter((l) => l.student.anonymisedAt === null)
@@ -323,6 +348,59 @@ export class StudentsService {
       actor,
     });
     return created;
+  }
+
+  /**
+   * POST /students/me/self-pay ("Tôi tự thanh toán", docs/hoc-sinh-phu-huynh.md G2, Q2b): a
+   * Student of 18 or over whose Payer is still PRIMARY_PARENT but who has no Parent linked (they
+   * signed up at 17 and never linked one) becomes their own Payer. Never done silently: only on
+   * the Student's own request, with a Change record. With a primary Parent, the centre decides
+   * (BR-ST-05).
+   */
+  async selfPay(actor: AuthUser) {
+    const current = await this.prisma.student.findFirst({
+      where: { userId: actor.id, anonymisedAt: null },
+      include: WITH_PARENTS,
+    });
+    if (!current) throw new NotFoundException('no Student is linked to this account');
+    if (current.payer === 'SELF') {
+      throw new ConflictException({
+        message: 'you already pay for yourself',
+        code: 'ALREADY_SELF',
+      });
+    }
+    if (isMinor(dateOnly(current.dob))) {
+      throw new UnprocessableEntityException({
+        message: 'under 18, the primary Parent pays (BR-ST-05)',
+        code: 'MINOR_CANNOT_SELF_PAY',
+      });
+    }
+    if (primaryOf(current)) {
+      throw new UnprocessableEntityException({
+        message: 'a primary Parent pays for you: ask the centre to change the Payer (BR-ST-05)',
+        code: 'ASK_THE_CENTRE',
+      });
+    }
+    if (!current.email) {
+      throw new UnprocessableEntityException('a Student who pays for themselves needs an email');
+    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.student.update({ where: { id: current.id }, data: { payer: 'SELF' } });
+      const full = await tx.student.findUniqueOrThrow({
+        where: { id: current.id },
+        include: WITH_PARENTS,
+      });
+      await this.publish(tx, 'StudentUpdated', full);
+      await recordChange(tx, {
+        action: 'student.self-pay',
+        entityType: 'Student',
+        entityId: full.id,
+        before: { payer: current.payer },
+        after: { payer: full.payer },
+      });
+      return full;
+    });
+    return viewFor(updated, 'self');
   }
 
   async get(actor: AuthUser, id: string) {
@@ -426,6 +504,7 @@ export class StudentsService {
       payerContact: payerContact(student),
       guardianRequired: guardianRequired(student),
       minor: isMinor(dateOnly(student.dob)),
+      paidEnrollmentBlock: paidEnrollmentBlock(student),
     };
   }
 
@@ -605,6 +684,10 @@ export class StudentsService {
               phone: link.phone,
               email: link.email,
               createdBy: actor.id,
+              // Entered by the centre or a Tutor who met the family: nothing to verify (G1).
+              verification: 'VERIFIED',
+              reviewedBy: actor.id,
+              reviewedAt: new Date(),
             },
           })
         ).id;

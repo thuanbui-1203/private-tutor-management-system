@@ -93,6 +93,7 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 | **S3** (xong) | Tuyển dụng: minh chứng `CV`, vòng CV, email mời phỏng vấn + dạy thử, kết quả hai vòng, nhận / từ chối; menu "Nội quy & Quy định" và "Vi phạm của tôi" (trang chờ S4); đánh giá chỉ chấm sao; `GET /billing/payroll/rank-rates` chỉ Admin |
 | **S4** (xong) | Vi phạm: tự phát hiện, ghi tay, giải trình, mức phạt và trừ lương tháng đó, cảnh báo cho thôi việc; menu "Vi phạm của tôi"; chuyển lớp (BR-CL-08); đơn giá riêng của lớp chỉ cho đúng gia sư được đặt giá |
 | **S5** (xong) | Hàng chờ lên rank tự xét điều kiện, Admin duyệt ("Duyệt Up Rank"); điều kiện lên cấp ở "Xem thông tin"; sửa sau rà soát S4 (billing nhận `ClassTutorChanged`, dòng công đi theo gia sư của buổi, tìm kiếm vi phạm của một gia sư) |
+| **S6** (xong) | Nghiệp vụ học sinh ↔ phụ huynh ([docs/hoc-sinh-phu-huynh.md](hoc-sinh-phu-huynh.md)): gia sư không sửa học sinh / phụ huynh; "Duyệt phụ huynh" (`PARENT_NOT_VERIFIED`); "Tôi tự thanh toán" (`PAYER_REQUIRED`); đăng ký học sinh hỏi mã của phụ huynh trước; phụ huynh chính mời phụ huynh thứ hai; đồng ý đề xuất khi lớp đã rời catalog (mục 15) |
 
 ## 10. S1: các tính năng đã làm
 
@@ -313,3 +314,49 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 - **Là gì**: bước cuối của `scripts/seed-demo.mjs` cho cô Lan (`gv.lan@tms.demo`) đủ điều kiện `C → TC`: lùi ngày nhận 4 tháng và thêm 5 đánh giá 5 sao đã duyệt (một đánh giá chỉ chấm sao). API không cho lùi ngày nhận hay tạo đánh giá của nhiều tháng trước, nên bước này ghi thẳng vào database tutor-service bằng `docker exec <container> psql` (`DEMO_PG_CONTAINER`, mặc định `tms-local-postgres-1`; `DEMO_TUTOR_DB`, mặc định `tutor_db`); không có Docker thì bỏ qua và in ghi chú. Chạy lại an toàn. Kịch bản demo ở docs/09 mục 4.5.
 - **Vì sao**: buổi demo cần một gia sư đủ điều kiện ngay sau khi seed.
 - **Người dùng được gì**: mở "Duyệt Up Rank" là có người để duyệt.
+
+## 15. S6: nghiệp vụ học sinh ↔ phụ huynh
+
+Chi tiết nghiệp vụ, quyết định A1–A3, Q1–Q11 và test case ở [docs/hoc-sinh-phu-huynh.md](hoc-sinh-phu-huynh.md).
+
+### 15.1 Gia sư không sửa học sinh và phụ huynh (A1)
+
+- **Là gì**: `PATCH /students/{id}`, `POST` / `DELETE /students/{id}/parents`, `POST /parents`, `PATCH /parents/{id}` chỉ còn ADMIN, STAFF (gia sư → 403). Trang học sinh của gia sư không còn nút "Sửa thông tin". Gia sư vẫn thêm học sinh và đổi trạng thái học sinh theo BR-ST-09.
+- **Vì sao**: liên lạc và người thanh toán của gia đình là của trung tâm (mục 8, S1); sửa ngày sinh hay phụ huynh chính đổi luôn ai trả tiền.
+- **Người dùng được gì**: gia đình chỉ có một đầu mối sửa thông tin (Giáo vụ); không gia sư nào đổi nhầm người thanh toán.
+
+### 15.2 Duyệt phụ huynh (Q1a)
+
+- **Là gì**: bảng `parents` có `verification` (`PENDING` / `VERIFIED` / `REJECTED`), `reviewed_by`, `reviewed_at`, `rejection_reason` (migration `20261203000000_parent_verification`, mọi phụ huynh đang có thành `VERIFIED`). Phụ huynh tự khai ở `PUT /parents/me` bắt đầu `PENDING`; phụ huynh do trung tâm hoặc gia sư nhập là `VERIFIED`. Trang mới **"Duyệt phụ huynh"** (`/admin/parents`, menu Trung tâm của Admin và Giáo vụ): bộ lọc trạng thái bên trái, ô tìm kiếm (tên, SĐT, email, tên hoặc mã HS của con; 300 ms, ở server) bên phải; mỗi phụ huynh một thẻ có các con liên kết, nút **Xem thông tin**, **Duyệt**, **Từ chối** (lý do bắt buộc, phụ huynh thấy). API `GET /parents/verifications`, `POST /parents/{id}/review`. Khi phụ huynh chính là người thanh toán mà chưa `VERIFIED`, ghi danh lớp có thu phí → 422 `PARENT_NOT_VERIFIED` (BR-ST-12). Trang Gia đình của phụ huynh báo đang chờ duyệt / lý do từ chối; sửa thông tin sau khi bị từ chối thì quay lại hàng chờ.
+- **Vì sao**: G1, học sinh dưới 18 có thể tự tạo tài khoản thứ hai làm "phụ huynh giả" để được ghi danh lớp có phí.
+- **Người dùng được gì**: trung tâm biết chắc ai trả tiền trước khi phát hành hóa đơn ghi danh; dữ liệu cũ không bị chặn.
+
+### 15.3 "Tôi tự thanh toán" (Q2b)
+
+- **Là gì**: student-service tính `paidEnrollmentBlock` (`GUARDIAN_REQUIRED` / `PARENT_NOT_VERIFIED` / `PAYER_REQUIRED` / null) và gửi cho class-service trong `InternalStudentResponse` (trường mới, mặc định null nên service cũ không bị chặn). Học sinh từ 18 tuổi, người thanh toán còn là `PRIMARY_PARENT` mà chưa có phụ huynh → 422 `PAYER_REQUIRED`; trang Gia đình của em có thẻ "Người thanh toán học phí" với nút **Tôi tự thanh toán** (`POST /students/me/self-pay`, Change record `student.self-pay`, phát `StudentUpdated`). Đã có phụ huynh chính → 422 `ASK_THE_CENTRE`.
+- **Vì sao**: G2, em tự đăng ký lúc 17 tuổi, sang 18 tuổi chưa liên kết phụ huynh thì hóa đơn không ai xem, không ai trả.
+- **Người dùng được gì**: người học đã trưởng thành tự quyết định trả học phí, không có hóa đơn "mồ côi".
+
+### 15.4 Đăng ký học sinh hỏi mã của phụ huynh trước (Q3)
+
+- **Là gì**: `/register` → "Tôi là học sinh" → câu hỏi **"Bạn có mã mời từ phụ huynh?"**. "Có" → tạo tài khoản học sinh không kèm hồ sơ, vào trang Gia đình để nhập mã; "Chưa có" → khai họ tên, ngày sinh như cũ.
+- **Vì sao**: G3, con tự đăng ký trước rồi mới nhập mã thì có hai hồ sơ cho cùng một em.
+- **Người dùng được gì**: con nhận đúng hồ sơ phụ huynh đã tạo, giữ lịch sử học và học phí.
+
+### 15.5 Phụ huynh chính mời phụ huynh thứ hai (Q4)
+
+- **Là gì**: `POST /family/codes` nhận `direction: STUDENT_INVITES_GUARDIAN` từ **phụ huynh chính**; người nhập mã luôn thành phụ huynh phụ (`inspect` trả `asSecondary: true`); phụ huynh phụ tạo loại mã này → 403 `PRIMARY_PARENT_ONLY`. Trang Gia đình của phụ huynh chính có mục "Mời phụ huynh thứ hai" dưới mỗi con.
+- **Vì sao**: G4, con nhỏ chưa có tài khoản thì trước đây chỉ Giáo vụ thêm được bố / mẹ còn lại.
+- **Người dùng được gì**: cả bố và mẹ cùng theo dõi lịch, điểm của con mà không phải nhờ trung tâm.
+
+### 15.6 Đồng ý đề xuất khi lớp đã rời catalog (Q10a)
+
+- **Là gì**: `POST /proposals/{id}/approve` kiểm tra lại lớp còn trong catalog (422 `CLASS_NOT_LISTED`) và gia sư còn `VERIFIED` (422 `TUTOR_NOT_LISTED`); đề xuất vẫn chờ để phụ huynh từ chối.
+- **Vì sao**: G6, trước đây đồng ý vẫn sinh yêu cầu học cho lớp đã đóng.
+- **Người dùng được gì**: phụ huynh được báo ngay "lớp không còn nhận học sinh mới"; Giáo vụ không nhận yêu cầu vô nghĩa.
+
+### 15.7 Dữ liệu mẫu
+
+- **Là gì**: `scripts/seed-demo.mjs` cho tài khoản Giáo vụ của seed duyệt từng phụ huynh tự đăng ký (`POST /parents/{id}/review`) ngay sau khi phụ huynh khai thông tin, trước khi ghi danh lớp có phí. Chạy lại an toàn (đã duyệt thì bỏ qua).
+- **Vì sao**: ghi danh có phí của seed cần phụ huynh đã duyệt.
+- **Người dùng được gì**: seed vẫn chạy như cũ; hàng chờ "Duyệt phụ huynh" của demo trống cho tới khi có phụ huynh mới đăng ký.

@@ -528,5 +528,28 @@ describe('Class: catalog, favourites and proposals to Parents (docs/08 P3)', () 
         .expect(422);
       expect(noParent.body.code).toBe('GUARDIAN_REQUIRED');
     });
+
+    it('approving a proposal whose Class left the catalog: 422 CLASS_NOT_LISTED (Q10a)', async () => {
+      const closing = (await newClass(verifiedTutor, { name: 'Đóng trước khi duyệt' })).id;
+      const made = await propose({ classId: closing }).expect(201);
+      await http().post(`/classes/${closing}/close`).set(verifiedTutor).expect(200);
+      const refused = await http()
+        .post(`/proposals/${made.body.id}/approve`)
+        .set(primary)
+        .expect(422);
+      expect(refused.body.code).toBe('CLASS_NOT_LISTED');
+      // Still waiting: the Parent can decline it with a reason.
+      expect(
+        (await env.db.query('SELECT status FROM parent_proposals WHERE id = $1', [made.body.id]))
+          .rows[0].status,
+      ).toBe('PENDING');
+      expect(
+        (
+          await env.db.query('SELECT 1 FROM learning_requests WHERE proposal_id = $1', [
+            made.body.id,
+          ])
+        ).rowCount,
+      ).toBe(0);
+    });
   });
 });

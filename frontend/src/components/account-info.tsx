@@ -35,6 +35,8 @@ type AccountRecord =
         phone: string | null;
         email: string | null;
         provinceCode: number | null;
+        verification?: 'PENDING' | 'VERIFIED' | 'REJECTED';
+        rejectionReason?: string | null;
       };
       children: {
         id: string;
@@ -49,6 +51,13 @@ const STATUS: Record<UserView['status'], [string, string]> = {
   ACTIVE: ['Đang hoạt động', 'green'],
   PENDING: ['Chờ kích hoạt', 'amber'],
   DISABLED: ['Đã vô hiệu hóa', 'red'],
+};
+
+/** Has the centre verified this Parent (docs/hoc-sinh-phu-huynh.md Q1a)? */
+const VERIFICATION: Record<'PENDING' | 'VERIFIED' | 'REJECTED', [string, string]> = {
+  PENDING: ['Chờ duyệt', 'amber'],
+  VERIFIED: ['Đã duyệt', 'green'],
+  REJECTED: ['Không được duyệt', 'red'],
 };
 
 /** One "label: value" line; a dash when there is no value. */
@@ -153,6 +162,14 @@ export function AccountInfo({ user, onClose }: { user: UserView; onClose: () => 
                         .map((c) => `${c.fullName}${c.code ? ` (${c.code})` : ''}`)
                         .join('; ')
                     : '—'}
+                </Row>
+                <Row label="Duyệt phụ huynh">
+                  {r.parent.verification && (
+                    <Badge tone={VERIFICATION[r.parent.verification][1]}>
+                      {VERIFICATION[r.parent.verification][0]}
+                    </Badge>
+                  )}
+                  {r.parent.rejectionReason && ` ${r.parent.rejectionReason}`}
                 </Row>
                 <Row label="Trạng thái tài khoản">
                   <Badge tone={STATUS[user.status][1]}>{STATUS[user.status][0]}</Badge>

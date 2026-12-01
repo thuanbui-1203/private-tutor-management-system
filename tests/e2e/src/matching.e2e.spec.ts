@@ -82,6 +82,9 @@ describe('End-to-end: learning request, matching, free trial, switch of Tutor (d
     parent = (await selfRegistered('PARENT')).client;
     ok(await parent.put('/parents/me', { fullName: 'Đỗ Thu Trang', phone: parentPhone }), 'me');
     ok(await parent.post('/family/codes/accept', { code }), 'accept');
+    // A Parent who signed up on their own is verified by the centre first (Q1a).
+    const parentId = ok(await parent.get('/parents/me'), 'parent').id;
+    ok(await staff.post(`/parents/${parentId}/review`, { decision: 'VERIFY' }), 'verify');
   });
 
   /** The free trial of the request's chosen Tutor: 1 future Session by API, 1 under way now. */

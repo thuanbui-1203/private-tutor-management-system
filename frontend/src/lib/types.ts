@@ -46,7 +46,14 @@ export interface ParentView {
   email?: string | null;
   /** Centre only (docs/11 S1). */
   provinceCode?: number | null;
+  /** Centre only: has Staff / Admin verified this Parent (docs/hoc-sinh-phu-huynh.md Q1a)? */
+  verification?: ParentVerification;
 }
+
+export type ParentVerification = 'PENDING' | 'VERIFIED' | 'REJECTED';
+
+/** Why a Student may not join a paid Class yet (docs/hoc-sinh-phu-huynh.md §7). */
+export type PaidEnrollmentBlock = 'GUARDIAN_REQUIRED' | 'PARENT_NOT_VERIFIED' | 'PAYER_REQUIRED';
 
 /** A Student of the centre (docs/08 C9): no single Tutor; Tutors see the ones they teach. */
 export interface StudentView {
@@ -65,6 +72,8 @@ export interface StudentView {
   hasAccount?: boolean;
   /** Under 18 with no primary Parent linked yet: no paid class until one is (docs/08 §3.1). */
   guardianRequired?: boolean;
+  /** Not for Tutors: why no paid class yet, or null. */
+  paidEnrollmentBlock?: PaidEnrollmentBlock | null;
   /** Admin / Staff only (BR-ST-07, docs/11 S1). */
   note?: string | null;
   /** Only for those who may see billing. */

@@ -224,16 +224,16 @@ describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
     expect(await relation(s.id, teacher['x-user-id'])).toBe('tutor');
     const payer = await activate('PARENT', s.lan);
     expect(await payersOf(teacher['x-user-id'])).toEqual([payer['x-user-id']]);
-    // The Tutor who teaches them now, alone, may keep the record up to date, as before.
+    // Details and Parents are the centre's to change (docs/hoc-sinh-phu-huynh.md A1).
     teachingNow.set(s.id, [teacher['x-user-id']]);
-    await http().patch(`/students/${s.id}`).set(teacher).send({ grade: 7 }).expect(200);
+    await http().patch(`/students/${s.id}`).set(teacher).send({ grade: 7 }).expect(403);
 
     // A Tutor who does not teach them never sees them, by any door.
     await get(s.id, stranger).expect(404);
     expect(await listIds(stranger)).toEqual([]);
     expect(await relation(s.id, stranger['x-user-id'])).toBeNull();
     expect(await payersOf(stranger['x-user-id'])).toEqual([]);
-    await http().patch(`/students/${s.id}`).set(stranger).send({ grade: 8 }).expect(404);
+    await http().patch(`/students/${s.id}`).set(stranger).send({ grade: 8 }).expect(403);
     await http()
       .post(`/students/${s.id}/status`)
       .set(stranger)
@@ -312,9 +312,12 @@ describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
     const payerContact = (who: Record<string, string>) =>
       http().patch(`/parents/${primary}`).set(who).send({ email: 'payer@example.com' });
 
-    // Only math teaches them now: math changes them; english (a former Tutor) only reads.
+    // Only math teaches them now: math may change the status; english (a former Tutor) only
+    // reads. Details and Parents are the centre's for every Tutor (A1).
     teachingNow.set(s.id, [math['x-user-id']]);
-    await patch(math).expect(200);
+    for (const res of [await patch(math), await addParent(math), await payerContact(math)]) {
+      expect(res.status).toBe(403);
+    }
     await get(s.id, english).expect(200);
     for (const res of [
       await patch(english),
@@ -348,26 +351,30 @@ describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
     await status(staff, 'ACTIVE').expect(200);
   });
 
-  it('a Tutor who added a Student changes them until another Tutor teaches them', async () => {
+  it('a Tutor who added a Student changes their status until another Tutor teaches them', async () => {
     const creator = as('TUTOR');
     const s = await centreStudent(creator);
-    await http().patch(`/students/${s.id}`).set(creator).send({ grade: 6 }).expect(200);
+    // Details are the centre's (A1), even for the Tutor who added the record.
+    await http().patch(`/students/${s.id}`).set(creator).send({ grade: 6 }).expect(403);
     teachingNow.set(s.id, [creator['x-user-id']]);
-    await http().patch(`/students/${s.id}`).set(creator).send({ grade: 7 }).expect(200);
-    const other = as('TUTOR');
-    await enrolled({ studentId: s.id, tutorId: other['x-user-id'] });
-    teachingNow.set(s.id, [creator['x-user-id'], other['x-user-id']]);
-    await http().patch(`/students/${s.id}`).set(creator).send({ grade: 8 }).expect(403);
     await http()
       .post(`/students/${s.id}/status`)
       .set(creator)
       .send({ status: 'PAUSED' })
+      .expect(200);
+    const other = as('TUTOR');
+    await enrolled({ studentId: s.id, tutorId: other['x-user-id'] });
+    teachingNow.set(s.id, [creator['x-user-id'], other['x-user-id']]);
+    await http()
+      .post(`/students/${s.id}/status`)
+      .set(creator)
+      .send({ status: 'ACTIVE' })
       .expect(403);
     // Before P1 each Student had one Tutor; with nobody teaching them now, that Tutor still may.
     await http()
-      .patch(`/students/${legacy.binh}`)
+      .post(`/students/${legacy.binh}/status`)
       .set(as('TUTOR', legacy.tutorA))
-      .send({ grade: 12 })
+      .send({ status: 'PAUSED' })
       .expect(200);
   });
 
@@ -398,7 +405,11 @@ describe('Student: Tutor access derived from enrollments (docs/08 P1)', () => {
     const s = await centreStudent(creator);
     classServiceUp = false;
     try {
-      await http().patch(`/students/${s.id}`).set(creator).send({ grade: 9 }).expect(503);
+      await http()
+        .post(`/students/${s.id}/status`)
+        .set(creator)
+        .send({ status: 'PAUSED' })
+        .expect(503);
       await http().patch(`/students/${s.id}`).set(staff).send({ grade: 9 }).expect(200);
       await get(s.id, creator).expect(200); // reading never asks class-service
     } finally {

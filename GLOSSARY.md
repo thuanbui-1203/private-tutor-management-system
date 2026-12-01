@@ -21,8 +21,12 @@ Nhân viên vận hành trung tâm thay Admin: duyệt hồ sơ gia sư, quản 
 _Tránh dùng_: Operator, coordinator, nhân viên, quản lý
 
 **Parent** – Phụ huynh:
-Người giám hộ gắn với một học sinh. Một học sinh có thể có nhiều phụ huynh, đúng một người là phụ huynh chính (Payer); chỉ phụ huynh chính xem được học phí.
+Người giám hộ gắn với một học sinh. Một học sinh có thể có nhiều phụ huynh, đúng một người là phụ huynh chính (Payer); chỉ phụ huynh chính xem được học phí. Phụ huynh chính mời được phụ huynh thứ hai bằng mã liên kết gia đình; người nhận luôn là phụ huynh phụ ([docs/hoc-sinh-phu-huynh.md](docs/hoc-sinh-phu-huynh.md) Q4).
 _Tránh dùng_: Guardian
+
+**Parent verification** – Duyệt phụ huynh (`ParentVerification`: `PENDING`, `VERIFIED`, `REJECTED`):
+Bước Giáo vụ / Admin xác minh một phụ huynh **tự đăng ký** đúng là người nhà của học sinh (ví dụ gọi vào số điện thoại đã khai), trên trang "Duyệt phụ huynh". Khi phụ huynh chính là người thanh toán mà chưa được duyệt, con chưa được ghi danh lớp có thu phí (`PARENT_NOT_VERIFIED`, BR-ST-12). Từ chối phải ghi lý do; phụ huynh sửa thông tin thì quay lại hàng chờ. Phụ huynh do trung tâm hoặc gia sư nhập, và mọi phụ huynh có trước S6, đã được duyệt sẵn. Chặn trường hợp học sinh tự tạo tài khoản thứ hai làm "phụ huynh giả".
+_Tránh dùng_: KYC phụ huynh, xác thực phụ huynh
 
 **Invitation** – Lời mời:
 Đường link dùng một lần, hiệu lực 7 ngày, giúp học sinh hoặc phụ huynh kích hoạt tài khoản và tự đặt mật khẩu. Gửi lại sẽ thu hồi link cũ. Đây là token riêng của hệ thống, không phải email kích hoạt của Firebase.
@@ -37,11 +41,11 @@ Họ tên, số điện thoại (số di động Việt Nam 10 chữ số) và t
 _Tránh dùng_: hồ sơ liên lạc, profile
 
 **Tutor of a Student** – Gia sư dạy học sinh (`TutorStudent`):
-Quan hệ suy ra từ ghi danh: gia sư có lớp mà học sinh đã được ghi danh (`StudentEnrolled`), kể cả lớp em đã rời, hoặc gia sư đã tự thêm học sinh đó để ghi danh vào lớp mình. Chỉ quan hệ này cho gia sư xem hồ sơ học sinh; Admin và Giáo vụ xem mọi học sinh. Xem không có nghĩa là sửa: gia sư chỉ sửa học sinh khi không có gia sư nào khác **đang dạy** em (ghi danh còn hiệu lực, hỏi class-service lúc sửa) và mình đang dạy em hoặc đã thêm em (BR-ST-09).
+Quan hệ suy ra từ ghi danh: gia sư có lớp mà học sinh đã được ghi danh (`StudentEnrolled`), kể cả lớp em đã rời, hoặc gia sư đã tự thêm học sinh đó để ghi danh vào lớp mình. Chỉ quan hệ này cho gia sư xem hồ sơ học sinh; Admin và Giáo vụ xem mọi học sinh. Xem không có nghĩa là sửa: thông tin học sinh và phụ huynh chỉ Giáo vụ / Admin sửa (từ S6); gia sư chỉ đổi trạng thái học sinh khi không có gia sư nào khác **đang dạy** em (ghi danh còn hiệu lực, hỏi class-service lúc sửa) và mình đang dạy em hoặc đã thêm em (BR-ST-09).
 _Tránh dùng_: chủ sở hữu học sinh, owner
 
 **Payer** – Người thanh toán:
-Người duy nhất của mỗi học sinh nhận và thanh toán hóa đơn. Với học sinh chưa đủ 18 tuổi là phụ huynh chính; với người học đã trưởng thành là chính học sinh đó. Học sinh dưới 18 tuổi vẫn **xem** được hóa đơn của chính mình (chỉ đọc, kể cả VietQR) nhưng không phải người thanh toán ([docs/10](docs/10-giao-dien.md)).
+Người duy nhất của mỗi học sinh nhận và thanh toán hóa đơn. Với học sinh chưa đủ 18 tuổi là phụ huynh chính; với người học đã trưởng thành là chính học sinh đó. Học sinh tự đăng ký lúc dưới 18, sang 18 mà chưa có phụ huynh liên kết thì chưa có người thanh toán (`PAYER_REQUIRED`): em bấm **"Tôi tự thanh toán"** để thành người thanh toán (`SELF`), hệ thống không tự đổi (BR-ST-13). Học sinh dưới 18 tuổi vẫn **xem** được hóa đơn của chính mình (chỉ đọc, kể cả VietQR) nhưng không phải người thanh toán ([docs/10](docs/10-giao-dien.md)).
 _Tránh dùng_: Bill-to, customer, khách hàng
 
 **Anonymisation** – Ẩn danh:

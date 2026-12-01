@@ -4,7 +4,8 @@
  * refresh to pick up the `role` claim → that role's home. An address in ADMIN_EMAILS becomes an
  * Admin whatever was chosen, and a known address gets its own account back. A Student also gives
  * their name and date of birth, so the centre creates their Student record (docs/08 §3.1), or
- * skips it to take the profile a Parent already made (family link code).
+ * skips it to take the profile a Parent already made (family link code): they are asked for that
+ * code first, so they do not make a second profile (docs/hoc-sinh-phu-huynh.md Q3).
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -47,11 +48,13 @@ export default function RegisterPage() {
   const auth = useAuth();
   const router = useRouter();
   const [error, setError] = useState('');
-  const [studentForm, setStudentForm] = useState(false);
+  // A Student is first asked for a Parent's code (docs/hoc-sinh-phu-huynh.md G3, Q3): with one,
+  // they take the profile the Parent made instead of making a second one.
+  const [studentStep, setStudentStep] = useState<'ask' | 'form' | null>(null);
   const [fullName, setFullName] = useState('');
   const [dob, setDob] = useState('');
 
-  async function choose(role: Choice, profile?: { fullName: string; dob: string }) {
+  async function choose(role: Choice, profile?: { fullName: string; dob: string }, then?: string) {
     setError('');
     try {
       await request('POST', '/auth/register', { body: { role, ...(profile && { profile }) } });
@@ -71,7 +74,7 @@ export default function RegisterPage() {
     }
     const s = await auth.refreshClaims();
     if (s?.role === 'STUDENT' && profile) await waitForStudentRecord();
-    router.replace(nextPath() ?? (s?.role ? HOME_OF[s.role] : '/'));
+    router.replace(nextPath() ?? then ?? (s?.role ? HOME_OF[s.role] : '/'));
   }
 
   if (auth.loading) return <Loading />;
@@ -102,7 +105,30 @@ export default function RegisterPage() {
         được sau này.
       </Notice>
       <ErrorBox error={error} />
-      {studentForm ? (
+      {studentStep === 'ask' ? (
+        <div className="stack" aria-label="Mã mời từ phụ huynh">
+          <h2>Bạn có mã mời từ phụ huynh?</h2>
+          <p className="muted">
+            Nếu phụ huynh đã tạo hồ sơ học sinh cho bạn, họ sẽ có mã liên kết 6 số (hoặc gửi email
+            có đường dẫn). Dùng mã đó để nhận đúng hồ sơ, giữ nguyên lịch học, bài tập và học phí.
+          </p>
+          <div>
+            <ActionButton onClick={() => choose('STUDENT', undefined, '/student/family')}>
+              Có, tôi có mã từ phụ huynh
+            </ActionButton>
+          </div>
+          <div>
+            <button type="button" className="btn secondary" onClick={() => setStudentStep('form')}>
+              Chưa có, tôi tự tạo hồ sơ
+            </button>
+          </div>
+          <div>
+            <button type="button" className="link" onClick={() => setStudentStep(null)}>
+              Quay lại chọn vai trò
+            </button>
+          </div>
+        </div>
+      ) : studentStep === 'form' ? (
         <form className="stack" onSubmit={(e) => e.preventDefault()}>
           <h2>Thông tin học sinh</h2>
           <Field label="Họ và tên">
@@ -125,14 +151,8 @@ export default function RegisterPage() {
           >
             Đăng ký học sinh
           </ActionButton>
-          <p className="hint">
-            Phụ huynh đã tạo hồ sơ cho bạn và gửi mã liên kết?{' '}
-            <button type="button" className="link" onClick={() => choose('STUDENT')}>
-              Đăng ký không cần thông tin, rồi nhập mã
-            </button>
-          </p>
           <div>
-            <button type="button" className="btn secondary" onClick={() => setStudentForm(false)}>
+            <button type="button" className="btn secondary" onClick={() => setStudentStep('ask')}>
               Quay lại
             </button>
           </div>
@@ -142,7 +162,7 @@ export default function RegisterPage() {
           {CHOICES.map(([role, label]) => (
             <div key={role}>
               <ActionButton
-                onClick={role === 'STUDENT' ? () => setStudentForm(true) : () => choose(role)}
+                onClick={role === 'STUDENT' ? () => setStudentStep('ask') : () => choose(role)}
               >
                 {label}
               </ActionButton>

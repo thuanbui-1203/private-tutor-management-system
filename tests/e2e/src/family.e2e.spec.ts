@@ -94,6 +94,16 @@ describe('End-to-end: family accounts (docs/08 P2)', () => {
     // Single use.
     expect((await parent.post('/family/codes/accept', { code: made.body.code })).status).toBe(422);
 
+    // The Parent signed up on their own: the centre verifies them before the first paid
+    // enrollment (docs/hoc-sinh-phu-huynh.md G1, Q1a), so a Student's second account cannot pay.
+    const unverified = await enroll(me.id);
+    expect(unverified.status).toBe(422);
+    expect(unverified.body.code).toBe('PARENT_NOT_VERIFIED');
+    const parentId = (await parent.get('/parents/me')).body.id as string;
+    expect((await staff.post(`/parents/${parentId}/review`, { decision: 'VERIFY' })).status).toBe(
+      200,
+    );
+
     // Now the enrollment goes through; the Parent is the Payer and sees the enrollment invoice.
     const enrolled = await enroll(me.id);
     expect(enrolled.status).toBe(201);

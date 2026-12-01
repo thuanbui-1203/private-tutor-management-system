@@ -207,6 +207,20 @@ export class DiscoveryService {
   /** The primary Parent approves: a LearningRequest SUBMITTED to the centre (docs/08 §4.2). */
   async approve(actor: AuthUser, id: string) {
     const proposal = await this.decidable(actor, id);
+    // The Class may have left the catalog (closed, full, unlisted) since the Student sent it
+    // (docs/hoc-sinh-phu-huynh.md G6, Q10a): no learning request for a Class that takes no one.
+    if (proposal.classId && !(await this.catalog.isListed(proposal.classId))) {
+      throw new UnprocessableEntityException({
+        message: 'this class no longer takes new students; decline the proposal or ask the centre',
+        code: 'CLASS_NOT_LISTED',
+      });
+    }
+    if (proposal.tutorId && !(await this.catalog.isVerifiedTutor(proposal.tutorId))) {
+      throw new UnprocessableEntityException({
+        message: 'this tutor no longer takes new students; decline the proposal or ask the centre',
+        code: 'TUTOR_NOT_LISTED',
+      });
+    }
     return this.prisma.$transaction(async (tx) => {
       const moved = await tx.parentProposal.updateMany({
         where: { id, status: 'PENDING' },

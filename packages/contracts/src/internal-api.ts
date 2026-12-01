@@ -25,6 +25,17 @@ export const InternalStudentResponse = z.object({
    * proposal (docs/08 §4.1). Defaults to false so an older student-service never claims it.
    */
   minor: z.boolean().default(false),
+  /**
+   * Why the Student may not join a paid Class yet, or null (docs/hoc-sinh-phu-huynh.md §7):
+   * GUARDIAN_REQUIRED (a minor with no primary Parent), PARENT_NOT_VERIFIED (the paying primary
+   * Parent signed up on their own and the centre has not verified them yet), PAYER_REQUIRED (an
+   * adult whose Payer is still PRIMARY_PARENT with no Parent linked). Defaults to null so an
+   * older student-service never blocks; class-service then falls back to `guardianRequired`.
+   */
+  paidEnrollmentBlock: z
+    .enum(['GUARDIAN_REQUIRED', 'PARENT_NOT_VERIFIED', 'PAYER_REQUIRED'])
+    .nullable()
+    .default(null),
 });
 export type InternalStudentResponse = z.infer<typeof InternalStudentResponse>;
 

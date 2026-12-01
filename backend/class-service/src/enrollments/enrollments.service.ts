@@ -39,6 +39,21 @@ const PERSONAL = ['studentName'];
 export const needsGuardian = (cls: Pick<Class, 'feeAmount' | 'kind'>): boolean =>
   cls.kind === 'REGULAR' && cls.feeAmount > 0;
 
+type PaidEnrollmentBlock = NonNullable<InternalStudentResponse['paidEnrollmentBlock']>;
+
+/** Why this Student may not join a paid Class yet; an older student-service only says `guardianRequired`. */
+export const paidEnrollmentBlock = (s: InternalStudentResponse): PaidEnrollmentBlock | null =>
+  s.paidEnrollmentBlock ?? (s.guardianRequired ? 'GUARDIAN_REQUIRED' : null);
+
+const BLOCK_MESSAGE: Record<PaidEnrollmentBlock, string> = {
+  GUARDIAN_REQUIRED:
+    'a Student under 18 needs a linked primary Parent before joining a paid class (docs/08 §3.1)',
+  PARENT_NOT_VERIFIED:
+    'the primary Parent must be verified by Staff or an Admin before the first paid enrollment',
+  PAYER_REQUIRED:
+    'this adult Student has no one to pay: link a primary Parent or choose to pay for yourself',
+};
+
 export interface EnrollResult {
   httpStatus: HttpStatus.CREATED | HttpStatus.ACCEPTED;
   enrollment: Enrollment;
@@ -324,7 +339,7 @@ export class EnrollmentsService {
       lookup.kind === 'found' &&
       may === 'yes' &&
       lookup.student.status === 'ACTIVE' &&
-      !(lookup.student.guardianRequired && needsGuardian(e.class));
+      !(paidEnrollmentBlock(lookup.student) && needsGuardian(e.class));
     await this.prisma.$transaction(async (tx) => {
       if (!valid || e.class.status !== 'OPEN') {
         await tx.enrollment.update({
@@ -419,17 +434,14 @@ export class EnrollmentsService {
   }
 
   /**
-   * docs/08 §3.1: a Student under 18 (Vietnam date) joins a paid Class only once a primary Parent
-   * is linked, so someone of age pays. From 18 they may pay themselves. student-service works
-   * out `guardianRequired`; this service only decides which Classes need it.
+   * docs/08 §3.1 and docs/hoc-sinh-phu-huynh.md §7: a Student joins a paid Class only when someone
+   * of age, known to the centre, pays. student-service works out why not
+   * (`paidEnrollmentBlock`); this service only decides which Classes need it.
    */
   private checkGuardian(cls: Class, student: InternalStudentResponse) {
-    if (student.guardianRequired && needsGuardian(cls)) {
-      throw new UnprocessableEntityException({
-        message:
-          'a Student under 18 needs a linked primary Parent before joining a paid class (docs/08 §3.1)',
-        code: 'GUARDIAN_REQUIRED',
-      });
+    const block = paidEnrollmentBlock(student);
+    if (block && needsGuardian(cls)) {
+      throw new UnprocessableEntityException({ message: BLOCK_MESSAGE[block], code: block });
     }
   }
 
