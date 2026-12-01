@@ -381,7 +381,12 @@ export class ProfilesService {
     };
   }
 
-  async list(q: { status?: ProfileStatus; waiting?: 'true' | 'false'; q?: string }) {
+  async list(q: {
+    status?: ProfileStatus;
+    waiting?: 'true' | 'false';
+    q?: string;
+    orIds?: string[];
+  }) {
     const search = q.q?.trim();
     const digits = search?.replace(/\D/g, '') ?? '';
     const provinces = search ? provinceCodesMatching(search) : [];
@@ -394,6 +399,7 @@ export class ProfilesService {
             { displayName: { contains: search, mode: 'insensitive' } },
             ...(digits.length >= 3 ? [{ phone: { contains: digits } }] : []),
             ...(provinces.length ? [{ provinceCode: { in: provinces } }] : []),
+            ...(q.orIds?.length ? [{ tutorId: { in: q.orIds } }] : []),
           ],
         }),
       },

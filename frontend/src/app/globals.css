@@ -738,6 +738,10 @@ th.num,
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+td.nowrap,
+th.nowrap {
+  white-space: nowrap;
+}
 tr.overdue td {
   background: var(--danger-soft);
 }

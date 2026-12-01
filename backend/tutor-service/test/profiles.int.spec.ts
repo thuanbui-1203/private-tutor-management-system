@@ -341,6 +341,18 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
     for (const q of ['111222', 'ho chi minh'])
       expect((await search(q)).map((r: { tutorId: string }) => r.tutorId)).toContain(id);
     expect((await search('ha noi')).map((r: { tutorId: string }) => r.tutorId)).not.toContain(id);
+    // An e-mail only identity-service knows: the page passes the matching accounts as orIds.
+    const byEmail = async (orIds: string) =>
+      (
+        await http()
+          .get('/tutors')
+          .query({ q: 'su@example.com', orIds })
+          .set(as('STAFF'))
+          .expect(200)
+      ).body as { tutorId: string }[];
+    expect((await byEmail(id)).map((r) => r.tutorId)).toContain(id);
+    expect((await byEmail(randomUUID())).map((r) => r.tutorId)).not.toContain(id);
+    await http().get('/tutors').query({ q: 'x', orIds: 'not-a-uuid' }).set(as('STAFF')).expect(400);
   });
 
   it('Admin review: items first, a reason for bad news, evidence kept; nobody reviews themselves', async () => {

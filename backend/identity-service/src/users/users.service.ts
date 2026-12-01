@@ -165,6 +165,7 @@ export class UsersService {
     role?: User['role'];
     status?: User['status'];
     q?: string;
+    ids?: string[];
   }): Promise<UserView[]> {
     const q = query.q?.trim();
     const digits = q?.replace(/\D/g, '') ?? '';
@@ -173,6 +174,7 @@ export class UsersService {
       where: {
         ...(query.role && { role: query.role }),
         ...(query.status && { status: query.status }),
+        ...(query.ids && { id: { in: query.ids } }),
         ...(q && {
           OR: [
             { email: { contains: q, mode: 'insensitive' } },

@@ -138,4 +138,13 @@ export const ListQuery = z.object({
   waiting: z.enum(['true', 'false']).optional(),
   /** Name, phone or province (accents ignored for the province). */
   q: z.string().trim().max(100).optional(),
+  /**
+   * With `q`: Tutors that also match (comma-separated ids, at most 200), e.g. the accounts whose
+   * e-mail matches, which only identity-service knows (docs/11 S1).
+   */
+  orIds: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v.split(',').filter(Boolean) : undefined))
+    .pipe(z.array(z.string().uuid()).max(200).optional()),
 });

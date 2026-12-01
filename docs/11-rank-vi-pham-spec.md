@@ -117,12 +117,12 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 
 ### 10.5 Danh sách Admin: tìm kiếm và cột mới
 
-- **Là gì**: ô tìm kiếm ở server (chờ 300 ms) góc trên bên phải, cùng hàng với bộ lọc: trang Gia sư và Người dùng tìm theo tên, SĐT, tỉnh (không dấu cũng được), email (`GET /users?q=`), thêm cột Họ và tên, Số điện thoại, Tỉnh/thành trước Email; Duyệt gia sư tìm theo tên, SĐT, tỉnh (`GET /tutors?q=`), cột Gia sư → Số điện thoại → Loại → Trạng thái → Email → Gửi lúc → Mục chờ duyệt; Yêu cầu học tìm theo tên học sinh, môn (`GET /learning-requests?q=`), cột Số điện thoại cạnh Học sinh (học sinh không có SĐT thì lấy SĐT phụ huynh chính, `GET /students/contacts`).
+- **Là gì**: ô tìm kiếm ở server (chờ 300 ms) góc trên bên phải, cùng hàng với bộ lọc: trang Gia sư và Người dùng tìm theo tên, SĐT, tỉnh (không dấu cũng được), email (`GET /users?q=`), thêm cột Họ và tên, Số điện thoại, Tỉnh/thành trước Email; Duyệt gia sư tìm theo tên, SĐT, tỉnh (`GET /tutors?q=`) và email (tài khoản khớp `GET /users?q=` được gửi kèm `orIds`), email của từng dòng lấy đúng theo các dòng đang hiện (`GET /users?ids=`), cột Gia sư → Số điện thoại → Loại → Trạng thái → Email → Gửi lúc → Mục chờ duyệt; Yêu cầu học tìm theo tên học sinh, môn (`GET /learning-requests?q=`), cột Số điện thoại cạnh Học sinh (học sinh không có SĐT thì lấy SĐT phụ huynh chính, `GET /students/contacts`, mỗi lần tối đa 100 học sinh; không tải được thì trang báo).
 - **Vì sao**: danh sách dài, trước chỉ lọc theo trạng thái.
 - **Người dùng được gì**: tìm một người trong vài phím, gọi ngay từ bảng.
 
 ### 10.6 Gia sư không còn nhận liên hệ của gia đình
 
-- **Là gì**: API học sinh cho gia sư (`relation = 'tutor'`) bỏ email học sinh, SĐT / email phụ huynh, `payerContact`, ghi chú; giữ loại người thanh toán. Chỉ Admin / Giáo vụ nhận đủ. Form của gia sư không gửi các trường đó nữa.
+- **Là gì**: API học sinh cho gia sư (`relation = 'tutor'`) bỏ email học sinh, SĐT / email phụ huynh, `payerContact`, ghi chú; giữ loại người thanh toán. Gia sư sửa liên hệ phụ huynh (`PATCH /parents/{id}`) cũng không nhận lại SĐT / email. Chỉ Admin / Giáo vụ nhận đủ. Form của gia sư không gửi các trường đó nữa.
 - **Vì sao**: trung tâm là đầu mối liên lạc với gia đình (docs/08 G11).
 - **Người dùng được gì**: gia đình yên tâm thông tin liên hệ không đi ra ngoài trung tâm.

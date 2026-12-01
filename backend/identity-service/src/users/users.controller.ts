@@ -67,6 +67,12 @@ const UserQuery = z.object({
   status: z.enum(['PENDING', 'ACTIVE', 'DISABLED']).optional(),
   /** Name, e-mail, phone or province (docs/11 S1). */
   q: z.string().trim().max(100).optional(),
+  /** Comma-separated ids (at most 200), only these users (e.g. the rows of the Tutor review list). */
+  ids: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v.split(',').filter(Boolean) : undefined))
+    .pipe(z.array(z.string().uuid()).max(200).optional()),
 });
 
 /** PATCH /users/me: a Staff member's or Admin's contact card; every field optional (docs/11 S1). */

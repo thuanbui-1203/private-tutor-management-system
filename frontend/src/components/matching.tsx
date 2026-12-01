@@ -608,14 +608,23 @@ export function MatchingQueuePage() {
       status: status || undefined,
       q: q || undefined,
     });
-    // Who to call: the Student's own phone, or the primary Parent's (docs/11 S1).
-    const ids = [...new Set(rows.map((r) => r.studentId))].slice(0, 100);
-    const contacts = ids.length
-      ? await api
-          .get<StudentContact[]>('/students/contacts', { ids: ids.join(',') })
-          .catch(() => [] as StudentContact[])
-      : [];
-    return { rows, contacts: new Map(contacts.map((c) => [c.studentId, c])) };
+    // Who to call: the Student's own phone, or the primary Parent's (docs/11 S1). The endpoint
+    // takes at most 100 ids per call, so larger queues are fetched in chunks.
+    const ids = [...new Set(rows.map((r) => r.studentId))];
+    const chunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += 100) chunks.push(ids.slice(i, i + 100));
+    let contactsFailed = false;
+    const contacts = (
+      await Promise.all(
+        chunks.map((c) =>
+          api.get<StudentContact[]>('/students/contacts', { ids: c.join(',') }).catch(() => {
+            contactsFailed = true;
+            return [] as StudentContact[];
+          }),
+        ),
+      )
+    ).flat();
+    return { rows, contactsFailed, contacts: new Map(contacts.map((c) => [c.studentId, c])) };
   }, [status, q]);
   return (
     <>
@@ -649,51 +658,58 @@ export function MatchingQueuePage() {
         }
       />
       <Loaded state={list}>
-        {({ rows, contacts }) =>
+        {({ rows, contacts, contactsFailed }) =>
           rows.length === 0 ? (
             <Empty>
               {q ? `Không tìm thấy yêu cầu nào khớp “${q}”.` : 'Không có yêu cầu học nào.'}
             </Empty>
           ) : (
-            <div className="table-wrap">
-              <table aria-label="Hàng đợi yêu cầu học">
-                <thead>
-                  <tr>
-                    <th>Ngày gửi</th>
-                    <th>Học sinh</th>
-                    <th>Số điện thoại</th>
-                    <th>Nhu cầu</th>
-                    <th>Trạng thái</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.id}>
-                      <td>
-                        <DateText value={r.createdAt.slice(0, 10)} />
-                      </td>
-                      <td>{r.studentName ?? '(chưa rõ tên)'}</td>
-                      <td>
-                        {formatPhone(contacts.get(r.studentId)?.phone)}
-                        {contacts.get(r.studentId)?.from === 'PARENT' && (
-                          <div className="hint">
-                            Phụ huynh: {contacts.get(r.studentId)?.parentName}
-                          </div>
-                        )}
-                      </td>
-                      <td>{r.class ? `Lớp ${r.class.name}` : needText(r) || '—'}</td>
-                      <td>
-                        <RequestBadge status={r.status} />
-                      </td>
-                      <td>
-                        <Link href={`/admin/requests/${r.id}`}>Mở</Link>
-                      </td>
+            <>
+              {contactsFailed && (
+                <Notice tone="warning">
+                  Không tải được số điện thoại của một số học sinh. Tải lại trang để thử lại.
+                </Notice>
+              )}
+              <div className="table-wrap">
+                <table aria-label="Hàng đợi yêu cầu học">
+                  <thead>
+                    <tr>
+                      <th>Ngày gửi</th>
+                      <th>Học sinh</th>
+                      <th>Số điện thoại</th>
+                      <th>Nhu cầu</th>
+                      <th>Trạng thái</th>
+                      <th />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <DateText value={r.createdAt.slice(0, 10)} />
+                        </td>
+                        <td>{r.studentName ?? '(chưa rõ tên)'}</td>
+                        <td>
+                          {formatPhone(contacts.get(r.studentId)?.phone)}
+                          {contacts.get(r.studentId)?.from === 'PARENT' && (
+                            <div className="hint">
+                              Phụ huynh: {contacts.get(r.studentId)?.parentName}
+                            </div>
+                          )}
+                        </td>
+                        <td>{r.class ? `Lớp ${r.class.name}` : needText(r) || '—'}</td>
+                        <td>
+                          <RequestBadge status={r.status} />
+                        </td>
+                        <td>
+                          <Link href={`/admin/requests/${r.id}`}>Mở</Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )
         }
       </Loaded>

@@ -420,3 +420,51 @@ test('CurrencyInput: thousand dots while typing or pasting, with its VND unit (d
   await expect(amount).toHaveValue('2.000.000');
   await expect(main(page).getByText('VND', { exact: true })).toBeVisible();
 });
+
+test('Duyệt gia sư finds a Tutor by e-mail and shows the e-mail of every listed row', async ({
+  page,
+}) => {
+  const T1 = '00000000-0000-4000-8000-0000000000c1';
+  const T2 = '00000000-0000-4000-8000-0000000000c2';
+  const row = (tutorId: string, displayName: string) => ({
+    tutorId,
+    displayName,
+    phone: '0987123456',
+    provinceCode: null,
+    kind: 'GRADUATE',
+    status: 'SUBMITTED',
+    submittedAt: '2026-11-30T03:00:00.000Z',
+    pendingCredentials: 1,
+    pendingSubjects: 0,
+  });
+  const accounts = [
+    { id: T1, email: 'son.gs@example.com', role: 'TUTOR', status: 'ACTIVE' },
+    { id: T2, email: 'ha.gs@example.com', role: 'TUTOR', status: 'ACTIVE' },
+  ];
+  const api = await as('ADMIN', page, {
+    'GET /users': (req) => {
+      const q = req.query.get('q');
+      const ids = req.query.get('ids')?.split(',');
+      return {
+        body: accounts.filter((u) => (!q || u.email.includes(q)) && (!ids || ids.includes(u.id))),
+      };
+    },
+    'GET /tutors': (req) => {
+      const q = req.query.get('q');
+      const orIds = req.query.get('orIds')?.split(',') ?? [];
+      const all = [row(T1, 'Nguyễn Văn Sơn'), row(T2, 'Phạm Thu Hà')];
+      return { body: q ? all.filter((r) => orIds.includes(r.tutorId)) : all };
+    },
+    'GET /tutors/locations/provinces': { body: [] },
+  });
+  await page.goto('/admin/tutors');
+  const table = main(page).getByRole('table');
+  await expect(table.getByRole('row', { name: /Phạm Thu Hà/ })).toContainText('ha.gs@example.com');
+  await main(page).getByRole('searchbox', { name: 'Tìm hồ sơ' }).fill('son.gs@');
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table.getByRole('row', { name: /Nguyễn Văn Sơn/ })).toContainText(
+    'son.gs@example.com',
+  );
+  const tutorCalls = api.find('GET', '/tutors');
+  expect(tutorCalls.at(-1)!.query.get('orIds')).toBe(T1);
+});

@@ -44,17 +44,34 @@ export default function TutorReviewPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim());
-  const list = useLoad(
-    () =>
-      api.get<TutorSummary[]>('/tutors', {
-        ...(filter === 'waiting' ? { waiting: 'true' } : { status: filter }),
-        q: q || undefined,
-      }),
-    [filter, q],
-  );
-  // The e-mail is the account's (identity-service), not part of the profile.
-  const accounts = useLoad(() => api.get<UserView[]>('/users', { role: 'TUTOR' }));
-  const emailOf = (id: string) => accounts.data?.find((u) => u.id === id)?.email ?? '—';
+  // The e-mail is the account's (identity-service), not part of the profile: accounts whose e-mail
+  // matches are passed as orIds, and the e-mails shown are looked up for exactly the listed rows.
+  const list = useLoad(async () => {
+    // E-mails are extra: if identity-service cannot answer, the list still shows (e-mail '—').
+    const byEmail = q
+      ? await api.get<UserView[]>('/users', { role: 'TUTOR', q }).catch(() => [] as UserView[])
+      : [];
+    const rows = await api.get<TutorSummary[]>('/tutors', {
+      ...(filter === 'waiting' ? { waiting: 'true' } : { status: filter }),
+      q: q || undefined,
+      orIds: byEmail.length
+        ? byEmail
+            .slice(0, 200)
+            .map((u) => u.id)
+            .join(',')
+        : undefined,
+    });
+    const accounts = rows.length
+      ? await api
+          .get<UserView[]>('/users', {
+            role: 'TUTOR',
+            ids: rows.map((r) => r.tutorId).join(','),
+          })
+          .catch(() => [] as UserView[])
+      : [];
+    const email = new Map(accounts.map((u) => [u.id, u.email]));
+    return rows.map((r) => ({ ...r, email: email.get(r.tutorId) }));
+  }, [filter, q]);
   const provinceName = useProvinceName();
   return (
     <>
@@ -76,7 +93,7 @@ export default function TutorReviewPage() {
             value={search}
             onChange={setSearch}
             label="Tìm hồ sơ"
-            placeholder="Tên, số điện thoại, tỉnh"
+            placeholder="Tên, số điện thoại, tỉnh, email"
           />
         }
       />
@@ -90,7 +107,7 @@ export default function TutorReviewPage() {
                 <thead>
                   <tr>
                     <th>Gia sư</th>
-                    <th>Số điện thoại</th>
+                    <th className="nowrap">Số điện thoại</th>
                     <th>Loại</th>
                     <th>Trạng thái</th>
                     <th>Email</th>
@@ -108,14 +125,14 @@ export default function TutorReviewPage() {
                           <div className="hint">{provinceName(r.provinceCode)}</div>
                         )}
                       </td>
-                      <td>{formatPhone(r.phone)}</td>
+                      <td className="nowrap">{formatPhone(r.phone)}</td>
                       <td>{r.kind ? KIND_LABEL[r.kind] : '—'}</td>
                       <td>
                         <Badge tone={PROFILE_STATUS[r.status][1]}>
                           {PROFILE_STATUS[r.status][0]}
                         </Badge>
                       </td>
-                      <td>{emailOf(r.tutorId)}</td>
+                      <td>{r.email ?? '—'}</td>
                       <td>
                         <DateTime value={r.submittedAt} />
                       </td>

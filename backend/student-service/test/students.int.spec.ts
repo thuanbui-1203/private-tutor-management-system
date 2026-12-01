@@ -374,7 +374,26 @@ describe('Student: Student and Parent records (#9)', () => {
   it("changing the primary Parent's phone publishes StudentUpdated with the new Payer contact", async () => {
     const { body: s } = await minorWithParents([parent(true)]).expect(201);
     const parentId = s.parents.find((p: { isPrimary: boolean }) => p.isPrimary).id;
-    await http().patch(`/parents/${parentId}`).set(tutor).send({ phone: '0999888777' }).expect(200);
+    const patched = await http()
+      .patch(`/parents/${parentId}`)
+      .set(tutor)
+      .send({ phone: '0999888777' })
+      .expect(200);
+    // A Tutor gets no read-back of the family's contact (docs/11 S1).
+    expect(patched.body).toEqual({ id: parentId, fullName: expect.any(String) });
+    const noop = await http()
+      .patch(`/parents/${parentId}`)
+      .set(tutor)
+      .send({ fullName: patched.body.fullName })
+      .expect(200);
+    expect(noop.body.phone).toBeUndefined();
+    expect(noop.body.email).toBeUndefined();
+    const asStaff = await http()
+      .patch(`/parents/${parentId}`)
+      .set(as('STAFF'))
+      .send({ fullName: patched.body.fullName })
+      .expect(200);
+    expect(asStaff.body.phone).toBe('0999888777');
     const events = await outboxFor(s.id);
     expect(events.at(-1)).toMatchObject({ event_type: 'StudentUpdated' });
     expect(events.at(-1).data.payerContact.phone).toBe('0999888777');
