@@ -1,0 +1,92 @@
+' Activity diagram - Vi phạm của gia sư: phát hiện, giải trình, trừ lương, cho thôi việc (docs/11 §5, S4).
+' Activity diagram không dùng Graphviz: mũi tên luôn thẳng.
+
+@startuml 11-activity-vi-pham
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+skinparam ActivityBackgroundColor #F5F9FF
+skinparam ActivityBorderColor #3A6EA5
+title Activity - Vi phạm: phát hiện, giải trình, trừ lương, cho thôi việc
+
+|tutor-service|
+start
+split
+  :Tự phát hiện từ SessionChanged:
+  bắt đầu muộn từ 15 phút, kết thúc sớm,
+  gia sư hủy buổi (≥ 3 giờ trước = nghỉ có xin phép,
+  < 3 giờ = hủy muộn);
+split again
+  :Job mỗi giờ: buổi COMPLETED quá 24 giờ
+  chưa có nội dung buổi;
+split again
+  :HomeworkGradingOverdue (academic-service):
+  bài tập chưa chấm 7 ngày sau hạn;
+split again
+  |Giáo vụ / Admin|
+  :Ghi tay: thái độ / đạo đức, bỏ lớp,
+  nghỉ việc, tự ý nghỉ dạy;
+  |tutor-service|
+end split
+
+:Chỉ ghi cho gia sư đã được nhận,
+mỗi nguồn một lần (source_key UNIQUE);
+:Khóa theo gia sư, tính "lần" = số vi phạm cùng loại trước đó
+không được chấp nhận giải trình + 1
+(nghỉ có phép: đếm trong tháng, lần 4 -> "Tự ý nghỉ dạy");
+:Tra bảng phạt violationRule;
+note right
+  Nhẹ: lần 1 cảnh cáo 0 VND, lần 2–3: 25.000 VND,
+  lần 4: cho thôi việc
+  Nghỉ có phép: 0 / 50.000 / 100.000 VND
+  Nghỉ không phép: 200.000 / 400.000 VND,
+  lần 3: cho thôi việc
+  Nặng khác: Admin quyết định
+end note
+:Lưu AWAITING_EXPLANATION, hạn giải trình 3 ngày;
+
+|Gia sư|
+if (Gửi giải trình trong 3 ngày?) then (có)
+  :"Vi phạm của tôi": gửi giải trình (một lần);
+  |tutor-service|
+  :PENDING_REVIEW;
+  |Admin|
+  if (Chấp nhận giải trình?) then (chấp nhận)
+    :ACCEPTED: không phạt,
+    không tính vào các lần sau;
+    stop
+  else (không chấp nhận, ghi chú bắt buộc)
+    :REJECTED;
+  endif
+else (không)
+  |tutor-service|
+  :Job mỗi giờ: AUTO_PENALIZED;
+endif
+
+|tutor-service|
+if (Tiền phạt > 0?) then (có)
+  :Phát TutorPenaltyApplied (period = tháng vi phạm);
+  |billing-service|
+  :Một dòng PENALTY âm vào công tháng đó
+  (mỗi vi phạm một lần);
+else (không)
+endif
+
+|tutor-service|
+if (Chạm mức cho thôi việc?) then (có)
+  :Cảnh báo cho thôi việc ở "Quản lý vi phạm";
+  |Admin|
+  :Xem xét: các lớp đang mở của gia sư;
+  if (Cho thôi việc?) then (có)
+    :Chuyển từng lớp sang gia sư VERIFIED khác
+    (POST /classes/{id}/transfer, ClassTutorChanged
+    -> schedule, academic, billing);
+    :Vô hiệu hóa tài khoản (BR-CL-08),
+    hồ sơ SUSPENDED (DISMISSED);
+  else (giữ lại)
+    :KEPT kèm ghi chú, đóng cảnh báo;
+  endif
+else (không)
+endif
+stop
+@enduml

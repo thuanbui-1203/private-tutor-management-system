@@ -1,0 +1,85 @@
+' Activity diagram - Gia đình: đăng ký, liên kết bằng mã, Duyệt phụ huynh, người thanh toán
+' (docs/08 §3.1, docs/hoc-sinh-phu-huynh.md, docs/11 §15, S6).
+' Activity diagram không dùng Graphviz: mũi tên luôn thẳng.
+
+@startuml 14-activity-gia-dinh
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+skinparam ActivityBackgroundColor #F5F9FF
+skinparam ActivityBorderColor #3A6EA5
+title Activity - Liên kết gia đình, Duyệt phụ huynh và người thanh toán
+
+|Học sinh|
+start
+:/register -> "Tôi là học sinh";
+if ("Bạn có mã mời từ phụ huynh?") then (có)
+  :Tạo tài khoản không kèm hồ sơ,
+  vào trang Gia đình nhập mã 6 số;
+  |student-service|
+  :Gắn tài khoản vào hồ sơ con phụ huynh đã tạo
+  (giữ lịch sử học và học phí);
+else (chưa có)
+  |Học sinh|
+  :Khai họ tên, ngày sinh;
+  |student-service|
+  :UserRegistered -> hồ sơ Student self_registered,
+  mã HS.<YY><XXX>;
+  |Học sinh|
+  :Trang Gia đình: tạo mã mời phụ huynh
+  (6 số, 72 giờ, một lần, gửi kèm email);
+  |Phụ huynh|
+  :Đăng ký, nhập mã -> thành phụ huynh chính
+  (phụ huynh đầu tiên của em);
+endif
+
+|Phụ huynh|
+:Khai thông tin: họ tên, SĐT (bắt buộc), tỉnh
+(PUT /parents/me);
+|student-service|
+:verification = PENDING
+(phụ huynh do trung tâm nhập: VERIFIED);
+
+|Giáo vụ / Admin|
+:"Duyệt phụ huynh": xem các con liên kết;
+if (Thông tin đúng?) then (Duyệt)
+  :VERIFIED;
+else (Từ chối, lý do bắt buộc)
+  :REJECTED, phụ huynh thấy lý do,
+  sửa thông tin thì về PENDING;
+endif
+
+|Phụ huynh|
+:Phụ huynh chính mời phụ huynh thứ hai
+(mã STUDENT_INVITES_GUARDIAN, người nhập luôn là phụ huynh phụ);
+
+|Giáo vụ / Admin|
+:Ghi danh em vào lớp có thu phí;
+|student-service|
+:Tính paidEnrollmentBlock cho class-service;
+if (Dưới 18 tuổi, chưa có phụ huynh chính?) then (có)
+  :422 GUARDIAN_REQUIRED;
+  stop
+elseif (Phụ huynh chính là người thanh toán\nnhưng chưa VERIFIED?) then (có)
+  :422 PARENT_NOT_VERIFIED;
+  stop
+elseif (Từ 18 tuổi, người thanh toán vẫn là\nPRIMARY_PARENT, chưa có phụ huynh?) then (có)
+  :422 PAYER_REQUIRED;
+  |Học sinh|
+  :"Tôi tự thanh toán" (POST /students/me/self-pay)
+  -> payer = SELF, StudentUpdated;
+  stop
+else (không bị chặn)
+  |class-service|
+  :Ghi danh như sơ đồ 07, hóa đơn gửi người thanh toán
+  (phụ huynh chính, hoặc chính em từ 18 tuổi);
+  stop
+endif
+
+legend right
+  Dưới 18 tuổi: em chỉ đọc học phí của mình,
+  phụ huynh chính trả và xác nhận buổi.
+  Gia sư không sửa học sinh, phụ huynh (S6, A1).
+  Liên kết không bao giờ tự gắn theo email.
+endlegend
+@enduml

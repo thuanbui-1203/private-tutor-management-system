@@ -1,84 +1,96 @@
+' Activity diagram - Một buổi học: Vào lớp / Bắt đầu / Kết thúc -> điểm danh -> nội dung buổi
+' -> xác nhận của gia đình -> học phí (billing) và tiền công (billing). Đúng code trên main sau S1–S6.
+' Activity diagram không dùng Graphviz: mũi tên luôn thẳng; linetype giữ cho đồng bộ với các file khác.
+
 @startuml 04-activity-attendance-billing
-' Activity diagram - Luồng điểm danh -> tính học phí -> thông báo
-title Activity Diagram - Điểm danh buổi học và tính học phí
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+skinparam ActivityBackgroundColor #F5F9FF
+skinparam ActivityBorderColor #3A6EA5
+title Activity - Một buổi học: điểm danh, nội dung buổi, học phí và tiền công
 
-|Giáo viên|
+|Gia sư|
 start
-:Mở buổi học hôm nay;
+:Bấm "Vào lớp" (từ 15 phút trước giờ học, ghi joinedAt);
+:Bấm "Bắt đầu" (SCHEDULED -> IN_PROGRESS, ghi startedAt);
+note right
+  Bắt đầu từ 15 phút sau giờ học
+  = vi phạm "Bắt đầu muộn" (tutor-service)
+end note
 
-|Schedule & Attendance Service|
-:Kiểm tra session.status;
-if (status = SCHEDULED hoặc IN_PROGRESS?) then (có)
-  :Lấy danh sách học sinh
-  (class_roster_view, fallback gọi Class Service);
-else (không)
-  :Trả lỗi "Buổi học đã đóng / bị hủy";
-  stop
+|Schedule service|
+:Kiểm tra buổi của đúng gia sư,
+trong khung giờ, chưa bị hủy;
+:Lấy danh sách học sinh từ class_roster_view
+(bản sao từ StudentEnrolled / StudentWithdrawn);
+:Áp đơn xin nghỉ: gửi trước 24 giờ -> EXCUSED,
+dưới 24 giờ hoặc chưa được phụ huynh chính đồng ý -> ABSENT;
+
+|Gia sư|
+:Chọn PRESENT / LATE / EXCUSED / ABSENT cho từng em;
+:Lưu điểm danh (sửa được trong 48 giờ);
+
+|Schedule service|
+:Transaction: lưu attendances, buổi -> COMPLETED,
+outbox AttendanceRecorded (mỗi em) + SessionChanged;
+
+|Gia sư|
+:Bấm "Kết thúc" (ghi endedAt);
+note right
+  Trước giờ kết thúc theo lịch
+  = vi phạm "Kết thúc sớm"
+end note
+:Ghi nội dung buổi (tóm tắt) ở lớp học trực tuyến;
+
+|Academic service|
+:Lưu session_notes, lần đầu phát SessionNotesRecorded;
+note right
+  Quá 24 giờ chưa có nội dung buổi
+  = vi phạm "Không ghi nội dung buổi"
+end note
+
+|Schedule service|
+:Có cả điểm danh và nội dung buổi:
+mở xác nhận cho mỗi học sinh, hạn 48 giờ;
+
+|Gia đình|
+if (Học sinh từ 18 tuổi / phụ huynh chính\nxác nhận trong 48 giờ?) then (xác nhận\nhoặc quá hạn)
+  :CONFIRMED / AUTO_CONFIRMED
+  (kèm đánh giá 1–5 sao, nhận xét không bắt buộc);
+else (phản ánh)
+  :DISPUTED, kèm lý do;
+  |Giáo vụ|
+  :Xử lý phản ánh: đúng (sửa điểm danh,
+  AttendanceCorrected) hoặc bác bỏ;
 endif
 
-|Giáo viên|
-:Chọn trạng thái cho từng học sinh
-(PRESENT / LATE / EXCUSED / ABSENT);
-:Bấm "Lưu điểm danh";
+|Schedule service|
+:Cả buổi CLEARED -> phát SessionReviewChanged;
 
-|Schedule & Attendance Service|
-:BEGIN TRANSACTION;
-:Lưu attendances;
-:Cập nhật session.status = COMPLETED;
-:Ghi outbox: AttendanceRecorded (mỗi học sinh một event);
-:COMMIT;
-:Outbox relay publish lên RabbitMQ;
-
+|Billing service|
 fork
-  |Billing Service|
-  :Nhận AttendanceRecorded;
-  if (event_id đã xử lý?) then (rồi)
-    :Bỏ qua (idempotent);
-  else (chưa)
-    :Đọc fee_policies theo class_id;
-    if (fee_type = PER_SESSION?) then (có)
-      if (PRESENT / LATE, hoặc ABSENT\nvà lớp bật charge_absent?) then (tính phí)
-        :Tìm/tạo invoice DRAFT
-        (student_id, period hiện tại);
-        :Thêm invoice_item (session_id, fee_amount);
-        :Cập nhật invoice.total;
-      else (EXCUSED / ABSENT không tính)
-        :Không tính phí;
-      endif
-    else (MONTHLY)
-      :Chỉ ghi nhận thống kê chuyên cần;
-    endif
-    :Lưu processed_events;
-  endif
+  :Học phí: AttendanceRecorded của lớp PER_SESSION
+  (PRESENT, LATE, ABSENT khi lớp bật charge_absent)
+  -> dòng FEE trên hóa đơn DRAFT tháng đó;
+  :Ngày 1: chốt tháng trước, dòng MONTHLY theo tỉ lệ,
+  DRAFT -> ISSUED (hạn ngày 10), phát InvoiceIssued;
 fork again
-  |Academic Service|
-  :Nhận AttendanceRecorded;
-  :Tạo form nhận xét trống cho học sinh có mặt;
-fork again
-  |Notification Service|
-  :Nhận AttendanceRecorded;
-  if (status = ABSENT?) then (có)
-    :Gửi tin báo vắng cho phụ huynh;
-  endif
+  :Tiền công: buổi có ít nhất 1 em PRESENT / LATE,
+  qua 48 giờ, CLEARED -> dòng WORK;
+  :Số tiền = đơn giá giờ x phút theo lịch / 60
+  (đơn giá riêng của lớp cho đúng gia sư, hoặc cấp độ C/TC/TT
+  của tháng đó, buổi TRIAL ghi "Phí học thử");
 end fork
 
-|Billing Service|
-:Cuối tháng (cron ngày 1);
-:Chốt các invoice DRAFT -> ISSUED;
-:Ghi outbox: InvoiceIssued;
-
-|Notification Service|
-:Nhận InvoiceIssued;
-:Gửi email hóa đơn cho phụ huynh;
-if (Gửi thành công?) then (có)
-  :notifications.status = SENT;
-else (không)
-  :Retry (tối đa 3 lần, backoff);
-  if (vẫn lỗi?) then (có)
-    :Đưa vào Dead Letter Queue;
-    :notifications.status = FAILED;
-  endif
-endif
+|Giáo vụ|
+:Thu học phí qua VietQR tài khoản trung tâm,
+ghi nhận thanh toán (PaymentReceived);
 stop
 
+legend right
+  Học phí luôn về tài khoản trung tâm (BR-BI-10).
+  Tiền công không theo giờ bấm Bắt đầu / Kết thúc
+  mà theo giờ trên lịch (endTime − startTime).
+endlegend
 @enduml

@@ -1,171 +1,231 @@
+' State diagram - vòng đời các đối tượng chính, đúng enum trong schema Prisma trên main sau S1–S6.
+' Máy không có Graphviz nên dùng smetana; smetana không vẽ được ortho nên dùng polyline.
+' Mỗi sơ đồ đi từ trên xuống, nhánh phụ đặt sang phải để hạn chế đường cong.
+
 @startuml 09-state-student
-' State diagram - Vòng đời học sinh trong hệ thống
-' Bỏ dòng pragma nếu máy đã cài Graphviz
 !pragma layout smetana
-title State Diagram - Vòng đời Học sinh (Student Service)
+skinparam linetype polyline
+skinparam shadowing false
+title State - Học sinh (student-service)
 
-[*] --> ACTIVE : Giáo viên tạo hồ sơ\n/ publish StudentCreated
-
-state ACTIVE {
-  [*] --> ChuaGhiDanh
-  ChuaGhiDanh : Chưa thuộc lớp nào
-  DangHoc : Có >= 1 enrollment ACTIVE
-  ChuaGhiDanh --> DangHoc : StudentEnrolled
-  DangHoc --> ChuaGhiDanh : StudentWithdrawn\n[không còn lớp nào]
-}
-
-ACTIVE --> PAUSED : Tạm nghỉ (ốm, thi cử...)\n/ tạm dừng mọi enrollment
+[*] --> ACTIVE : Giáo vụ / gia sư thêm, phụ huynh thêm con\nhoặc học sinh tự đăng ký (mã HS.<YY><XXX>)
+ACTIVE --> PAUSED : Tạm nghỉ\n(mọi ghi danh PAUSED, BR-ST-03)
 PAUSED --> ACTIVE : Học lại
-ACTIVE --> GRADUATED : Hoàn thành mục tiêu\n/ rút khỏi mọi lớp
+ACTIVE --> GRADUATED : Hoàn thành mục tiêu
 ACTIVE --> DROPPED : Nghỉ học
-PAUSED --> DROPPED : Nghỉ quá 60 ngày\n(job tự động)
-
+PAUSED --> DROPPED : Tạm nghỉ quá 60 ngày (job)
 DROPPED --> ACTIVE : Quay lại học
 GRADUATED --> [*]
 DROPPED --> [*]
-GRADUATED --> ANONYMISED : Ẩn danh theo yêu cầu
-DROPPED --> ANONYMISED : Ẩn danh theo yêu cầu
-ANONYMISED --> [*]
-ANONYMISED : Xóa tên, liên hệ, ghi chú
-ANONYMISED : Giữ số liệu tiền với mã giả danh
 
-note right of ANONYMISED
-  BR-ST-08: chỉ khi mọi hóa đơn
-  đã PAID hoặc VOID.
-  ANONYMISED là cờ anonymised_at,
-  không phải giá trị của status.
+note right of DROPPED
+  Ẩn danh (anonymised_at) là cờ, không phải trạng thái:
+  chỉ khi mọi hóa đơn đã PAID / VOID (BR-ST-08).
+  Gia sư không sửa thông tin học sinh (S6, A1).
+end note
+@enduml
+
+@startuml 09-state-parent
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+title State - Duyệt phụ huynh (parents.verification, S6)
+
+[*] --> PENDING : Phụ huynh tự khai\nPUT /parents/me
+[*] --> VERIFIED : Trung tâm nhập\n(hoặc dữ liệu cũ)
+PENDING --> VERIFIED : Giáo vụ / Admin "Duyệt"
+PENDING --> REJECTED : "Từ chối" (lý do bắt buộc)
+REJECTED --> PENDING : Phụ huynh sửa thông tin
+VERIFIED --> [*]
+
+note right of PENDING
+  Phụ huynh chính chưa VERIFIED là người thanh toán
+  -> ghi danh lớp có phí: 422 PARENT_NOT_VERIFIED
 end note
 @enduml
 
 @startuml 09-state-enrollment
-' Bỏ dòng pragma nếu máy đã cài Graphviz
 !pragma layout smetana
-title State Diagram - Vòng đời Ghi danh (Class Service)
+skinparam linetype polyline
+skinparam shadowing false
+title State - Ghi danh (class-service)
 
-[*] --> PENDING : POST /enrollments\n[Student Service chưa xác nhận]
-[*] --> ACTIVE : POST /enrollments\n[hợp lệ, lớp PER_SESSION]
-[*] --> AWAITING_PAYMENT : POST /enrollments\n[hợp lệ, lớp MONTHLY]\n/ Billing phát hành hóa đơn ghi danh
-
-PENDING --> ACTIVE : Xác nhận hợp lệ [PER_SESSION]\n/ publish StudentEnrolled
-PENDING --> AWAITING_PAYMENT : Xác nhận hợp lệ [MONTHLY]\n/ publish StudentEnrolled
-PENDING --> REJECTED : Học sinh không hợp lệ\nhoặc timeout đối soát
-
-AWAITING_PAYMENT --> ACTIVE : PaymentReceived\n[hóa đơn ghi danh PAID]
-AWAITING_PAYMENT --> WITHDRAWN : Quá 7 ngày chưa thanh toán\n(reason UNPAID, job hằng ngày)\n/ publish StudentWithdrawn
-AWAITING_PAYMENT --> REJECTED : EnrollmentSyncFailed
-
+[*] --> PENDING : student-service chưa trả lời\n(giữ chỗ)
+[*] --> ACTIVE : Hợp lệ, lớp PER_SESSION
+[*] --> AWAITING_PAYMENT : Hợp lệ, lớp MONTHLY\n(hóa đơn ghi danh, hạn 7 ngày)
+PENDING --> ACTIVE : Đối soát xong [PER_SESSION]
+PENDING --> AWAITING_PAYMENT : Đối soát xong [MONTHLY]
+PENDING --> REJECTED : Học sinh không hợp lệ
+AWAITING_PAYMENT --> ACTIVE : PaymentReceived [PAID]
+AWAITING_PAYMENT --> WITHDRAWN : Quá 7 ngày (UNPAID, job)
 ACTIVE --> PAUSED : Học sinh tạm nghỉ
 PAUSED --> ACTIVE : Học lại
-ACTIVE --> REJECTED : EnrollmentSyncFailed\n(giao dịch bù trừ)
-ACTIVE --> WITHDRAWN : Rút khỏi lớp / lớp đóng\n/ publish StudentWithdrawn
-PAUSED --> WITHDRAWN : Rút khỏi lớp
-
+ACTIVE --> REJECTED : EnrollmentSyncFailed (bù trừ)
+ACTIVE --> WITHDRAWN : Rút / lớp đóng / học sinh nghỉ
 REJECTED --> [*]
 WITHDRAWN --> [*]
-
-note right of AWAITING_PAYMENT
-  BR-CL-06: PENDING, AWAITING_PAYMENT
-  và ACTIVE đều giữ chỗ.
-  BR-CL-07: vẫn được đi học
-  trong 7 ngày chờ thanh toán.
-end note
 @enduml
 
 @startuml 09-state-session
-' Bỏ dòng pragma nếu máy đã cài Graphviz
 !pragma layout smetana
-title State Diagram - Vòng đời Buổi học (Schedule & Attendance Service)
+skinparam linetype polyline
+skinparam shadowing false
+title State - Buổi học (schedule-service)
 
-[*] --> SCHEDULED : Sinh từ lịch lặp / tạo buổi bù\n/ publish SessionScheduled
-
-SCHEDULED --> IN_PROGRESS : Giáo viên mở buổi\n[trong khung giờ học]
-SCHEDULED --> CANCELLED : Hủy buổi\n/ publish SessionCancelled
-SCHEDULED --> RESCHEDULED : Dời buổi\n/ tạo session mới (makeup_of)\n/ publish SessionRescheduled
-
-IN_PROGRESS --> COMPLETED : Lưu điểm danh\n/ publish AttendanceRecorded
-IN_PROGRESS --> CANCELLED : Hủy giữa chừng
-
-COMPLETED --> COMPLETED : Sửa điểm danh (<= 48h)\n/ publish AttendanceCorrected
-
-SCHEDULED --> MISSED : Quá giờ kết thúc + 24h\nmà chưa điểm danh (job)
-MISSED --> COMPLETED : Điểm danh bổ sung\n[<= 48h sau giờ kết thúc]
+[*] --> SCHEDULED : Sinh từ lịch lặp / buổi bù / buổi học thử
+SCHEDULED --> IN_PROGRESS : Gia sư bấm "Bắt đầu"\n(ghi startedAt)
+IN_PROGRESS --> COMPLETED : Lưu điểm danh\n(AttendanceRecorded)
+SCHEDULED --> COMPLETED : Điểm danh trong khung giờ
+SCHEDULED --> CANCELLED : Hủy (SessionCancelled,\nghi cancelledAt, cancelledByRole)
+SCHEDULED --> RESCHEDULED : Dời buổi (buổi mới, makeup_of)
+SCHEDULED --> MISSED : Quá 24 giờ sau giờ kết thúc\nchưa điểm danh (job)
+MISSED --> COMPLETED : Điểm danh bổ sung (≤ 48 giờ)
 MISSED --> CANCELLED : Xác nhận không dạy
-MISSED --> [*] : Quá 48h: khóa,\nkhông tính phí (BR-SC-09)
-
+COMPLETED --> [*]
 CANCELLED --> [*]
 RESCHEDULED --> [*]
-COMPLETED --> [*]
+
+note right of COMPLETED
+  review_status: AWAITING -> CLEARED
+  (gia đình xác nhận / quá 48 giờ)
+  hoặc DISPUTED tới khi Giáo vụ xử lý.
+  Chỉ buổi CLEARED mới có tiền công.
+end note
 @enduml
 
 @startuml 09-state-invoice
-' Bỏ dòng pragma nếu máy đã cài Graphviz
 !pragma layout smetana
-title State Diagram - Vòng đời Hóa đơn (Billing Service)
+skinparam linetype polyline
+skinparam shadowing false
+title State - Hóa đơn (billing-service)
 
-[*] --> DRAFT : [MONTHLY] AttendanceRecorded đầu tiên\ntrong tháng, dòng phí MONTHLY\nhoặc Adjustment chuyển sang
-[*] --> ISSUED : [ENROLLMENT] StudentEnrolled vào lớp MONTHLY\n/ publish InvoiceIssued (hạn 7 ngày)
-
-DRAFT --> DRAFT : Thêm invoice_item\n(FEE hoặc ADJUSTMENT)
-DRAFT --> ISSUED : Cron ngày 1 chốt hóa đơn\n/ publish InvoiceIssued (hạn ngày 10)
-DRAFT --> VOID : Chốt với total = 0 (BR-BI-02)\n[total < 0: chuyển số dư sang kỳ sau rồi VOID]
-
-ISSUED --> PARTIALLY_PAID : Thanh toán < total\n/ publish PaymentReceived
-ISSUED --> PAID : Thanh toán đủ\n/ publish PaymentReceived
-ISSUED --> OVERDUE : Ngày sau due_date (job 08:00)\n/ publish InvoiceOverdue (hạn +1, +5, +10)
-ISSUED --> VOID : Hủy do sai sót (chưa thanh toán)\n/ phát hành hóa đơn thay thế (replaces_invoice_id)\n/ publish InvoiceIssued cho hóa đơn mới
-OVERDUE --> VOID : Hủy do sai sót (chưa thanh toán)\n/ phát hành hóa đơn thay thế
-
-PARTIALLY_PAID --> PAID : Thanh toán phần còn lại
-PARTIALLY_PAID --> OVERDUE : Quá due_date
-PARTIALLY_PAID --> ISSUED : Reversal về 0
-
-OVERDUE --> OVERDUE : Thanh toán một phần\n(vẫn quá hạn, vẫn nhận nhắc)\n/ publish PaymentReceived
-OVERDUE --> PAID : Thanh toán đủ
-
-PAID --> PARTIALLY_PAID : Reversal (ghi sai)
-PAID --> ISSUED : Reversal về 0, chưa đến hạn
-PAID --> OVERDUE : Reversal, đã quá hạn
+[*] --> DRAFT : [MONTHLY] dòng phí đầu tiên của tháng
+[*] --> ISSUED : [ENROLLMENT] ghi danh lớp MONTHLY
+DRAFT --> ISSUED : Ngày 1 chốt tháng\n(InvoiceIssued, hạn ngày 10)
+DRAFT --> VOID : Tổng = 0 (BR-BI-02)
+ISSUED --> PARTIALLY_PAID : Thanh toán một phần
+ISSUED --> PAID : Thanh toán đủ
+ISSUED --> OVERDUE : Qua hạn (InvoiceOverdue)
+ISSUED --> VOID : Hủy, phát hành hóa đơn thay thế
+PARTIALLY_PAID --> PAID : Trả phần còn lại
+PARTIALLY_PAID --> OVERDUE : Qua hạn
+OVERDUE --> PAID : Trả đủ
 PAID --> [*]
 VOID --> [*]
 
 note right of ISSUED
-  ADR-0002: từ ISSUED trở đi không sửa nội dung.
-  Status suy ra từ PAYMENT và REVERSAL
-  (không cho trả vượt số còn nợ, BR-BI-07).
-  Sửa sai: Adjustment ở hóa đơn DRAFT kế tiếp.
+  ADR-0002: từ ISSUED không sửa nội dung;
+  sai thì ADJUSTMENT ở hóa đơn sau.
+  Trạng thái suy ra từ PAYMENT / REVERSAL.
 end note
 @enduml
 
-@startuml 09-state-service-runtime
-' Bỏ dòng pragma nếu máy đã cài Graphviz
+@startuml 09-state-tutor
 !pragma layout smetana
-title State Diagram - Vòng đời runtime của một Microservice (container)
+skinparam linetype polyline
+skinparam shadowing false
+title State - Hồ sơ gia sư và tuyển dụng (tutor-service, S3)
 
-[*] --> Starting : docker compose up
-
-state Starting {
-  [*] --> LoadConfig
-  LoadConfig --> ConnectDB : đọc env / secrets
-  ConnectDB --> RunMigrations
-  RunMigrations --> ConnectBroker
-  ConnectBroker --> [*] : declare exchange / queue
+state "Hồ sơ (tutor_profiles.status)" as P {
+  [*] --> DRAFT
+  DRAFT --> SUBMITTED : Gửi duyệt (cần CV)
+  SUBMITTED --> NEEDS_CHANGES : Yêu cầu bổ sung
+  NEEDS_CHANGES --> SUBMITTED : Gửi lại
+  SUBMITTED --> VERIFIED : Nhận gia sư (VERIFY)\nhoặc duyệt lại mục mới
+  SUBMITTED --> REJECTED : Từ chối (REJECT)
+  VERIFIED --> SUSPENDED : Tạm ngưng / cho thôi việc
+  SUSPENDED --> VERIFIED : Kích hoạt lại
 }
 
+state "Tuyển dụng (recruitments.stage)" as R {
+  [*] --> APPLIED : Lần gửi đầu tiên
+  APPLIED --> CV_PASSED : Admin "Đạt vòng CV"
+  CV_PASSED --> INVITED : Gửi email mời\nphỏng vấn + dạy thử
+  INVITED --> HIRED : Hai vòng Đạt + "Nhận gia sư"\n(cấp C, mã GS.C.<YY><XXX>)
+  APPLIED --> REJECTED_R : Từ chối
+  CV_PASSED --> REJECTED_R : Từ chối
+  INVITED --> REJECTED_R : Từ chối (email lý do)
+  state "REJECTED" as REJECTED_R
+}
+
+P -[hidden]right-> R
+@enduml
+
+@startuml 09-state-violation
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+title State - Vi phạm của gia sư (tutor_violations.status, S4)
+
+[*] --> AWAITING_EXPLANATION : Tự phát hiện hoặc ghi tay\n(lần, mức độ, tiền phạt do hệ thống tính)
+AWAITING_EXPLANATION --> PENDING_REVIEW : Gia sư gửi giải trình\n(một lần, trong 3 ngày)
+AWAITING_EXPLANATION --> AUTO_PENALIZED : Quá 3 ngày (job mỗi giờ)\n/ TutorPenaltyApplied nếu phạt > 0
+PENDING_REVIEW --> ACCEPTED : Admin chấp nhận\n(không phạt, không tính lần)
+PENDING_REVIEW --> REJECTED : Admin không chấp nhận (ghi chú)\n/ TutorPenaltyApplied nếu phạt > 0
+ACCEPTED --> [*]
+REJECTED --> [*]
+AUTO_PENALIZED --> [*]
+
+note right of REJECTED
+  Tiền phạt: dòng PENALTY âm vào công
+  của tháng vi phạm (billing-service).
+  Lần chạm mức cho thôi việc: cảnh báo,
+  Admin quyết định (DISMISSED / KEPT).
+end note
+@enduml
+
+@startuml 09-state-learning-request
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+title State - Yêu cầu học (class-service, docs/08 §4.2)
+
+[*] --> SUBMITTED : Gia đình gửi phiếu\n(hoặc phụ huynh đồng ý đề xuất)
+SUBMITTED --> MATCHING : Giáo vụ nhận xử lý
+MATCHING --> PROPOSED : Đề xuất 1–3 gia sư\n(đơn giá giờ tự điền theo cấp độ)
+PROPOSED --> TRIAL_SCHEDULED : Gia đình chọn,\nxếp lớp học thử (TRIAL)
+TRIAL_SCHEDULED --> TRIAL_DONE : Học thử xong, đánh giá đầu vào\nvà mức phù hợp 1–5
+TRIAL_DONE --> ENROLLED : Ghi danh chính thức
+TRIAL_DONE --> MATCHING : Đổi gia sư
+ENROLLED --> [*]
+SUBMITTED --> CANCELLED
+MATCHING --> CANCELLED
+PROPOSED --> CANCELLED
+CANCELLED --> [*]
+@enduml
+
+@startuml 09-state-payroll
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+title State - Kỳ chi trả tiền công (payroll_runs.status, billing-service)
+
+[*] --> DRAFT : Admin tạo kỳ theo tháng
+DRAFT --> AWAITING_FUNDS : Admin duyệt, hiện một QR tổng
+AWAITING_FUNDS --> SETTLING : Nhận đủ tiền (webhook HMAC)\n/ chia mỗi gia sư một payout
+SETTLING --> COMPLETED : Mọi payout PAID
+SETTLING --> PARTIAL : Có payout FAILED
+PARTIAL --> COMPLETED : Chuyển lại payout lỗi
+DRAFT --> CANCELLED : Hủy (chưa nhận tiền)
+AWAITING_FUNDS --> CANCELLED : Hủy (chưa nhận tiền)
+COMPLETED --> [*]
+CANCELLED --> [*]
+@enduml
+
+@startuml 09-state-service-runtime
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+title State - Vòng đời runtime của một service (container)
+
+[*] --> Starting : docker compose up
 Starting --> Healthy : /health/ready = 200
-Starting --> Failed : Lỗi kết nối DB / broker\nsau N lần retry
-
-Healthy --> Degraded : Dependency lỗi\n(circuit breaker OPEN,\nbroker mất kết nối)
-Degraded --> Healthy : Dependency phục hồi\n(circuit HALF_OPEN -> CLOSED)
-Degraded --> Failed : /health/live fail
-
-Failed --> Starting : Docker restart policy\n(on-failure)
-
-Healthy --> Draining : SIGTERM (deploy / scale down)
-Degraded --> Draining : SIGTERM
-Draining : Ngừng nhận request mới
-Draining : Hoàn tất request đang xử lý
-Draining : Ngừng consume, ack message dở
-Draining --> Stopped : Hết request / timeout 30s
-
+Starting --> Failed : Không nối được DB / broker
+Healthy --> Degraded : Dependency lỗi\n(circuit breaker OPEN)
+Degraded --> Healthy : Dependency phục hồi
+Degraded --> Failed : /health/live lỗi
+Failed --> Starting : restart policy
+Healthy --> Draining : SIGTERM
+Draining --> Stopped : Xong request đang chạy\n(tối đa 30 giây)
 Stopped --> [*]
 @enduml

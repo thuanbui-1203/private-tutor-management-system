@@ -1,55 +1,55 @@
-@startuml 06-sequence-login
-' Sequence diagram - Đăng nhập (Firebase Authentication) và gọi API có xác thực
-' Liên quan: ADR-0004
-title Sequence Diagram - Đăng nhập qua Firebase Auth và gọi API có xác thực
-autonumber
-skinparam responseMessageBelowArrow true
+' Sequence diagram - Đăng nhập (Firebase Authentication) và gọi API có xác thực. Liên quan: ADR-0004.
+' Sequence diagram không dùng Graphviz: mũi tên luôn thẳng.
 
-actor "Giáo viên" as U
-participant "Web App\n(Next.js + Firebase SDK)" as Web
+@startuml 06-sequence-login
+skinparam linetype polyline
+skinparam shadowing false
+skinparam responseMessageBelowArrow true
+title Sequence - Đăng nhập qua Firebase Auth và gọi API có xác thực
+autonumber
+
+actor "Gia sư" as U
+participant "Web TimGiaSu\n(Next.js + Firebase SDK)" as Web
 participant "Firebase\nAuthentication" as FB
 participant "API Gateway" as GW
-participant "Identity Service" as Id
-database "identity_db" as IdDB
-participant "Student Service" as St
+participant "identity-service" as Id
+participant "student-service" as St
 database "student_db" as StDB
 
 == Đăng nhập (không qua backend) ==
-U -> Web : Nhập email + mật khẩu
-Web -> FB : signInWithEmailAndPassword
-alt Sai thông tin / bị chặn do sai nhiều lần / tài khoản bị vô hiệu hóa
+U -> Web : Đăng nhập bằng Google\nhoặc email + mật khẩu đã xác minh
+Web -> FB : signInWithPopup / signInWithEmailAndPassword
+alt Sai thông tin, bị chặn, tài khoản bị vô hiệu hóa
   FB --> Web : lỗi auth/...
   Web --> U : "Sai thông tin đăng nhập"
 else Hợp lệ
-  FB --> Web : ID token (1 giờ) + refresh token\ncustom claims: userId (users.id), role
-  Web -> Web : SDK tự lưu và tự làm mới token
-  Web --> U : Vào Dashboard
+  FB --> Web : ID token (1 giờ) + refresh token\ncustom claim userId (users.id), role
+  Web --> U : Vào trang của vai trò (/tutor)
 end
+
+== Lần đầu: chưa có claim ==
+Web -> GW : POST /api/auth/register (vai trò tự chọn:\nTUTOR, PARENT, STUDENT; không bao giờ STAFF / ADMIN)
+GW -> Id : chuyển nguyên Authorization
+Id -> FB : verifyIdToken + setCustomUserClaims(userId, role)
+Id --> Web : 201, Web làm mới token để có claim
 
 == Gọi API nghiệp vụ ==
-U -> Web : Mở "Danh sách học sinh"
-Web -> Web : getIdToken() (SDK làm mới nếu sắp hết hạn)
+U -> Web : Mở "Học sinh"
 Web -> GW : GET /api/students\nAuthorization: Bearer <ID token>
-GW -> GW : Firebase Admin SDK verifyIdToken(token, checkRevoked)\n(khóa công khai của Google được cache)
-alt Token sai / hết hạn / đã bị thu hồi / thiếu role
-  GW --> Web : 401
-  Web -> Web : Làm mới token hoặc đăng nhập lại
+GW -> GW : verifyIdToken(token, checkRevoked)\nrate limit, xóa X-User-* của client
+alt Token sai, hết hạn, đã thu hồi, thiếu claim
+  GW --> Web : 401 / 403
 else Hợp lệ
-  GW -> St : GET /students\nX-User-Id = claim userId, X-User-Role = role,\nX-Correlation-Id
-  St -> StDB : SELECT * FROM students\nWHERE tutor_id = :userId
+  GW -> St : GET /students\nX-User-Id, X-User-Role = TUTOR, X-Correlation-Id
+  St -> StDB : học sinh mình dạy hoặc đã thêm\n(bảng tutor_students)
   StDB --> St : rows
-  St --> GW : 200 [students]
-  GW --> Web : 200 [students]
-  Web --> U : Hiển thị danh sách
+  St --> GW : 200, không có email học sinh, SĐT / email\nphụ huynh, payerContact, ghi chú (docs/11 §8)
+  GW --> Web : 200
+  GW ->> GW : Access record lên tms.audit
 end
 
-== Admin đổi vai trò / vô hiệu hóa giáo viên ==
-U -> GW : PATCH /api/users/{id}
-GW -> Id : forward
-Id -> IdDB : UPDATE users (role / DISABLED)
-Id -> FB : setCustomUserClaims / updateUser(disabled)\n+ revokeRefreshTokens(uid)
+== Admin vô hiệu hóa gia sư ==
+note over U, Id : Admin gọi PATCH /api/users/{id}; identity hỏi class-service\nlớp còn mở trước (BR-CL-08), rồi vô hiệu hóa
+Id -> FB : updateUser(disabled) + revokeRefreshTokens(uid)
 note right of FB : Token cũ bị từ chối ngay\nnhờ checkRevoked ở gateway
-Id --> GW : 200
-GW --> U : 200
-
 @enduml

@@ -1,0 +1,93 @@
+' Activity diagram - Tuyển dụng gia sư (docs/11 §4, S3). tutor-service giữ máy trạng thái
+' recruitmentRefusal (@tms/contracts); identity-service gửi email khi nhận TutorRecruitmentChanged.
+' Activity diagram không dùng Graphviz: mũi tên luôn thẳng.
+
+@startuml 10-activity-tuyen-dung
+!pragma layout smetana
+skinparam linetype polyline
+skinparam shadowing false
+skinparam ActivityBackgroundColor #F5F9FF
+skinparam ActivityBorderColor #3A6EA5
+title Activity - Tuyển dụng gia sư: CV, phỏng vấn và dạy thử, nhận hoặc từ chối
+
+|Ứng viên|
+start
+:Đăng ký tài khoản vai trò gia sư;
+:Khai hồ sơ: họ tên, SĐT (10 số), tỉnh/thành,
+môn × khối, khu vực, giờ rảnh;
+:Tải CV (PDF / ảnh, ≤ 5 MB) và ít nhất một
+bằng cấp / chứng chỉ / thẻ sinh viên / bảng điểm;
+:Gửi duyệt (POST /tutors/me/submit);
+
+|tutor-service|
+if (Đủ hồ sơ và có CV?) then (có)
+  :Hồ sơ SUBMITTED, tuyển dụng APPLIED;
+  :Outbox TutorRecruitmentChanged (APPLIED);
+else (không)
+  :422 kèm danh sách còn thiếu;
+  stop
+endif
+
+|Admin|
+:Xem CV ở "Duyệt gia sư" (lọc "Chờ duyệt CV");
+note right
+  Giáo vụ xem hồ sơ, duyệt từng minh chứng / môn
+  nhưng không làm các bước tuyển dụng (403)
+end note
+if (CV đạt?) then (đạt)
+  :"Đạt vòng CV" -> CV_PASSED;
+  :Điền một form mời: giờ phỏng vấn, giờ dạy thử,
+  địa điểm (mặc định địa chỉ trung tâm, hoặc link https),
+  môn dạy thử, ghi chú;
+  |tutor-service|
+  :INVITED, phát TutorRecruitmentChanged (kèm lời mời);
+  |identity-service|
+  :Gửi **một** email mời phỏng vấn và dạy thử;
+  |Ứng viên|
+  :Nhận email, xem lịch ở thẻ "Tuyển dụng" trong Hồ sơ;
+  :Đi phỏng vấn và dạy thử;
+  |Admin|
+  :Ghi "Kết quả phỏng vấn" (Đạt / Không đạt + ghi chú);
+  :Ghi "Kết quả dạy thử" (Đạt / Không đạt + ghi chú);
+  if (Cả hai vòng Đạt?) then (có)
+    :"Nhận gia sư" (VERIFY);
+    |tutor-service|
+    :Hồ sơ VERIFIED, tuyển dụng HIRED;
+    :Cấp độ C, mã GS.C.<YY><XXX> gồm
+    (3 số ngẫu nhiên còn trống của năm, UNIQUE,
+    hết 1000 mã -> 409 TUTOR_CODES_EXHAUSTED);
+    :Ghi tutor_code_history (HIRED);
+    :Phát TutorRecruitmentChanged (HIRED, mã),
+    TutorStatusChanged, TutorContactChanged (mã);
+    fork
+      |identity-service|
+      :Email chúc mừng kèm mã GS,
+      nhắc đọc Nội quy;
+    fork again
+      |class-service|
+      :tutor_standings = VERIFIED:
+      được nhận học sinh, lên catalog;
+    end fork
+    |Ứng viên|
+    :Có menu "Nội quy & Quy định"
+    và "Vi phạm của tôi";
+    stop
+  else (không)
+  endif
+else (không đạt)
+endif
+
+|Admin|
+:"Từ chối" kèm lý do (REJECT, ở bất kỳ bước nào trước khi nhận);
+|tutor-service|
+:Hồ sơ REJECTED, tuyển dụng REJECTED;
+|identity-service|
+:Email từ chối kèm lý do;
+stop
+
+legend right
+  Gia sư đã VERIFIED trước S3 được coi là đã nhận
+  (cấp C + mã). Database có CHECK: lời mời đủ hai thời điểm,
+  địa điểm, môn; HIRED sau lời mời phải có hai kết quả Đạt.
+endlegend
+@enduml
