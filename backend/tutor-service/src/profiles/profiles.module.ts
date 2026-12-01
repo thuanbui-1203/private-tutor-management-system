@@ -14,6 +14,8 @@ import { MyProfileController, ReviewController } from './profiles.controller';
 import { ProfilesService } from './profiles.service';
 import { MyViolationsController, ViolationsController } from '../violations/violations.controller';
 import { ViolationsService } from '../violations/violations.service';
+import { UpRankController } from '../uprank/uprank.controller';
+import { UpRankService } from '../uprank/uprank.service';
 
 /** Hourly (docs/11 §5): notes missing 24h after a Session; explanations 3 days overdue. */
 @Injectable()
@@ -48,12 +50,14 @@ class ViolationJobs implements OnApplicationBootstrap, OnApplicationShutdown {
 @Module({
   // LocationsController and DirectoryController first: their literal paths must win over
   // `tutors/:id`.
-  // The violation controllers before ReviewController too: `tutors/violations` is not an id.
+  // The violation and up-rank controllers before ReviewController too: `tutors/violations` and
+  // `tutors/up-rank` are not ids.
   controllers: [
     LocationsController,
     DirectoryController,
     MyViolationsController,
     ViolationsController,
+    UpRankController,
     MyProfileController,
     ReviewController,
   ],
@@ -63,6 +67,7 @@ class ViolationJobs implements OnApplicationBootstrap, OnApplicationShutdown {
     DirectoryConsumers,
     FilesService,
     ViolationsService,
+    UpRankService,
     ViolationJobs,
     // Newest first: new files go to the first one. Add an S3 storage here to move on (docs/07 §5).
     {

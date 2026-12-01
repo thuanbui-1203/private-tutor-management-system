@@ -39,6 +39,7 @@
 // of its accounts is signed up again when its Firebase account is new (a database that outlived
 // its accounts gets them back, with their old data); with a password, a second run only resets the
 // passwords. A run that stopped half-way leaves its part half-made; empty the stack to seed it again.
+import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -1062,6 +1063,62 @@ async function priceList(admin) {
   console.log(`✓ Listed price list: ${PRICES.length} rows (subject × grades × mode)`);
 }
 
+// ------------------------------------------------------------------ the up-rank queue
+/**
+ * docs/11 §6 (S5): Cô Lan is shown as eligible for "Duyệt Up Rank": hired 4 months ago (C → TC
+ * needs 3), five approved ratings of 5 stars (one star-only), no violation. The API never
+ * backdates a hire nor makes months of ratings, so this one step writes to tutor-service's
+ * database through `docker exec <postgres container> psql` (DEMO_PG_CONTAINER, default
+ * tms-local-postgres-1; DEMO_TUTOR_DB, default tutor_db). Without Docker it is skipped with a
+ * note. Safe to run again: it only backdates a C Tutor hired less than 3 months ago, and only adds
+ * ratings while she has fewer than five.
+ */
+async function upRankStory(admin) {
+  const lan = TUTORS.find((t) => t.key === 'lan');
+  const account = (await admin.ok('GET', '/users?role=TUTOR')).find((u) => u.email === lan.email);
+  if (!account) {
+    console.log(`  (up rank: ${lan.email} not found, skipped)`);
+    return;
+  }
+  const id = account.id;
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('unexpected tutor id');
+  const sql = `
+    UPDATE tutor_profiles
+       SET hired_at = now() - interval '4 months', rank_changed_at = now() - interval '4 months'
+     WHERE tutor_id = '${id}' AND rank = 'C'
+       AND COALESCE(rank_changed_at, hired_at, now()) > now() - interval '3 months';
+    INSERT INTO tutor_ratings (rating_id, tutor_id, score, comment, month, approved_at)
+    SELECT gen_random_uuid(), '${id}', 5, c.comment, to_char(now() - c.ago, 'YYYY-MM'), now() - c.ago
+      FROM (VALUES ('Cô dạy dễ hiểu, con tiến bộ rõ'::text, interval '80 days'),
+                   ('Giờ nào cũng đúng giờ, chữa bài kỹ', interval '60 days'),
+                   (NULL, interval '45 days'),
+                   ('Cô nhiệt tình, hay động viên con', interval '30 days'),
+                   ('Phát âm chuẩn, bài tập vừa sức', interval '10 days')) AS c(comment, ago)
+     WHERE (SELECT count(*) FROM tutor_ratings WHERE tutor_id = '${id}') < 5;`;
+  const container = process.env.DEMO_PG_CONTAINER ?? 'tms-local-postgres-1';
+  const db = process.env.DEMO_TUTOR_DB ?? 'tutor_db';
+  try {
+    execFileSync(
+      'docker',
+      [
+        'exec',
+        '-i',
+        container,
+        'sh',
+        '-c',
+        `psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d ${db}`,
+      ],
+      { input: sql, stdio: ['pipe', 'ignore', 'pipe'] },
+    );
+    console.log(`✓ Up rank: ${lan.email} hired 4 months ago, 5 ratings of 5 stars (eligible)`);
+  } catch (err) {
+    const why = err instanceof Error ? err.message.split(/\r?\n/)[0] : String(err);
+    console.log(
+      `  (up rank: could not reach ${container}/${db} with docker exec, skipped: ${why})`,
+    );
+  }
+}
+
 async function main() {
   if (PASSWORD_MODE) pw = passwordSetup();
   try {
@@ -1070,6 +1127,7 @@ async function main() {
     await firstTutors(admin, staff);
     await centreStory(admin, staff);
     await priceList(admin);
+    await upRankStory(admin);
   } finally {
     await retireReviewer();
   }

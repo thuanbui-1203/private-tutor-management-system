@@ -42,6 +42,8 @@ import {
 import type { ClassView, UserView } from '@/lib/types';
 import type { CentreViolation } from '@/lib/violations';
 import { RecordDialog, ViolationTable } from '@/components/violations';
+import { rankStep, UpRankConditions } from '@/components/uprank';
+import type { UpRankRow } from '@/lib/uprank';
 
 const NEXT_RANK: Record<TutorRank, TutorRank | null> = { C: 'TC', TC: 'TT', TT: null };
 const ACCOUNT_STATUS: Record<UserView['status'], [string, string]> = {
@@ -114,6 +116,14 @@ export default function TutorInfoPage() {
         tutorId: id,
       }),
     [id],
+  );
+  // The up-rank conditions (docs/11 §6): Admin only, as the queue is.
+  const upRank = useLoad(
+    () =>
+      isAdmin
+        ? api.get<{ candidate: UpRankRow | null }>(`/tutors/${id}/up-rank`)
+        : Promise.resolve(null),
+    [id, isAdmin],
   );
   const [recording, setRecording] = useState(false);
   const [confirm, setConfirm] = useState<'rank' | 'disable' | null>(null);
@@ -199,6 +209,23 @@ export default function TutorInfoPage() {
               )}
               {p.bio && <Row label="Giới thiệu">{p.bio}</Row>}
             </section>
+
+            {isAdmin && upRank.data?.candidate && (
+              <section className="card stack" aria-label="Điều kiện lên cấp">
+                <div className="row between">
+                  <h2 style={{ margin: 0 }}>
+                    Điều kiện lên cấp ({rankStep(upRank.data.candidate.check)})
+                  </h2>
+                  <Link className="btn secondary small" href="/admin/uprank">
+                    Duyệt Up Rank
+                  </Link>
+                </div>
+                <UpRankConditions
+                  check={upRank.data.candidate.check}
+                  since={upRank.data.candidate.since}
+                />
+              </section>
+            )}
 
             {p.codeHistory && p.codeHistory.length > 0 && (
               <section className="card stack" aria-label="Lịch sử mã">
@@ -412,6 +439,7 @@ export default function TutorInfoPage() {
               reason: reason.trim() || undefined,
             });
             profile.setData(data);
+            upRank.reload();
             setReason('');
             setMessage(
               `Đã nâng lên ${RANK_LABEL[data.rank!]}, mã mới ${data.code}. Đơn giá mới áp dụng từ tháng sau.`,

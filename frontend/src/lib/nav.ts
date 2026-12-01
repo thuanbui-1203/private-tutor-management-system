@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CalendarRange,
   CalendarX,
+  ChevronsUp,
   ClipboardList,
   FileText,
   Gauge,
@@ -126,6 +127,8 @@ export const ADMIN_NAV: NavItem[] = [
   { href: '/admin/disputes', label: 'Phản ánh', icon: MessageSquareWarning, group: CENTRE },
   { href: '/admin/ratings', label: 'Duyệt đánh giá', icon: Star, group: CENTRE },
   VIOLATIONS,
+  // The up-rank queue (docs/11 §6): Admin only, it changes pay.
+  { href: '/admin/uprank', label: 'Duyệt Up Rank', icon: ChevronsUp, group: CENTRE },
   PRICE_LIST,
   { href: '/admin/payroll', label: 'Trả công', icon: Wallet, group: MONEY },
   { href: '/admin/audit', label: 'Nhật ký', icon: History, group: CENTRE },

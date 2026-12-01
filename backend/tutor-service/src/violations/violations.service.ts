@@ -595,8 +595,10 @@ export class ViolationsService {
     const where: Prisma.TutorViolationWhereInput = {
       ...(q.severity && { severity: q.severity as ViolationSeverity }),
       ...(q.status && { status: q.status }),
-      ...(q.tutorId && { tutorId: q.tutorId }),
-      ...(tutorIds && { tutorId: { in: q.tutorId ? [q.tutorId] : tutorIds } }),
+      // A search together with one Tutor: that Tutor only if the search matched them.
+      ...(tutorIds
+        ? { tutorId: { in: q.tutorId ? tutorIds.filter((id) => id === q.tutorId) : tutorIds } }
+        : q.tutorId && { tutorId: q.tutorId }),
     };
     const [rows, alerts] = await Promise.all([
       this.prisma.tutorViolation.findMany({

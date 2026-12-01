@@ -1,6 +1,6 @@
 # 11. Spec cấp độ (rank), mã định danh, tuyển dụng và vi phạm của gia sư
 
-> Trạng thái: chủ dự án chốt ngày 2026-12-01, thay toàn bộ bản nháp trước (13 rank, lên rank sau mỗi 25 buổi tốt). Làm theo 5 giai đoạn S1–S5 ở mục 9; **S1 xong** (mục 10), **S2 xong** (mục 11), **S3 xong** (mục 12), **S4 xong** (mục 13). Nút Vào lớp / Bắt đầu / Kết thúc của gia sư và giờ hủy buổi (PR #109) là dữ liệu gốc để phát hiện bắt đầu muộn, kết thúc sớm.
+> Trạng thái: chủ dự án chốt ngày 2026-12-01, thay toàn bộ bản nháp trước (13 rank, lên rank sau mỗi 25 buổi tốt). Làm theo 5 giai đoạn S1–S5 ở mục 9; **S1 xong** (mục 10), **S2 xong** (mục 11), **S3 xong** (mục 12), **S4 xong** (mục 13), **S5 xong** (mục 14). Nút Vào lớp / Bắt đầu / Kết thúc của gia sư và giờ hủy buổi (PR #109) là dữ liệu gốc để phát hiện bắt đầu muộn, kết thúc sớm.
 >
 > Thuật ngữ chuẩn nằm trong [GLOSSARY.md](../GLOSSARY.md). Mỗi tính năng mới ghi ba ý: **là gì**, **vì sao**, **người dùng được gì**.
 
@@ -69,6 +69,8 @@ Tự xét đủ điều kiện, Admin duyệt:
 
 Duyệt → rank + 1, đổi tiền tố mã, đơn giá mới từ tháng sau.
 
+Cách tính đã chốt khi làm S5 (mục 14): vi phạm "nghỉ có xin phép" lần 1 trong tháng (miễn phí, không phải lỗi) không chặn lên cấp, cảnh cáo 0 VND thì có; bài tập "đã chấm" = không có vi phạm "chưa chấm bài tập" trong khoảng đó; buổi kết thúc chưa quá 24 giờ chưa xét (gia sư còn thời gian điểm danh, ghi nội dung). Nút "Lên rank" tay ở "Xem thông tin" vẫn giữ (Admin nâng tay được, mục 1).
+
 ## 7. Đánh giá
 
 Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: nhận xét không bắt buộc (ví dụ 5 sao, không nhận xét).
@@ -90,7 +92,7 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 | **S2** (xong) | Rank `C` / `TC` / `TT` và tiền công theo giờ; mã `GS` / `HS` (lịch sử mã, điền dữ liệu cũ); giá riêng của lớp ở "Đề xuất gia sư", bỏ đơn giá học thử riêng; trang trả công mới (doanh thu, phần trung tâm); cột "Mã định danh"; "Xem thông tin" gia sư (`/admin/tutors/[id]`) và các vai trò khác, nút "Lên rank" tay |
 | **S3** (xong) | Tuyển dụng: minh chứng `CV`, vòng CV, email mời phỏng vấn + dạy thử, kết quả hai vòng, nhận / từ chối; menu "Nội quy & Quy định" và "Vi phạm của tôi" (trang chờ S4); đánh giá chỉ chấm sao; `GET /billing/payroll/rank-rates` chỉ Admin |
 | **S4** (xong) | Vi phạm: tự phát hiện, ghi tay, giải trình, mức phạt và trừ lương tháng đó, cảnh báo cho thôi việc; menu "Vi phạm của tôi"; chuyển lớp (BR-CL-08); đơn giá riêng của lớp chỉ cho đúng gia sư được đặt giá |
-| S5 | Hàng chờ lên rank tự xét điều kiện, Admin duyệt; nút "Lên rank" ở "Xem thông tin" dùng hàng chờ |
+| **S5** (xong) | Hàng chờ lên rank tự xét điều kiện, Admin duyệt ("Duyệt Up Rank"); điều kiện lên cấp ở "Xem thông tin"; sửa sau rà soát S4 (billing nhận `ClassTutorChanged`, dòng công đi theo gia sư của buổi, tìm kiếm vi phạm của một gia sư) |
 
 ## 10. S1: các tính năng đã làm
 
@@ -279,3 +281,35 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 - **Là gì**: `scripts/seed-demo.mjs` cho Giáo vụ ghi "Bắt đầu muộn" của cô Hạnh (cô đã giải trình, chờ Admin) và "Tự ý nghỉ dạy" của thầy Dũng (chờ giải trình); docs/09 mục 4.3–4.5 có kịch bản demo.
 - **Vì sao**: buổi demo cần thấy cả hai trạng thái.
 - **Người dùng được gì**: làm theo docs/09 là thấy đủ tính năng S4.
+
+## 14. S5: các tính năng đã làm
+
+### 14.1 Hàng chờ lên cấp tự xét điều kiện
+
+- **Là gì**: `upRankEligibility` (hàm thuần trong `@tms/contracts`, có test đơn vị) tính bốn điều kiện của mục 6 cho từng gia sư đã nhận, đang `VERIFIED`, cấp `C` / `TC`, trong khoảng từ lần đổi cấp gần nhất (`rank_changed_at`, hoặc ngày nhận): **thâm niên** (số tháng tròn theo lịch Việt Nam / 3 hoặc 4), **đánh giá** (trung bình và số đánh giá đã duyệt, cần ≥ 4,5 và ≥ 5), **vi phạm** (`blocksUpRank`: mọi vi phạm trừ được chấp nhận giải trình và lần nghỉ có phép miễn phí), **trách nhiệm** (buổi đã kết thúc quá 24 giờ, không hủy / dời: chưa `COMPLETED` = chưa điểm danh, chưa có `notesAt` = chưa ghi nội dung; vi phạm "chưa chấm bài tập" = bài tập chấm trễ). tutor-service gom dữ liệu từ các bản sao nó đã có (`tutor_sessions`, `session_checks`, `tutor_ratings`, `tutor_violations`), không gọi service khác. API: `GET /tutors/up-rank` (người đủ điều kiện trước, tìm ở server), `GET /tutors/{id}/up-rank`, chỉ Admin.
+- **Vì sao**: owner brief 2026-12-01: lên cấp tự xét, Admin duyệt; con số phải giống nhau với mọi gia sư.
+- **Người dùng được gì**: Admin không phải tự đếm tháng, sao hay vi phạm; thấy ngay ai đủ điều kiện và người chưa đủ còn thiếu gì.
+
+### 14.2 Trang "Duyệt Up Rank"
+
+- **Là gì**: `/admin/uprank` (menu Trung tâm, chỉ Admin; Giáo vụ không có vì đây là tiền công). Bộ lọc "Đủ điều kiện / Chưa đủ điều kiện / Tất cả" bên trái, ô tìm kiếm (mã GS, tên, SĐT, email; 300 ms, ở server) bên phải ngoài danh sách. Mỗi gia sư một thẻ: Mã GS, Họ và tên, Cấp độ hiện tại → đề xuất và mã mới, SĐT, Email, bốn điều kiện (Đạt / Chưa đạt kèm số: "Số tháng dạy 4/3", "Vi phạm 0", điểm trung bình, buổi còn thiếu), danh sách nhận xét của phụ huynh / học sinh (sao, tháng, nhận xét hoặc "Chỉ chấm sao"); nút **Xem thông tin** và **Duyệt Up Rank** (chỉ bật khi đủ điều kiện). Duyệt = `POST /tutors/{id}/up-rank`: xét lại điều kiện ngay lúc đó (409 `NOT_ELIGIBLE`), lên một cấp như "Lên rank" (chỉ đổi tiền tố mã, lịch sử mã ghi lý do "Duyệt Up Rank", `TutorRankChanged` → billing trả đơn giá mới từ tháng sau, lớp có đơn giá riêng giữ nguyên). Cấp đã đổi trong lúc đó → 409 `RANK_CHANGED`, nên hai lần duyệt cùng lúc chỉ lên một cấp. Trang "Xem thông tin" của gia sư có thêm mục **Điều kiện lên cấp** (Admin).
+- **Vì sao**: owner brief 2026-12-01 (các cột và hai nút).
+- **Người dùng được gì**: một màn duyệt lên cấp, đủ dữ liệu để quyết định, không lên nhầm hai cấp.
+
+### 14.3 Đánh giá chỉ chấm sao (hoàn tất)
+
+- **Là gì**: S3 đã cho bỏ trống nhận xét (mục 12.5); S5 thêm: màn "Duyệt đánh giá" ghi "Chỉ chấm sao, không có nhận xét." thay vì để trống, danh sách nhận xét ở "Duyệt Up Rank" ghi "Chỉ chấm sao". Đánh giá chỉ chấm sao vẫn tính vào điểm trung bình và số đánh giá của điều kiện lên cấp.
+- **Vì sao**: nhiều phụ huynh chỉ chấm sao; người duyệt cần biết đó là cố ý, không phải lỗi.
+- **Người dùng được gì**: chấm 5 sao một chạm vẫn giúp gia sư lên cấp.
+
+### 14.4 Sửa sau rà soát S4
+
+- **Là gì**: (a) billing-service nhận `ClassTutorChanged`: dòng `fee_policies` đang áp dụng và các dòng sau ghi gia sư mới, nên dòng học phí lập từ nay mang gia sư mới (tháng trước giữ gia sư cũ); (b) `SessionChanged` tới sau khi buổi đã có dòng công `WORK` chưa chi: dòng công chuyển sang gia sư của buổi và tính lại theo đơn giá của người đó (đơn giá riêng của lớp chỉ cho đúng gia sư được đặt giá); (c) `GET /tutors/violations` có cả `q` và `tutorId` thì chỉ trả vi phạm của gia sư đó **khi** tìm kiếm khớp với họ (trước đây bỏ qua `q`). Có test billing và tutor-service.
+- **Vì sao**: rà soát S4 chỉ ra ba chỗ này.
+- **Người dùng được gì**: hóa đơn và tiền công đúng gia sư sau khi chuyển lớp; ô tìm kiếm ở "Xem thông tin" lọc đúng.
+
+### 14.5 Dữ liệu mẫu
+
+- **Là gì**: bước cuối của `scripts/seed-demo.mjs` cho cô Lan (`gv.lan@tms.demo`) đủ điều kiện `C → TC`: lùi ngày nhận 4 tháng và thêm 5 đánh giá 5 sao đã duyệt (một đánh giá chỉ chấm sao). API không cho lùi ngày nhận hay tạo đánh giá của nhiều tháng trước, nên bước này ghi thẳng vào database tutor-service bằng `docker exec <container> psql` (`DEMO_PG_CONTAINER`, mặc định `tms-local-postgres-1`; `DEMO_TUTOR_DB`, mặc định `tutor_db`); không có Docker thì bỏ qua và in ghi chú. Chạy lại an toàn. Kịch bản demo ở docs/09 mục 4.5.
+- **Vì sao**: buổi demo cần một gia sư đủ điều kiện ngay sau khi seed.
+- **Người dùng được gì**: mở "Duyệt Up Rank" là có người để duyệt.

@@ -636,7 +636,7 @@ export const EVENT_CATALOG = {
   ClassTutorChanged: define({
     routingKey: 'class.tutor-changed',
     producer: 'class',
-    consumers: ['schedule', 'academic'],
+    consumers: ['schedule', 'academic', 'billing'],
     data: z
       .object({ classId: Id, fromTutorId: Id, toTutorId: Id, changedBy: Id })
       .refine((d) => d.fromTutorId !== d.toTutorId, {

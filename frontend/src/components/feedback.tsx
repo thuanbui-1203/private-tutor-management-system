@@ -562,7 +562,7 @@ function RatingItem({ r, onDone }: { r: TutorRatingView; onDone: () => void }) {
         <b>{stars(r.score)}</b> ({r.score}/5) · tháng {r.month.slice(5)}/{r.month.slice(0, 4)} · từ{' '}
         {r.studentName ?? 'học sinh'}
       </p>
-      {r.comment && <p>“{r.comment}”</p>}
+      {r.comment ? <p>“{r.comment}”</p> : <p className="hint">Chỉ chấm sao, không có nhận xét.</p>}
       <div className="row">
         <ActionButton onClick={act('approve')}>Duyệt, công khai</ActionButton>
         <ActionButton variant="secondary" onClick={act('reject')}>
