@@ -156,19 +156,21 @@ model Material {
 }
 
 model Assignment {
-  id           String       @id @default(uuid()) @db.Uuid
-  classId      String       @map("class_id") @db.Uuid
-  sessionId    String?      @map("session_id") @db.Uuid
-  title        String       @db.VarChar(200)
-  instructions String       @db.VarChar(5000)
-  dueAt        DateTime     @map("due_at") @db.Timestamptz(6)
+  id               String       @id @default(uuid()) @db.Uuid
+  classId          String       @map("class_id") @db.Uuid
+  sessionId        String?      @map("session_id") @db.Uuid
+  title            String       @db.VarChar(200)
+  instructions     String       @db.VarChar(5000)
+  dueAt            DateTime     @map("due_at") @db.Timestamptz(6)
   /// After dueAt: false = no submission accepted, true = accepted as LATE.
-  allowLate    Boolean      @default(false) @map("allow_late")
-  maxScore     Int          @default(10) @map("max_score") @db.SmallInt
-  createdBy    String       @map("created_by") @db.Uuid
-  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
-  submissions  Submission[]
+  allowLate        Boolean      @default(false) @map("allow_late")
+  maxScore         Int          @default(10) @map("max_score") @db.SmallInt
+  /// When HomeworkGradingOverdue was published for it (docs/11 §5): once per homework.
+  gradingOverdueAt DateTime?    @map("grading_overdue_at") @db.Timestamptz(6)
+  createdBy        String       @map("created_by") @db.Uuid
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  submissions      Submission[]
 
   @@index([classId, dueAt])
   @@map("assignments")
@@ -184,25 +186,25 @@ enum SubmissionStatus {
 
 /// One Student's work on one Assignment: text and / or up to 5 files, then the grade.
 model Submission {
-  id            String           @id @default(uuid()) @db.Uuid
-  assignmentId  String           @map("assignment_id") @db.Uuid
-  assignment    Assignment       @relation(fields: [assignmentId], references: [id])
-  studentId     String           @map("student_id") @db.Uuid
-  text          String?          @db.VarChar(10000)
-  status        SubmissionStatus
+  id           String           @id @default(uuid()) @db.Uuid
+  assignmentId String           @map("assignment_id") @db.Uuid
+  assignment   Assignment       @relation(fields: [assignmentId], references: [id])
+  studentId    String           @map("student_id") @db.Uuid
+  text         String?          @db.VarChar(10000)
+  status       SubmissionStatus
   /// The first submission was in time: the on-time rate never changes with a redo.
-  onTime        Boolean          @map("on_time")
-  attempts      Int              @default(1) @db.SmallInt
-  submittedAt   DateTime         @map("submitted_at") @db.Timestamptz(6)
+  onTime       Boolean          @map("on_time")
+  attempts     Int              @default(1) @db.SmallInt
+  submittedAt  DateTime         @map("submitted_at") @db.Timestamptz(6)
   /// The account that submitted: the Student, or a Parent ("Xem như con", then also `actedBy`).
-  submittedBy   String           @map("submitted_by") @db.Uuid
-  actedBy       String?          @map("acted_by") @db.Uuid
-  score         Decimal?         @db.Decimal(5, 2)
-  comment       String?          @db.VarChar(4000)
-  gradedBy      String?          @map("graded_by") @db.Uuid
-  gradedAt      DateTime?        @map("graded_at") @db.Timestamptz(6)
-  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  submittedBy  String           @map("submitted_by") @db.Uuid
+  actedBy      String?          @map("acted_by") @db.Uuid
+  score        Decimal?         @db.Decimal(5, 2)
+  comment      String?          @db.VarChar(4000)
+  gradedBy     String?          @map("graded_by") @db.Uuid
+  gradedAt     DateTime?        @map("graded_at") @db.Timestamptz(6)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([assignmentId, studentId])
   @@index([studentId])

@@ -97,6 +97,14 @@ const PRICE_LIST: NavItem = {
   group: CENTRE,
 };
 
+/** "Quản lý vi phạm" (docs/11 §5): Staff record and list, only the Admin decides. */
+const VIOLATIONS: NavItem = {
+  href: '/admin/violations',
+  label: 'Quản lý vi phạm',
+  icon: ShieldAlert,
+  group: CENTRE,
+};
+
 /** A Staff member's or Admin's own name, phone and province (docs/11 S1). */
 const CONTACT_CARD: NavItem = {
   href: '/admin/account',
@@ -117,6 +125,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: '/admin/requests', label: 'Yêu cầu học', icon: ClipboardList, group: CENTRE },
   { href: '/admin/disputes', label: 'Phản ánh', icon: MessageSquareWarning, group: CENTRE },
   { href: '/admin/ratings', label: 'Duyệt đánh giá', icon: Star, group: CENTRE },
+  VIOLATIONS,
   PRICE_LIST,
   { href: '/admin/payroll', label: 'Trả công', icon: Wallet, group: MONEY },
   { href: '/admin/audit', label: 'Nhật ký', icon: History, group: CENTRE },
@@ -138,6 +147,7 @@ export const STAFF_NAV: NavItem[] = [
   { href: '/admin/ratings', label: 'Duyệt đánh giá', icon: Star, group: CENTRE },
   { href: '/admin/tutors', label: 'Duyệt gia sư', icon: BadgeCheck, group: CENTRE },
   { href: '/admin/users', label: 'Người dùng', icon: UserCog, group: CENTRE },
+  VIOLATIONS,
   PRICE_LIST,
   { href: '/tutor/students', label: 'Học sinh', icon: Users, group: CLASSES },
   { href: '/tutor/classes', label: 'Lớp học', icon: BookOpen, group: CLASSES },

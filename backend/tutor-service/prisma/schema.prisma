@@ -95,37 +95,37 @@ enum AreaKind {
 
 /// One per Tutor (`tutorId` = Identity users.id), created at the first visit.
 model TutorProfile {
-  tutorId             String         @id @map("tutor_id") @db.Uuid
+  tutorId             String             @id @map("tutor_id") @db.Uuid
   kind                TutorKind?
-  displayName         String?        @map("display_name") @db.VarChar(100)
-  bio                 String?        @db.VarChar(2000)
+  displayName         String?            @map("display_name") @db.VarChar(100)
+  bio                 String?            @db.VarChar(2000)
   /// University or school the Tutor studies or studied at, or teaches at.
-  school              String?        @db.VarChar(200)
+  school              String?            @db.VarChar(200)
   /// ISO 3166-1 alpha-2 of the school.
-  schoolCountry       String?        @map("school_country") @db.Char(2)
+  schoolCountry       String?            @map("school_country") @db.Char(2)
   /// TEACHER (BR-TU-03): told the principal, and teaches none of their own assigned pupils.
-  reportedToPrincipal Boolean        @default(false) @map("reported_to_principal")
-  noOwnPupils         Boolean        @default(false) @map("no_own_pupils")
-  gpa                 Decimal?       @db.Decimal(4, 2)
-  gpaScale            Decimal?       @map("gpa_scale") @db.Decimal(4, 2)
-  transcriptPublic    Boolean        @default(false) @map("transcript_public")
+  reportedToPrincipal Boolean            @default(false) @map("reported_to_principal")
+  noOwnPupils         Boolean            @default(false) @map("no_own_pupils")
+  gpa                 Decimal?           @db.Decimal(4, 2)
+  gpaScale            Decimal?           @map("gpa_scale") @db.Decimal(4, 2)
+  transcriptPublic    Boolean            @default(false) @map("transcript_public")
   /// Vietnamese mobile, 10 digits: required to submit (docs/11 S1). Never in the directory.
-  phone               String?        @db.VarChar(10)
+  phone               String?            @db.VarChar(10)
   /// Province the Tutor lives in (2025 codes): required to submit (docs/11 S1).
-  provinceCode        Int?           @map("province_code") @db.SmallInt
-  status              ProfileStatus  @default(DRAFT)
+  provinceCode        Int?               @map("province_code") @db.SmallInt
+  status              ProfileStatus      @default(DRAFT)
   /// Rank once hired (docs/11 §1): C at hire, raised only by an Admin, never lowered.
   rank                TutorRank?
   /// `YYXXX` of the code `GS.<rank>.<YYXXX>` (docs/11 §2): set once at hire, kept on a rank up.
-  codeNumber          String?        @unique @map("code_number") @db.Char(5)
+  codeNumber          String?            @unique @map("code_number") @db.Char(5)
   /// When the Tutor was hired (first VERIFY; the verification date for Tutors verified before S2).
-  hiredAt             DateTime?      @map("hired_at") @db.Timestamptz(6)
+  hiredAt             DateTime?          @map("hired_at") @db.Timestamptz(6)
   /// The last rank change (or the hire): seniority for the next rank counts from it (docs/11 §6).
-  rankChangedAt       DateTime?      @map("rank_changed_at") @db.Timestamptz(6)
-  submittedAt         DateTime?      @map("submitted_at") @db.Timestamptz(6)
-  verifiedAt          DateTime?      @map("verified_at") @db.Timestamptz(6)
-  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  rankChangedAt       DateTime?          @map("rank_changed_at") @db.Timestamptz(6)
+  submittedAt         DateTime?          @map("submitted_at") @db.Timestamptz(6)
+  verifiedAt          DateTime?          @map("verified_at") @db.Timestamptz(6)
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   credentials         Credential[]
   subjects            TutorSubject[]
   areas               ServiceArea[]
@@ -331,18 +331,18 @@ enum CodeChange {
 
 /// Every code a Tutor has had (docs/11 §2), insert-only: the first at hire, one per rank up.
 model TutorCodeHistory {
-  id            String       @id @default(uuid()) @db.Uuid
-  tutorId       String       @map("tutor_id") @db.Uuid
-  profile       TutorProfile @relation(fields: [tutorId], references: [tutorId])
-  code          String       @db.VarChar(12)
-  rank          TutorRank
-  change        CodeChange
+  id        String       @id @default(uuid()) @db.Uuid
+  tutorId   String       @map("tutor_id") @db.Uuid
+  profile   TutorProfile @relation(fields: [tutorId], references: [tutorId])
+  code      String       @db.VarChar(12)
+  rank      TutorRank
+  change    CodeChange
   /// The month the rank's pay applies from (YYYY-MM): the month after a rank up.
-  payFrom       String       @map("pay_from") @db.Char(7)
+  payFrom   String       @map("pay_from") @db.Char(7)
   /// The Admin who decided; null for the backfill.
-  changedBy     String?      @map("changed_by") @db.Uuid
-  reason        String?      @db.VarChar(500)
-  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  changedBy String?      @map("changed_by") @db.Uuid
+  reason    String?      @db.VarChar(500)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([tutorId, createdAt])
   @@map("tutor_code_history")
@@ -396,4 +396,105 @@ model Recruitment {
 
   @@index([stage])
   @@map("recruitments")
+}
+
+/// docs/11 §5 (S4): the kinds of violation, their weight and where each stands.
+enum ViolationType {
+  LATE_START
+  EARLY_END
+  NOTES_MISSING
+  HOMEWORK_UNGRADED
+  LATE_CANCEL
+  PAID_LEAVE
+  UNEXCUSED_ABSENCE
+  ATTITUDE
+  ABANDON_CLASS
+  QUIT
+}
+
+enum ViolationSeverity {
+  LIGHT
+  LEAVE
+  HEAVY
+}
+
+enum ViolationStatus {
+  AWAITING_EXPLANATION
+  PENDING_REVIEW
+  ACCEPTED
+  REJECTED
+  AUTO_PENALIZED
+}
+
+enum ViolationOutcome {
+  NONE
+  WARNING
+  FINE
+  DISMISSAL
+  ADMIN_DECIDES
+}
+
+enum DismissalDecision {
+  DISMISSED
+  KEPT
+}
+
+/// One violation of a hired Tutor (docs/11 §5). `occurrence` is fixed when it is recorded: the
+/// violations of the same type before it that were not ACCEPTED, plus one (PAID_LEAVE: within its
+/// month). `penalty` is taken from the pay of `period` once it is REJECTED or AUTO_PENALIZED
+/// (TutorPenaltyApplied). A DISMISSAL / ADMIN_DECIDES outcome raises an alert until the Admin
+/// decides (`dismissal`); nothing is disabled automatically.
+model TutorViolation {
+  id             String             @id @default(uuid()) @db.Uuid
+  tutorId        String             @map("tutor_id") @db.Uuid
+  type           ViolationType
+  severity       ViolationSeverity
+  occurrence     Int                @db.SmallInt
+  outcome        ViolationOutcome
+  penalty        Int
+  status         ViolationStatus    @default(AWAITING_EXPLANATION)
+  /// When it happened, and its local month (YYYY-MM): the payroll it is taken from.
+  occurredAt     DateTime           @map("occurred_at") @db.Timestamptz(6)
+  period         String             @db.Char(7)
+  sessionId      String?            @map("session_id") @db.Uuid
+  classId        String?            @map("class_id") @db.Uuid
+  /// What happened, in Vietnamese (e.g. "Bắt đầu muộn 22 phút").
+  detail         String             @db.VarChar(500)
+  /// Auto-detected: `<TYPE>:<source id>`, unique, so a replayed event never records it twice.
+  sourceKey      String?            @unique @map("source_key") @db.VarChar(100)
+  /// Null when detected by the system; otherwise the Staff member or Admin who recorded it.
+  recordedBy     String?            @map("recorded_by") @db.Uuid
+  recordedByRole String?            @map("recorded_by_role") @db.VarChar(10)
+  /// The Tutor may explain until this moment (created + 3 days).
+  explainBy      DateTime           @map("explain_by") @db.Timestamptz(6)
+  explanation    String?            @db.VarChar(1000)
+  explainedAt    DateTime?          @map("explained_at") @db.Timestamptz(6)
+  decidedBy      String?            @map("decided_by") @db.Uuid
+  decidedAt      DateTime?          @map("decided_at") @db.Timestamptz(6)
+  decisionNote   String?            @map("decision_note") @db.VarChar(500)
+  penaltyAt      DateTime?          @map("penalty_at") @db.Timestamptz(6)
+  dismissal      DismissalDecision?
+  dismissalBy    String?            @map("dismissal_by") @db.Uuid
+  dismissalAt    DateTime?          @map("dismissal_at") @db.Timestamptz(6)
+  dismissalNote  String?            @map("dismissal_note") @db.VarChar(500)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([tutorId, type, occurredAt])
+  @@index([status, explainBy])
+  @@index([createdAt])
+  @@map("tutor_violations")
+}
+
+/// Session facts that only violation detection needs (docs/11 §5), from SessionChanged.
+model SessionCheck {
+  sessionId       String    @id @map("session_id") @db.Uuid
+  cancelledAt     DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledByRole String?   @map("cancelled_by_role") @db.VarChar(10)
+  startedAt       DateTime? @map("started_at") @db.Timestamptz(6)
+  endedAt         DateTime? @map("ended_at") @db.Timestamptz(6)
+  notesAt         DateTime? @map("notes_at") @db.Timestamptz(6)
+  changedAt       DateTime  @map("changed_at") @db.Timestamptz(6)
+
+  @@map("session_checks")
 }

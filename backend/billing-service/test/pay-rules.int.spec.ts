@@ -167,12 +167,13 @@ describe('Billing: charges and pay at the edges of docs/08 C3–C6', () => {
   /** What the AttendanceRecorded / AttendanceCorrected consumer does; Sessions last 1 hour. */
   const attend = (s: S, studentId: string, status: AttendanceStatus) =>
     prisma().$transaction(async (tx) => {
+      const policy = await tx.feePolicy.findFirst({ where: { classId: s.classId } });
       await app.get(WorkService).onSessionTimes(tx, {
         occurredAt: '2026-01-01T00:00:00.000Z',
         data: {
           sessionId: s.sessionId,
           classId: s.classId,
-          tutorId: randomUUID(),
+          tutorId: policy!.tutorId,
           startAt: `${s.date}T03:00:00.000Z`,
           endAt: `${s.date}T04:00:00.000Z`,
           status: 'COMPLETED',

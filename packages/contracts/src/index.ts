@@ -7,3 +7,4 @@ export * from './audit';
 export * from './provinces';
 export * from './rank';
 export * from './recruitment';
+export * from './violations';

@@ -220,6 +220,41 @@ describe('Class: Classes and fee policy (#11)', () => {
     });
   });
 
+  it('the Admin moves an open class to another VERIFIED Tutor (BR-CL-08, docs/11 §5)', async () => {
+    const t = as('TUTOR');
+    const { body: cls } = await create(group, t).expect(201);
+    const next = randomUUID();
+    const admin = as('ADMIN');
+    // Staff and Tutors cannot; the new Tutor must be VERIFIED.
+    await http()
+      .post(`/classes/${cls.id}/transfer`)
+      .set(as('STAFF'))
+      .send({ tutorId: next })
+      .expect(403);
+    await http().post(`/classes/${cls.id}/transfer`).set(admin).send({ tutorId: next }).expect(422);
+    await env.db.query(
+      `INSERT INTO tutor_standings (tutor_id, status, changed_at) VALUES ($1, 'VERIFIED', now())`,
+      [next],
+    );
+    const { body } = await http()
+      .post(`/classes/${cls.id}/transfer`)
+      .set(admin)
+      .send({ tutorId: next })
+      .expect(200);
+    expect(body.tutorId).toBe(next);
+    expect((await events(cls.id, 'ClassTutorChanged')).map((e) => e.data)).toEqual([
+      {
+        classId: cls.id,
+        fromTutorId: t['x-user-id'],
+        toTutorId: next,
+        changedBy: admin['x-user-id'],
+      },
+    ]);
+    // The old Tutor no longer has it open (identity-service may disable them now).
+    const res = await http().get(`/internal/tutors/${t['x-user-id']}/open-classes`).expect(200);
+    expect(res.body.classIds).toEqual([]);
+  });
+
   it('serves a Class and who joined it on /internal for academic-service (docs/08 §5.1)', async () => {
     const { body: c } = await create().expect(201);
     for (const status of ['ACTIVE', 'AWAITING_PAYMENT', 'WITHDRAWN', 'PENDING', 'REJECTED']) {

@@ -26,6 +26,7 @@ export class RosterService implements OnModuleInit {
     await this.messaging.subscribe('ClassCreated', (e, tx) => this.onClass(e, tx));
     await this.messaging.subscribe('ClassUpdated', (e, tx) => this.onClass(e, tx));
     await this.messaging.subscribe('ClassClosed', (e, tx) => this.onClassClosed(e, tx));
+    await this.messaging.subscribe('ClassTutorChanged', (e, tx) => this.onTutorChanged(e, tx));
     await this.messaging.subscribe('StudentEnrolled', (e, tx) => this.onEnrolled(e, tx));
     await this.messaging.subscribe('StudentWithdrawn', (e, tx) => this.onWithdrawn(e, tx));
   }
@@ -38,6 +39,33 @@ export class RosterService implements OnModuleInit {
       create: { classId, tutorId, kind: kind ?? 'REGULAR' },
       update: { tutorId, ...(kind && { kind }) },
     });
+  }
+
+  /**
+   * BR-CL-08 (docs/11 �5): the Class moved to another Tutor. Its open Schedules and the Sessions
+   * not started yet go to the new Tutor (each publishes SessionChanged, so billing pays each
+   * Session's own Tutor); Sessions already taught, running or closed stay with the old one.
+   */
+  async onTutorChanged(
+    event: EventEnvelope<'ClassTutorChanged'>,
+    tx: SqlExecutor,
+    now = new Date(),
+  ) {
+    const t = asTx(tx);
+    const { classId, toTutorId } = event.data;
+    await t.classView.updateMany({ where: { classId }, data: { tutorId: toTutorId } });
+    await t.schedule.updateMany({
+      where: { classId, endedAt: null },
+      data: { tutorId: toTutorId },
+    });
+    const future = await t.session.findMany({
+      where: { classId, status: 'SCHEDULED', startsAt: { gt: now }, tutorId: { not: toTutorId } },
+    });
+    for (const s of future) {
+      const moved = await t.session.update({ where: { id: s.id }, data: { tutorId: toTutorId } });
+      await this.schedules.publishChanged(t, moved);
+    }
+    this.logger.log(`class ${classId}: ${future.length} future session(s) moved to ${toTutorId}`);
   }
 
   /** BR-CL-05: future Sessions are cancelled and the Class's Schedules end. */

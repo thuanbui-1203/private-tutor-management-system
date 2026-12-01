@@ -598,6 +598,31 @@ describe('Schedule: Session lifecycle, cancellations and Makeup sessions (#14)',
         cancelled_by: staff['x-user-id'],
         cancelled_by_role: 'STAFF',
       });
+      // tutor-service tells a leave from a late cancel with these (docs/11 §5).
+      const changed = await events('SessionChanged', 'sessionId', a);
+      expect(changed.at(-1)).toMatchObject({ status: 'CANCELLED', cancelledByRole: 'TUTOR' });
+      expect(changed.at(-1).cancelledAt).toBe(new Date(r.cancelled_at).toISOString());
+    });
+
+    it('ClassTutorChanged moves future Sessions to the new Tutor, not taught ones (BR-CL-08)', async () => {
+      const classId = await knownClass();
+      const past = await sessionAt(classId, new Date(Date.now() - 5 * HOUR));
+      const next = await sessionAt(classId, new Date(Date.now() + 30 * HOUR));
+      const newTutor = randomUUID();
+      await deliver(
+        'ClassTutorChanged',
+        { classId, fromTutorId: tutor['x-user-id'], toTutorId: newTutor, changedBy: randomUUID() },
+        (e, tx) => app.get(RosterService).onTutorChanged(e, tx),
+      );
+      const { rows } = await env.db.query(
+        `SELECT id::text, tutor_id::text FROM sessions WHERE id = ANY($1::uuid[])`,
+        [[past, next]],
+      );
+      const byId = new Map(rows.map((x) => [x.id, x.tutor_id]));
+      expect(byId.get(past)).toBe(tutor['x-user-id']);
+      expect(byId.get(next)).toBe(newTutor);
+      const changed = await events('SessionChanged', 'sessionId', next);
+      expect(changed.at(-1)).toMatchObject({ tutorId: newTutor });
     });
   });
 });

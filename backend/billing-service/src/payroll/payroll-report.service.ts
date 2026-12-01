@@ -37,7 +37,12 @@ export class PayrollReportService {
   ) {}
 
   async byClass(period: string) {
-    const items = await this.prisma.workItem.findMany({ where: { period } });
+    // Fines (docs/11 §5) are the Tutor's, not a Class's cost: shown apart, in the totals.
+    const all = await this.prisma.workItem.findMany({ where: { period } });
+    const items = all.filter((i) => i.kind !== 'PENALTY');
+    const penalties = all
+      .filter((i) => i.kind === 'PENALTY')
+      .reduce((n, i) => n + (i.amount ?? 0), 0);
     // Fees of the month per Class: the lines of invoices issued to the family (not DRAFT, not
     // VOID), and the part of each line paid, in proportion to what its invoice received.
     const revenue = await this.prisma.$queryRawUnsafe<
@@ -107,6 +112,8 @@ export class PayrollReportService {
         revenueIssued: total('revenueIssued'),
         revenueReceived: total('revenueReceived'),
         centreShare: total('centreShare'),
+        /** Fines taken from the Tutors' pay this month, negative. */
+        penalties,
       },
     };
   }

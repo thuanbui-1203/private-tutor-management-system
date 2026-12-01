@@ -367,40 +367,44 @@ model SessionReview {
   @@map("session_reviews")
 }
 
+/// PENALTY (docs/11 §5): a violation's fine, negative, `sessionId` = the violation's id.
 enum WorkItemKind {
   WORK
   ADJUSTMENT
+  PENALTY
 }
 
 /// Pay for one taught Session, or a correction of it after it entered a run (never edited then).
 model WorkItem {
-  id        String       @id @default(uuid()) @db.Uuid
-  kind      WorkItemKind
-  sessionId String       @map("session_id") @db.Uuid
-  classId   String       @map("class_id") @db.Uuid
-  tutorId   String       @map("tutor_id") @db.Uuid
-  date      DateTime     @db.Date
-  period    String       @db.Char(7)
+  id         String       @id @default(uuid()) @db.Uuid
+  kind       WorkItemKind
+  sessionId  String       @map("session_id") @db.Uuid
+  classId    String       @map("class_id") @db.Uuid
+  tutorId    String       @map("tutor_id") @db.Uuid
+  date       DateTime     @db.Date
+  period     String       @db.Char(7)
   /// Someone was PRESENT or LATE. False = the Session is not paid.
-  attended  Boolean
+  attended   Boolean
   /// `hourly` (docs/11 §1, S2): VND per hour, from the rank or the Class's override. Otherwise
   /// (work from before S2) VND per Session; null when it had none yet.
-  rate      Int?
+  rate       Int?
   /// rate × minutes / 60 when attended (hourly), rate per Session (legacy), 0 when nobody came,
   /// null while the rate or the Session's length is unknown; the difference on an ADJUSTMENT.
-  amount    Int?
+  amount     Int?
   /// Paid by the hour of SCHEDULED teaching (docs/11 §1). False only for work from before S2.
-  hourly    Boolean      @default(false)
+  hourly     Boolean      @default(false)
   /// The Session's scheduled length (end − start), from SessionChanged; null until known.
-  minutes   Int?
+  minutes    Int?
   /// Where `rate` comes from: RANK, or OVERRIDE (the Admin's rate of this Class).
-  rateSource String?     @map("rate_source") @db.VarChar(10)
+  rateSource String?      @map("rate_source") @db.VarChar(10)
   /// The Tutor's rank in the month of the Session (C, TC, TT), when the rate is the rank's.
-  rank      String?      @db.VarChar(2)
-  payoutId  String?      @map("payout_id") @db.Uuid
-  payout    Payout?      @relation(fields: [payoutId], references: [id])
-  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  rank       String?      @db.VarChar(2)
+  /// PENALTY: what it is for (e.g. "Bắt đầu muộn, lần 2").
+  note       String?      @db.VarChar(200)
+  payoutId   String?      @map("payout_id") @db.Uuid
+  payout     Payout?      @relation(fields: [payoutId], references: [id])
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([sessionId])
   @@index([classId, period])
@@ -541,6 +545,8 @@ model ClassPayOverride {
 model SessionTime {
   sessionId String   @id @map("session_id") @db.Uuid
   classId   String   @map("class_id") @db.Uuid
+  /// The Session's own Tutor (a Class may move to another one, BR-CL-08); null before S4.
+  tutorId   String?  @map("tutor_id") @db.Uuid
   startsAt  DateTime @map("starts_at") @db.Timestamptz(6)
   endsAt    DateTime @map("ends_at") @db.Timestamptz(6)
   /// When the event happened: an older event arriving late never overwrites a newer one.

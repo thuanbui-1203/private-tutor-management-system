@@ -36,6 +36,16 @@ export class CopiesService implements OnModuleInit {
         )
         .then(() => undefined),
     );
+    // BR-CL-08: the classroom follows the Class to its new Tutor.
+    await this.messaging.subscribe('ClassTutorChanged', (e, tx) =>
+      tx
+        .$executeRawUnsafe(
+          `UPDATE academic_classes SET tutor_id = $2::uuid WHERE class_id = $1::uuid`,
+          e.data.classId,
+          e.data.toTutorId,
+        )
+        .then(() => undefined),
+    );
     await this.messaging.subscribe('StudentEnrolled', (e, tx) => this.onEnrolled(e, tx));
     await this.messaging.subscribe('StudentWithdrawn', (e, tx) => this.onWithdrawn(e, tx));
     await this.messaging.subscribe('SessionChanged', (e, tx) => this.onSessionChanged(e, tx));

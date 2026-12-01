@@ -1,6 +1,6 @@
 # 11. Spec cấp độ (rank), mã định danh, tuyển dụng và vi phạm của gia sư
 
-> Trạng thái: chủ dự án chốt ngày 2026-12-01, thay toàn bộ bản nháp trước (13 rank, lên rank sau mỗi 25 buổi tốt). Làm theo 5 giai đoạn S1–S5 ở mục 9; **S1 xong** (mục 10), **S2 xong** (mục 11), **S3 xong** (mục 12). Nút Vào lớp / Bắt đầu / Kết thúc của gia sư và giờ hủy buổi (PR #109) là dữ liệu gốc để phát hiện bắt đầu muộn, kết thúc sớm.
+> Trạng thái: chủ dự án chốt ngày 2026-12-01, thay toàn bộ bản nháp trước (13 rank, lên rank sau mỗi 25 buổi tốt). Làm theo 5 giai đoạn S1–S5 ở mục 9; **S1 xong** (mục 10), **S2 xong** (mục 11), **S3 xong** (mục 12), **S4 xong** (mục 13). Nút Vào lớp / Bắt đầu / Kết thúc của gia sư và giờ hủy buổi (PR #109) là dữ liệu gốc để phát hiện bắt đầu muộn, kết thúc sớm.
 >
 > Thuật ngữ chuẩn nằm trong [GLOSSARY.md](../GLOSSARY.md). Mỗi tính năng mới ghi ba ý: **là gì**, **vì sao**, **người dùng được gì**.
 
@@ -56,6 +56,7 @@ Máy trạng thái: `APPLIED` (Chờ duyệt CV) → `CV_PASSED` → `INVITED` �
 
 - Tiền phạt trừ vào lương **của tháng đó** khi Admin bác giải trình hoặc quá 3 ngày không có giải trình.
 - Chạm mức cho thôi việc → cảnh báo nổi bật; Admin xác nhận vô hiệu hóa và chuyển các lớp đang mở (BR-CL-08); không bao giờ tự động.
+- Cách đếm đã chốt khi làm S4 (mục 13): "lần" được tính **lúc ghi nhận** và giữ nguyên; vi phạm được Admin chấp nhận giải trình không tính vào các lần sau; vi phạm chỉ ghi cho gia sư **đã được nhận**; chỉ gia sư tự hủy buổi mới là nghỉ (Giáo vụ hủy hộ gia đình thì không).
 
 ## 6. Hàng chờ lên rank
 
@@ -88,7 +89,7 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 | **S1** (xong) | Sửa "Tải tệp"; định dạng tiền + `CurrencyInput`; đổi "Giáo viên" → "Gia sư"; SĐT + tỉnh / thành; tìm kiếm và cột mới ở các danh sách Admin; bỏ liên hệ gia đình khỏi API của gia sư; tài liệu này |
 | **S2** (xong) | Rank `C` / `TC` / `TT` và tiền công theo giờ; mã `GS` / `HS` (lịch sử mã, điền dữ liệu cũ); giá riêng của lớp ở "Đề xuất gia sư", bỏ đơn giá học thử riêng; trang trả công mới (doanh thu, phần trung tâm); cột "Mã định danh"; "Xem thông tin" gia sư (`/admin/tutors/[id]`) và các vai trò khác, nút "Lên rank" tay |
 | **S3** (xong) | Tuyển dụng: minh chứng `CV`, vòng CV, email mời phỏng vấn + dạy thử, kết quả hai vòng, nhận / từ chối; menu "Nội quy & Quy định" và "Vi phạm của tôi" (trang chờ S4); đánh giá chỉ chấm sao; `GET /billing/payroll/rank-rates` chỉ Admin |
-| S4 | Vi phạm: tự phát hiện, ghi tay, giải trình, mức phạt và trừ lương tháng đó, cảnh báo cho thôi việc; menu "Vi phạm của tôi" |
+| **S4** (xong) | Vi phạm: tự phát hiện, ghi tay, giải trình, mức phạt và trừ lương tháng đó, cảnh báo cho thôi việc; menu "Vi phạm của tôi"; chuyển lớp (BR-CL-08); đơn giá riêng của lớp chỉ cho đúng gia sư được đặt giá |
 | S5 | Hàng chờ lên rank tự xét điều kiện, Admin duyệt; nút "Lên rank" ở "Xem thông tin" dùng hàng chờ |
 
 ## 10. S1: các tính năng đã làm
@@ -222,3 +223,59 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 - **Là gì**: `scripts/seed-demo.mjs` nộp CV cho mọi gia sư, đi đủ vòng CV → mời → hai kết quả Đạt → nhận cho các gia sư đã dạy; cô Ngọc dừng ở bước **đã mời phỏng vấn và dạy thử** (Admin ghi kết quả và nhận / từ chối khi demo, docs/09 mục 4.5).
 - **Vì sao**: buổi demo cần thấy một ứng viên đang giữa quy trình.
 - **Người dùng được gì**: làm theo docs/09 là thấy đủ các tính năng S3, kể cả email trong Mailpit.
+
+## 13. S4: các tính năng đã làm
+
+### 13.1 Vi phạm: dữ liệu và cách đếm
+
+- **Là gì**: bảng `tutor_violations` của tutor-service: loại (10 loại, `ViolationType` trong `@tms/contracts`), mức độ (`LIGHT` nhẹ, `LEAVE` nghỉ có phép, `HEAVY` nặng), lần, hình thức (`NONE`, `WARNING` cảnh cáo, `FINE` phạt tiền, `DISMISSAL` cho thôi việc, `ADMIN_DECIDES` nặng: Admin quyết định), tiền phạt, trạng thái (Chờ giải trình / Chờ duyệt / Đã chấp nhận / Không chấp nhận / Tự động trừ), tháng của vi phạm, nội dung, giải trình, quyết định. "Lần" được tính lúc ghi nhận, dưới khóa theo gia sư: số vi phạm cùng loại trước đó **không** được chấp nhận giải trình + 1 (nghỉ có phép: trong tháng đó; lần nghỉ thứ 4 trong tháng tự thành "Tự ý nghỉ dạy"). Bảng mức phạt là một hàm thuần `violationRule` có test đơn vị; database có ràng buộc CHECK (chỉ `FINE` mới có tiền phạt > 0, tiền phạt chỉ áp dụng khi `REJECTED` / `AUTO_PENALIZED`). Chỉ gia sư đã được nhận mới bị ghi vi phạm.
+- **Vì sao**: nội quy của trung tâm cần được áp dụng giống nhau cho mọi gia sư, không tính tay.
+- **Người dùng được gì**: Admin, Giáo vụ và gia sư thấy cùng một con số: lần thứ mấy, phạt bao nhiêu, vì sao.
+
+### 13.2 Tự phát hiện
+
+- **Là gì**: schedule-service gửi thêm trong `SessionChanged` lúc hủy và ai hủy (`cancelledAt`, `cancelledByRole`) và lúc nội dung buổi đến (`notesAt`, phát lại khi `SessionNotesRecorded` tới). tutor-service (đã nhận `SessionChanged` cho danh bạ) ghi: **bắt đầu muộn** khi bấm Bắt đầu từ 15 phút sau giờ học; **kết thúc sớm** khi bấm Kết thúc trước giờ kết thúc theo lịch (từ 1 phút); gia sư **hủy buổi** từ 3 giờ trước = **nghỉ có xin phép**, dưới 3 giờ = **hủy muộn**. Job mỗi giờ của tutor-service: buổi `COMPLETED` quá 24 giờ chưa có nội dung buổi (hoặc nội dung đến muộn hơn 24 giờ) = **không ghi nội dung buổi**. Job mỗi giờ của academic-service: bài tập còn bài nộp chưa chấm 7 ngày sau hạn phát `HomeworkGradingOverdue` một lần → **chưa chấm bài tập**. Mỗi nguồn chỉ ghi một lần (`source_key` UNIQUE); chỉ xét buổi / bài tập trong 7 ngày gần nhất, nên event phát lại của dữ liệu cũ không sinh vi phạm.
+- **Vì sao**: các nút Vào lớp / Bắt đầu / Kết thúc (PR #109) và nội dung buổi đã có sẵn dữ liệu; không ai phải đi soát từng buổi.
+- **Người dùng được gì**: vi phạm hiện ngay trong "Vi phạm của tôi" kèm mô tả ("Bắt đầu muộn 22 phút (buổi 03/12/2026)").
+
+### 13.3 Ghi tay
+
+- **Là gì**: Giáo vụ hoặc Admin ghi vi phạm (`POST /tutors/{id}/violations`) ở trang "Quản lý vi phạm" (chọn gia sư) hoặc ở "Xem thông tin" của gia sư: loại (thái độ / đạo đức, bỏ lớp, nghỉ việc, tự ý nghỉ dạy, hoặc một loại tự phát hiện khi gia sư không bấm nút), ngày, mô tả. Lần và mức phạt do hệ thống tính.
+- **Vì sao**: các vi phạm nặng chỉ con người thấy được.
+- **Người dùng được gì**: một form, không phải nhớ bảng mức phạt.
+
+### 13.4 Giải trình và quyết định của Admin
+
+- **Là gì**: gia sư gửi giải trình một lần trong 3 ngày (`POST /tutors/me/violations/{id}/explanation`) → Chờ duyệt. Chỉ **Admin** xét (`POST /tutors/violations/{id}/decision`): chấp nhận → không phạt, không tính lần; không chấp nhận (bắt buộc ghi chú) → phạt. Job mỗi giờ: quá 3 ngày không giải trình → **Tự động trừ**. Giáo vụ thử xét → 403.
+- **Vì sao**: gia sư có quyền trình bày; trung tâm cần một người quyết định cuối cùng.
+- **Người dùng được gì**: gia sư thấy hạn giải trình và ý kiến của Admin; Admin có nút "Xét giải trình" ngay trên bảng.
+
+### 13.5 Trừ tiền phạt vào công tháng đó
+
+- **Là gì**: khi một vi phạm có tiền phạt bị không chấp nhận hoặc tự động trừ, tutor-service phát `TutorPenaltyApplied`; billing-service ghi một dòng `PENALTY` âm (mỗi vi phạm một lần) vào công của **tháng xảy ra vi phạm**. Dòng phạt không chờ gia đình xác nhận; kỳ chi trả tiếp theo trừ nó; hủy kỳ thì dòng phạt quay lại như công. Tiền phạt nhiều hơn tiền công thì gia sư bị giữ lại "không có gì để trả" tới kỳ sau. Trang "Công dạy" của gia sư hiện "Tiền phạt vi phạm: <loại>, lần <n>"; trang Trả công theo lớp không tính tiền phạt vào chi phí lớp mà ghi dòng tổng riêng.
+- **Vì sao**: tiền phạt phải đi đúng tháng, không bao giờ trừ hai lần.
+- **Người dùng được gì**: gia sư và Admin thấy rõ tiền công trước và sau khi trừ.
+
+### 13.6 Cảnh báo cho thôi việc, chuyển lớp
+
+- **Là gì**: vi phạm nhẹ lần 4, nghỉ không phép lần 3 hoặc một vi phạm nặng khác hiện **Cảnh báo cho thôi việc** ở đầu trang "Quản lý vi phạm" (và nhắc ở "Xem thông tin"). Admin bấm **Xem xét**: danh sách lớp đang mở của gia sư, mỗi lớp chọn gia sư mới và **Chuyển lớp** (`POST /classes/{id}/transfer`, chỉ Admin, gia sư mới phải `VERIFIED`; `ClassTutorChanged` chuyển lịch tuần còn mở, các buổi chưa dạy và lớp học trực tuyến); khi hết lớp mở: **Vô hiệu hóa và cho thôi việc** (vô hiệu hóa tài khoản như BR-CL-08, rồi hồ sơ `SUSPENDED` và mọi cảnh báo của gia sư đóng) hoặc **Giữ lại** kèm ghi chú.
+- **Vì sao**: cho thôi việc là quyết định của con người; học sinh không được bỏ dở.
+- **Người dùng được gì**: một hộp thoại làm trọn quy trình, không bỏ sót lớp nào.
+
+### 13.7 Đơn giá riêng chỉ cho đúng gia sư (sửa sau rà soát S2)
+
+- **Là gì**: billing-service giữ gia sư của từng buổi (`session_times.tutor_id`, từ `SessionChanged`) và trả công cho đúng gia sư dạy buổi đó. Đơn giá riêng của lớp (`class_pay_overrides`, có `tutorId`) chỉ áp dụng khi buổi do chính gia sư được đặt giá dạy; sau khi lớp chuyển sang gia sư khác, gia sư mới nhận đơn giá cấp độ của mình. Có test billing.
+- **Vì sao**: đơn giá thương lượng với một gia sư không được tự chuyển sang người khác.
+- **Người dùng được gì**: tiền công đúng người, đúng giá sau khi chuyển lớp.
+
+### 13.8 Trang "Vi phạm của tôi" và "Quản lý vi phạm"
+
+- **Là gì**: `/tutor/violations`: từng vi phạm (loại, lần, mức độ, trạng thái, mô tả, mức phạt / hình thức), tổng tiền phạt đã trừ, form giải trình khi còn hạn. `/admin/violations` (Admin và Giáo vụ): cảnh báo ở trên; bộ lọc Mức độ, Trạng thái bên trái và ô tìm kiếm ở server (300 ms) bên phải, ngoài bảng; cột Mã GS, Họ và tên, SĐT, Email, Loại, Mức độ, Lần, Mức phạt / hình thức, Lý do gia sư trình bày, Trạng thái.
+- **Vì sao**: owner brief 2026-12-01.
+- **Người dùng được gì**: mọi việc về vi phạm ở hai trang.
+
+### 13.9 Dữ liệu mẫu
+
+- **Là gì**: `scripts/seed-demo.mjs` cho Giáo vụ ghi "Bắt đầu muộn" của cô Hạnh (cô đã giải trình, chờ Admin) và "Tự ý nghỉ dạy" của thầy Dũng (chờ giải trình); docs/09 mục 4.3–4.5 có kịch bản demo.
+- **Vì sao**: buổi demo cần thấy cả hai trạng thái.
+- **Người dùng được gì**: làm theo docs/09 là thấy đủ tính năng S4.

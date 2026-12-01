@@ -94,7 +94,7 @@ export class PayrollService {
         amount: { not: null },
         period: { lte: period },
         date: { lt: lockedBefore(now) },
-        OR: [{ kind: 'ADJUSTMENT' }, { amount: { gt: 0 } }],
+        OR: [{ kind: 'ADJUSTMENT' }, { kind: 'PENALTY' }, { amount: { gt: 0 } }],
       },
     });
     // A Session that was cancelled or moved is never paid, whatever happened to its Attendance.
@@ -117,6 +117,11 @@ export class PayrollService {
     const unsettled = { awaitingConfirmation: 0, disputed: 0 };
     const byTutor = new Map<string, WorkItem[]>();
     for (const i of items) {
+      // A fine (docs/11 §5) is no Session: nothing to wait for.
+      if (i.kind === 'PENALTY') {
+        byTutor.set(i.tutorId, [...(byTutor.get(i.tutorId) ?? []), i]);
+        continue;
+      }
       if (gone.has(i.sessionId)) continue;
       const review = reviews.get(i.sessionId);
       if (review !== 'CLEARED') {
@@ -269,7 +274,8 @@ export class PayrollService {
         where: { payout: { runId: id } },
         data: { payoutId: null },
       });
-      for (const i of new Map(items.map((x) => [x.sessionId, x])).values()) {
+      const sessions = items.filter((x) => x.kind !== 'PENALTY');
+      for (const i of new Map(sessions.map((x) => [x.sessionId, x])).values()) {
         await this.work.reconcile(tx, {
           sessionId: i.sessionId,
           classId: i.classId,

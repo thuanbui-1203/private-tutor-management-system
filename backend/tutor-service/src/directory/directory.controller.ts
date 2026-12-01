@@ -20,6 +20,7 @@ import {
   type AuthUser,
 } from '@tms/common';
 import { z } from 'zod';
+import { ViolationsService } from '../violations/violations.service';
 import { DirectoryQuery, DirectoryService } from './directory.service';
 
 const ProfileQuery = z.object({
@@ -66,11 +67,17 @@ export class DirectoryConsumers implements OnModuleInit {
   constructor(
     private readonly messaging: Messaging,
     private readonly directory: DirectoryService,
+    private readonly violations: ViolationsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
-    await this.messaging.subscribe('SessionChanged', (e, tx) =>
-      this.directory.onSessionChanged(e, tx),
+    // One queue per event: the directory's copy, then violation detection (docs/11 §5).
+    await this.messaging.subscribe('SessionChanged', async (e, tx) => {
+      await this.directory.onSessionChanged(e, tx);
+      await this.violations.onSessionChanged(e, tx);
+    });
+    await this.messaging.subscribe('HomeworkGradingOverdue', (e, tx) =>
+      this.violations.onHomeworkOverdue(e, tx),
     );
     await this.messaging.subscribe('TutorRatingApproved', (e, tx) =>
       this.directory.onRatingApproved(e, tx),

@@ -19,6 +19,7 @@ import {
 import { Contact, Id, IsoDate, IsoDateTime, Money, Period } from './primitives';
 import { TutorRank } from './rank';
 import { RecruitmentInvitation, RecruitmentStage } from './recruitment';
+import { ViolationType } from './violations';
 
 /** A phone as stored after VnPhone: 10 digits. */
 const PhoneDigits = z.string().regex(/^0\d{9}$/);
@@ -272,6 +273,11 @@ export const EVENT_CATALOG = {
         /** When the Tutor pressed Start / End (docs/11 §4.2); absent until pressed. */
         startedAt: IsoDateTime.optional(),
         endedAt: IsoDateTime.optional(),
+        /** CANCELLED: when and by which role (docs/11 §5: a Tutor's cancel is a leave). */
+        cancelledAt: IsoDateTime.optional(),
+        cancelledByRole: Role.optional(),
+        /** When the Tutor's notes of the Session arrived (docs/11 §5, NOTES_MISSING). */
+        notesAt: IsoDateTime.optional(),
       })
       .refine((d) => Date.parse(d.startAt) < Date.parse(d.endAt), {
         message: 'endAt must be after startAt',
@@ -580,6 +586,62 @@ export const EVENT_CATALOG = {
       .refine((d) => d.stage !== 'HIRED' || d.code !== null, {
         message: 'a hire comes with the code',
         path: ['code'],
+      }),
+  }),
+  /**
+   * Homework of a Class still has submissions not graded GRADING_DUE_DAYS after its due date
+   * (docs/11 §5, S4). academic-service publishes it once per homework; tutor-service records a
+   * HOMEWORK_UNGRADED violation for the Tutor who teaches the Class.
+   */
+  HomeworkGradingOverdue: define({
+    routingKey: 'homework.grading-overdue',
+    producer: 'academic',
+    consumers: ['tutor'],
+    data: z.object({
+      homeworkId: Id,
+      classId: Id,
+      tutorId: Id,
+      title: z.string().min(1).max(200),
+      dueAt: IsoDateTime,
+      ungraded: z.number().int().positive(),
+    }),
+  }),
+  /**
+   * A violation's penalty is in force (docs/11 §5, S4): the Admin rejected the explanation, or none
+   * came within 3 days. billing-service takes `amount` from the Tutor's pay of `period` (the month
+   * of the violation), once per violation.
+   */
+  TutorPenaltyApplied: define({
+    routingKey: 'tutor.penalty-applied',
+    producer: 'tutor',
+    consumers: ['billing'],
+    data: z.object({
+      violationId: Id,
+      tutorId: Id,
+      type: ViolationType,
+      occurrence: z.number().int().positive(),
+      amount: Money.positive(),
+      period: Period,
+      /** Local date the violation happened on. */
+      date: IsoDate,
+      classId: Id.nullable(),
+    }),
+  }),
+  /**
+   * The Admin moved an open Class to another Tutor (BR-CL-08), e.g. before disabling a dismissed
+   * Tutor. schedule-service gives the new Tutor the Class's open Schedules and future Sessions;
+   * academic-service its classroom. Pay follows each Session's own Tutor (a Class's own rate stays
+   * with the Tutor it was set for, docs/11 §1).
+   */
+  ClassTutorChanged: define({
+    routingKey: 'class.tutor-changed',
+    producer: 'class',
+    consumers: ['schedule', 'academic'],
+    data: z
+      .object({ classId: Id, fromTutorId: Id, toTutorId: Id, changedBy: Id })
+      .refine((d) => d.fromTutorId !== d.toTutorId, {
+        message: 'the new Tutor must differ',
+        path: ['toTutorId'],
       }),
   }),
 } as const;

@@ -230,6 +230,30 @@ export const validData: { [K in EventType]: EventData<K> } = {
     reason: null,
     code: null,
   },
+  HomeworkGradingOverdue: {
+    homeworkId: id(11),
+    classId: ids.class,
+    tutorId: ids.tutor,
+    title: 'Bài tập phân số',
+    dueAt: '2026-11-20T16:59:00.000Z',
+    ungraded: 2,
+  },
+  TutorPenaltyApplied: {
+    violationId: id(12),
+    tutorId: ids.tutor,
+    type: 'LATE_START',
+    occurrence: 2,
+    amount: 25_000,
+    period: '2026-12',
+    date: '2026-12-03',
+    classId: ids.class,
+  },
+  ClassTutorChanged: {
+    classId: ids.class,
+    fromTutorId: ids.tutor,
+    toTutorId: id(13),
+    changedBy: ids.user,
+  },
 };
 
 /** One payload per event that breaks its contract, with the reason. */
@@ -363,5 +387,17 @@ export const invalidData: { [K in EventType]: { reason: string; data: unknown } 
   TutorRecruitmentChanged: {
     reason: 'HIRED without the code',
     data: { ...validData.TutorRecruitmentChanged, stage: 'HIRED', invitation: null },
+  },
+  HomeworkGradingOverdue: {
+    reason: 'nothing ungraded',
+    data: { ...validData.HomeworkGradingOverdue, ungraded: 0 },
+  },
+  TutorPenaltyApplied: {
+    reason: 'a zero penalty is never published',
+    data: { ...validData.TutorPenaltyApplied, amount: 0 },
+  },
+  ClassTutorChanged: {
+    reason: 'the same Tutor',
+    data: { ...validData.ClassTutorChanged, toTutorId: ids.tutor },
   },
 };

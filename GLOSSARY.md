@@ -347,7 +347,7 @@ Tiền công một buổi = đơn giá (VND/giờ) × số giờ **theo lịch**
 _Tránh dùng_: Lương cứng, mức công mỗi buổi (cách tính cũ)
 
 **Class pay override** – Đơn giá riêng của lớp:
-Đơn giá giờ Admin gõ khác đơn giá cấp độ khi đề xuất gia sư; thành đơn giá của lớp chính thức từ ngày học sinh vào lớp (`ClassPayRateSet`) và giữ nguyên khi gia sư lên cấp. Không áp dụng cho buổi học thử.
+Đơn giá giờ Admin gõ khác đơn giá cấp độ khi đề xuất gia sư; thành đơn giá của lớp chính thức từ ngày học sinh vào lớp (`ClassPayRateSet`) và giữ nguyên khi gia sư lên cấp. Chỉ áp dụng cho **đúng gia sư được đặt giá**: lớp chuyển sang gia sư khác (BR-CL-08) thì gia sư mới nhận đơn giá cấp độ của mình. Không áp dụng cho buổi học thử.
 
 **Trial fee** – Phí học thử:
 Tiền công của buổi học thử: đơn giá cấp độ × số giờ, ghi "Phí học thử" ở trang trả công. Gia đình không trả gì.
@@ -355,3 +355,29 @@ Tiền công của buổi học thử: đơn giá cấp độ × số giờ, ghi
 **Centre share** – Phần của trung tâm:
 Ở trang trả công theo lớp: **thực thu** (phần đã thu của các dòng học phí của tháng, theo tỉ lệ đã trả của từng hóa đơn) trừ **tiền công** của tháng. **Học phí phát sinh** là tổng các dòng phí của hóa đơn đã phát hành cho tháng đó.
 _Tránh dùng_: Lợi nhuận (chưa trừ chi phí khác)
+
+### Vi phạm của gia sư ([docs/11 §5](docs/11-rank-vi-pham-spec.md))
+
+**Violation** – Vi phạm (`tutor_violations`):
+Một lần gia sư đã nhận làm sai nội quy, có **loại**, **mức độ** (nhẹ / nghỉ có phép / nặng), **lần** (đếm cộng dồn theo loại, không tính vi phạm được chấp nhận giải trình; nghỉ có phép đếm theo tháng), **mức phạt / hình thức** và **trạng thái**. Hệ thống tự phát hiện năm loại (bắt đầu muộn từ 15 phút, kết thúc sớm, không ghi nội dung buổi trong 24 giờ, bài tập chưa chấm 7 ngày sau hạn, hủy buổi dưới 3 giờ trước giờ học); Giáo vụ / Admin ghi tay các loại còn lại (thái độ / đạo đức, bỏ lớp, nghỉ việc, tự ý nghỉ dạy).
+_Tránh dùng_: Lỗi, kỷ luật (là quyết định cho thôi việc)
+
+**Paid leave** – Nghỉ có xin phép:
+Gia sư hủy buổi từ 3 giờ trước giờ học. Tối đa 3 lần mỗi tháng (lần 1 không phạt, lần 2 50.000 VND, lần 3 100.000 VND); lần thứ 4 trong cùng tháng tính là **nghỉ không phép**. Hủy dưới 3 giờ là vi phạm nhẹ "hủy muộn".
+
+**Unexcused absence** – Tự ý nghỉ dạy (nghỉ không phép):
+Vi phạm nặng: lần 1 phạt 200.000 VND, lần 2 400.000 VND, lần 3 cho thôi việc.
+
+**Explanation** – Giải trình:
+Lời gia sư trình bày về một vi phạm, gửi một lần trong **3 ngày**. Chỉ **Admin** chấp nhận (không phạt, không tính lần) hoặc không chấp nhận (phạt). Trạng thái: Chờ giải trình → Chờ duyệt → Đã chấp nhận / Không chấp nhận; quá 3 ngày không giải trình → **Tự động trừ**.
+
+**Penalty** – Tiền phạt:
+Số tiền trừ vào tiền công của **tháng xảy ra vi phạm** (dòng `PENALTY` âm ở trang trả công), khi Admin không chấp nhận giải trình hoặc quá 3 ngày không giải trình. Tiền phạt nhiều hơn tiền công thì phần chưa trừ chờ kỳ sau.
+_Tránh dùng_: Khấu trừ lương (không có lương cứng)
+
+**Dismissal alert** – Cảnh báo cho thôi việc:
+Cảnh báo nổi bật ở "Quản lý vi phạm" khi một vi phạm chạm mức cho thôi việc (vi phạm nhẹ lần 4, nghỉ không phép lần 3) hoặc là vi phạm nặng khác (Admin quyết định). **Không bao giờ tự động**: Admin chuyển các lớp đang mở sang gia sư khác (BR-CL-08), vô hiệu hóa tài khoản rồi xác nhận; hoặc giữ lại gia sư.
+
+**Class transfer** – Chuyển lớp:
+Admin chuyển một lớp đang mở sang gia sư `VERIFIED` khác (`POST /classes/{id}/transfer`, `ClassTutorChanged`): lịch tuần còn mở, các buổi chưa dạy và lớp học trực tuyến đi theo; buổi đã dạy vẫn trả công cho gia sư cũ.
+_Tránh dùng_: Đổi gia sư (là việc của yêu cầu học, khi học thử chưa hợp)
