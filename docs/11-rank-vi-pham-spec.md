@@ -105,8 +105,8 @@ Một buổi có nhiều bài chưa chấm chỉ sinh **một** `UNGRADED_HOMEWO
 
 ### 4.2 Nút trong app (schedule-service)
 
-- `POST /sessions/{id}/join`: gia sư của buổi, từ 15 phút trước giờ tới hết buổi; ghi `joinedAt` lần đầu, trả link phòng học (lấy từ academic-service như hiện nay) để frontend mở. Lớp `OFFLINE`: nhãn "Đã tới lớp".
-- `POST /sessions/{id}/start` (đã có): ghi thêm `startedAt`.
+- `POST /sessions/{id}/join`: gia sư của buổi, từ 15 phút trước giờ tới hết buổi; ghi `joinedAt` lần đầu. Frontend mở link phòng học (đã có trên trang chủ gia sư, từ academic-service) ngay trong lần bấm rồi mới gọi API, nên schedule-service không phải gọi sang academic-service. Lớp `OFFLINE`: nhãn "Đã tới lớp".
+- `POST /sessions/{id}/start` (đã có): ghi thêm `startedAt`. Buổi đã điểm danh trước khi bấm Bắt đầu vẫn được ghi `startedAt` trong khung giờ.
 - `POST /sessions/{id}/end`: từ `IN_PROGRESS`, ghi `endedAt`. Không làm buổi `COMPLETED` (điểm danh vẫn là bước hoàn tất như cũ).
 - Hủy buổi ghi `cancelledBy` (role + id) và `cancelledAt`.
 
