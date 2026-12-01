@@ -14,6 +14,7 @@ import type { z } from 'zod';
 import { CurrentUser, Public, Roles, ZodBody, type AuthUser } from '@tms/common';
 import { ParentsService } from './parents.service';
 import {
+  ContactsQuery,
   CreateStudent,
   ListStudents,
   NewParent,
@@ -42,6 +43,16 @@ export class StudentsController {
   @Post()
   create(@CurrentUser() actor: AuthUser, @Body(new ZodBody(CreateStudent)) body: CreateStudent) {
     return this.students.create(actor, body);
+  }
+
+  /**
+   * Who to call about each Student (docs/11 S1): their own phone, else the primary Parent's.
+   * Centre only: Tutors never get the family's contact.
+   */
+  @Roles('ADMIN', 'STAFF')
+  @Get('contacts')
+  contacts(@Query(new ZodBody(ContactsQuery)) query: z.infer<typeof ContactsQuery>) {
+    return this.students.contacts(query.ids);
   }
 
   /** The signed-in Student's own record (declared before ':id' so "me" is not read as an id). */

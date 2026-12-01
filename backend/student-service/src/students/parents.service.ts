@@ -43,6 +43,7 @@ export class ParentsService {
         after: updated,
       });
       await this.students.publishForParent(tx, id);
+      await this.students.publishContact(tx, updated, 'PARENT');
       return updated;
     });
   }

@@ -52,6 +52,9 @@ export interface TutorProfileView {
   gpa: number | null;
   gpaScale: number | null;
   transcriptPublic: boolean;
+  /** Contact (docs/11 S1): the Tutor and the centre only. */
+  phone: string | null;
+  provinceCode: number | null;
   submittedAt: string | null;
   verifiedAt: string | null;
   credentials: CredentialView[];
@@ -63,6 +66,8 @@ export interface TutorProfileView {
 export interface TutorSummary {
   tutorId: string;
   displayName: string | null;
+  phone: string | null;
+  provinceCode: number | null;
   kind: TutorKind | null;
   status: ProfileStatus;
   submittedAt: string | null;

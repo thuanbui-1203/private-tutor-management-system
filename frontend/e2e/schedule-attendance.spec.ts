@@ -1,6 +1,6 @@
 /**
- * Tutor screens for Schedules, the teaching calendar and Attendance (#23, "Giáo viên – lịch và
- * buổi học", "Giáo viên – điểm danh").
+ * Tutor screens for Schedules, the teaching calendar and Attendance (#23, "Gia sư – lịch và
+ * buổi học", "Gia sư – điểm danh").
  */
 import { expect, test, type Page } from '@playwright/test';
 import { createUser, meOf, signIn, stubApi, type TestUser } from './support';
@@ -196,11 +196,11 @@ test('calendar: Sessions by day with their Class and status; cancel suggests a m
   await expect(card.getByRole('button', { name: 'Bắt đầu' })).toHaveCount(0); // not yet within 15 minutes
   await card.getByRole('button', { name: 'Hủy buổi' }).click();
   await expect(card.getByText('Không học sinh nào bị tính phí cho buổi bị hủy.')).toBeVisible();
-  await card.getByLabel('Lý do hủy').fill('Giáo viên ốm');
+  await card.getByLabel('Lý do hủy').fill('Gia sư ốm');
   await card.getByRole('button', { name: 'Xác nhận hủy' }).click();
   await expect(main(page).getByText(/Bạn có thể tạo buổi bù ngay bên dưới/)).toBeVisible();
   expect(api.find('POST', `/sessions/${SESSION_ID}/cancel`)[0].body).toEqual({
-    reason: 'Giáo viên ốm',
+    reason: 'Gia sư ốm',
   });
 
   await card.getByLabel('Ngày mới').fill('2027-01-05');

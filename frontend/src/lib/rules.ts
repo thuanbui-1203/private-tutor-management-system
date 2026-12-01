@@ -1,4 +1,5 @@
 /** Client-side versions of business rules, only to spare a round trip; the API decides. */
+import { isVnPhone } from './phone';
 import { ageOn } from './format';
 
 export interface ParentRow {
@@ -19,8 +20,8 @@ export function studentFormProblems(dob: string, email: string, parents: ParentR
   const problems: string[] = [];
   const filled = parents.filter((p) => p.fullName.trim() || p.phone.trim() || p.email.trim());
   for (const p of filled) {
-    if (!p.fullName.trim() || p.phone.trim().length < 6) {
-      problems.push('Mỗi phụ huynh cần họ tên và số điện thoại (ít nhất 6 số).');
+    if (!p.fullName.trim() || !isVnPhone(p.phone)) {
+      problems.push('Mỗi phụ huynh cần họ tên và số di động Việt Nam 10 chữ số.');
       break;
     }
   }

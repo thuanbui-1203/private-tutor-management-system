@@ -7,21 +7,35 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { enqueueEvent, recordChange, type AuthUser } from '@tms/common';
+import { provinceCodesMatching } from '@tms/contracts';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { FirebaseAuthService } from '../firebase/firebase-auth.service';
 import type { User } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { OPEN_CLASSES_CHECKER, type OpenClassesChecker } from './open-classes.checker';
 
-export type UserView = Pick<User, 'id' | 'email' | 'role' | 'status' | 'createdAt'>;
+export type UserView = Pick<
+  User,
+  'id' | 'email' | 'role' | 'status' | 'createdAt' | 'fullName' | 'phone' | 'provinceCode'
+>;
 
-const toView = ({ id, email, role, status, createdAt }: User): UserView => ({
+const toView = ({
   id,
   email,
   role,
   status,
   createdAt,
-});
+  fullName,
+  phone,
+  provinceCode,
+}: User): UserView => ({ id, email, role, status, createdAt, fullName, phone, provinceCode });
+
+/** The contact card a Staff member or an Admin edits on their own account (docs/11 S1). */
+export interface ContactCard {
+  fullName?: string | null;
+  phone?: string | null;
+  provinceCode?: number | null;
+}
 
 /** Roles a person may choose at their first sign-in; ADMIN comes only from ADMIN_EMAILS. */
 export type SelfRole = 'TUTOR' | 'PARENT' | 'STUDENT';
@@ -76,7 +90,13 @@ export class UsersService {
     try {
       const user = await this.prisma.$transaction(async (tx) => {
         const created = await tx.user.create({
-          data: { firebaseUid: token.uid, email, role, status: 'ACTIVE' },
+          data: {
+            firebaseUid: token.uid,
+            email,
+            role,
+            status: 'ACTIVE',
+            ...(role === 'STUDENT' && profile && { fullName: profile.fullName }),
+          },
         });
         await enqueueEvent(tx, 'UserRegistered', {
           userId: created.id,
@@ -140,11 +160,27 @@ export class UsersService {
     return toView(user);
   }
 
-  async list(query: { role?: User['role']; status?: User['status'] }): Promise<UserView[]> {
+  /** Newest first; `q` finds a name, e-mail, phone (digits) or province (accents ignored). */
+  async list(query: {
+    role?: User['role'];
+    status?: User['status'];
+    q?: string;
+  }): Promise<UserView[]> {
+    const q = query.q?.trim();
+    const digits = q?.replace(/\D/g, '') ?? '';
+    const provinces = q ? provinceCodesMatching(q) : [];
     const rows = await this.prisma.user.findMany({
       where: {
         ...(query.role && { role: query.role }),
         ...(query.status && { status: query.status }),
+        ...(q && {
+          OR: [
+            { email: { contains: q, mode: 'insensitive' } },
+            { fullName: { contains: q, mode: 'insensitive' } },
+            ...(digits.length >= 3 ? [{ phone: { contains: digits } }] : []),
+            ...(provinces.length ? [{ provinceCode: { in: provinces } }] : []),
+          ],
+        }),
       },
       orderBy: { createdAt: 'desc' },
       take: 500,
@@ -157,6 +193,41 @@ export class UsersService {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException('user not found');
     return { id: user.id, email: user.email, role: user.role, status: user.status };
+  }
+
+  /** PATCH /users/me: a Staff member's or Admin's own contact card. */
+  async updateContact(actor: AuthUser, card: ContactCard): Promise<UserView> {
+    const user = await this.prisma.user.findUnique({ where: { id: actor.id } });
+    if (!user) throw new NotFoundException('user not found');
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.user.update({ where: { id: actor.id }, data: card });
+      await recordChange(tx, {
+        action: 'user.contact',
+        entityType: 'User',
+        entityId: actor.id,
+        before: toView(user),
+        after: toView(saved),
+        actor,
+      });
+      return saved;
+    });
+    return toView(updated);
+  }
+
+  /** A copy of a Tutor's, Parent's or Student's contact, from their own service's event. */
+  async copyContact(
+    tx: { $executeRawUnsafe(sql: string, ...values: unknown[]): Promise<unknown> },
+    userId: string,
+    card: { fullName: string | null; phone: string | null; provinceCode: number | null },
+  ): Promise<void> {
+    await tx.$executeRawUnsafe(
+      `UPDATE users SET full_name = $2, phone = $3, province_code = $4, updated_at = now()
+        WHERE id = $1::uuid`,
+      userId,
+      card.fullName,
+      card.phone,
+      card.provinceCode,
+    );
   }
 
   async findById(id: string): Promise<UserView> {

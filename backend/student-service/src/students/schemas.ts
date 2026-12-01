@@ -1,11 +1,18 @@
 import { z } from 'zod';
-import { Id } from '@tms/contracts';
+import { Id, isProvinceCode, VnPhone } from '@tms/contracts';
 
 const name = z.string().trim().min(1).max(100);
-const phone = z.string().trim().min(6).max(20);
+/** A Vietnamese mobile, 10 digits (docs/11 S1): required for a Parent, optional for a Student. */
+const phone = VnPhone;
+const province = z.number().int().refine(isProvinceCode, { message: 'unknown province' });
 const email = z.email().transform((e) => e.toLowerCase());
 
-export const NewParent = z.object({ fullName: name, phone, email: email.optional() });
+export const NewParent = z.object({
+  fullName: name,
+  phone,
+  email: email.optional(),
+  provinceCode: province.optional(),
+});
 
 /** Either link an existing Parent or create one, and say whether they are primary. */
 export const ParentLink = z.union([
@@ -19,6 +26,8 @@ export const CreateStudent = z.object({
   fullName: name,
   dob: z.iso.date(),
   email: email.optional(),
+  phone: phone.optional(),
+  provinceCode: province.optional(),
   school: z.string().trim().max(150).optional(),
   grade: z.number().int().min(1).max(12).optional(),
   note: z.string().max(5000).optional(),
@@ -35,6 +44,8 @@ export const UpdateStudent = z
     fullName: name,
     dob: z.iso.date(),
     email: email.nullable(),
+    phone: phone.nullable(),
+    provinceCode: province.nullable(),
     school: z.string().trim().max(150).nullable(),
     grade: z.number().int().min(1).max(12).nullable(),
     note: z.string().max(5000).nullable(),
@@ -68,7 +79,11 @@ export const SelfProfile = z.object({
 export type SelfProfile = z.infer<typeof SelfProfile>;
 
 /** The signed-in Parent's own contact (PUT /parents/me). */
-export const ParentProfile = z.object({ fullName: name, phone });
+export const ParentProfile = z.object({
+  fullName: name,
+  phone,
+  provinceCode: province.nullable().optional(),
+});
 export type ParentProfile = z.infer<typeof ParentProfile>;
 
 export const ListStudents = z.object({
@@ -76,4 +91,12 @@ export const ListStudents = z.object({
   q: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+/** `?ids=a,b,c`: up to 100 Student ids. */
+export const ContactsQuery = z.object({
+  ids: z
+    .string()
+    .transform((v) => v.split(',').filter(Boolean))
+    .pipe(z.array(Id).min(1).max(100)),
 });

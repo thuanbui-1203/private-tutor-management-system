@@ -3,6 +3,13 @@
  * Create a Student with their Parents (BR-ST-04: a minor needs a primary Parent; BR-ST-06:
  * exactly one primary). The checks here only spare a round trip; student-service decides.
  */
+import {
+  isVnPhone,
+  PHONE_HINT,
+  PhoneInput,
+  phoneDigits,
+  ProvinceSelect,
+} from '@/components/contact-fields';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ActionButton, ErrorBox, Field, Notice } from '@/components/ui';
@@ -28,6 +35,8 @@ export default function NewStudentPage() {
   const [school, setSchool] = useState('');
   const [grade, setGrade] = useState('');
   const [note, setNote] = useState('');
+  const [phone, setPhone] = useState('');
+  const [provinceCode, setProvinceCode] = useState<number | null>(null);
   const [invite, setInvite] = useState(true);
   const [parents, setParents] = useState<ParentRow[]>([emptyParent(true)]);
   const [error, setError] = useState<string>('');
@@ -46,6 +55,8 @@ export default function NewStudentPage() {
     if (!fullName.trim() || !dob) return setError('Cần nhập họ tên và ngày sinh.');
     const problems = studentFormProblems(dob, email, parents);
     if (problems.length) return setError(problems.join(' '));
+    if (phone.trim() && !isVnPhone(phone))
+      return setError(`Số điện thoại học sinh chưa đúng. ${PHONE_HINT}.`);
     // A Student belongs to the centre (docs/08 C9): no Tutor is named. Tutors see the Students
     // they teach, from the enrollments in their Classes.
     const body = {
@@ -55,12 +66,14 @@ export default function NewStudentPage() {
       ...(school.trim() && { school: school.trim() }),
       ...(grade && { grade: Number(grade) }),
       ...(note.trim() && { note: note.trim() }),
+      ...(phone.trim() && { phone: phoneDigits(phone) }),
+      ...(provinceCode && { provinceCode }),
       invite,
       parents: parents
         .filter((p) => p.fullName.trim())
         .map((p) => ({
           fullName: p.fullName.trim(),
-          phone: p.phone.trim(),
+          phone: phoneDigits(p.phone.trim()),
           ...(p.email.trim() && { email: p.email.trim() }),
           isPrimary: p.isPrimary,
         })),
@@ -121,8 +134,8 @@ export default function NewStudentPage() {
       <h1>Thêm học sinh</h1>
       <p className="hint">
         {isTutor
-          ? 'Học sinh là học viên của trung tâm. Sau khi thêm, hãy ghi danh em vào lớp của bạn; giáo viên khác chỉ thấy em khi em học lớp của họ.'
-          : 'Học sinh là học viên của trung tâm, không thuộc riêng giáo viên nào. Giáo viên thấy em khi em được ghi danh vào lớp của họ.'}
+          ? 'Học sinh là học viên của trung tâm. Sau khi thêm, hãy ghi danh em vào lớp của bạn; gia sư khác chỉ thấy em khi em học lớp của họ.'
+          : 'Học sinh là học viên của trung tâm, không thuộc riêng gia sư nào. Gia sư thấy em khi em được ghi danh vào lớp của họ.'}
       </p>
       <form className="card stack" onSubmit={(e) => e.preventDefault()}>
         <div className="grid">
@@ -138,6 +151,12 @@ export default function NewStudentPage() {
           >
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
+          <Field label="Số điện thoại học sinh" hint="Không bắt buộc">
+            <PhoneInput value={phone} onChange={setPhone} />
+          </Field>
+          <Field label="Tỉnh/thành" hint="Không bắt buộc">
+            <ProvinceSelect value={provinceCode} onChange={setProvinceCode} />
+          </Field>
           <Field label="Trường">
             <input value={school} onChange={(e) => setSchool(e.target.value)} />
           </Field>
@@ -152,9 +171,11 @@ export default function NewStudentPage() {
             </select>
           </Field>
         </div>
-        <Field label="Ghi chú riêng" hint="Chỉ giáo viên và quản trị viên thấy">
-          <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
+        {!isTutor && (
+          <Field label="Ghi chú riêng" hint="Chỉ Giáo vụ và quản trị viên thấy">
+            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+        )}
 
         <h2>Phụ huynh</h2>
         {minor && (
@@ -169,7 +190,7 @@ export default function NewStudentPage() {
                   onChange={(e) => setParent(i, { fullName: e.target.value })}
                 />
               </Field>
-              <Field label={`Số điện thoại phụ huynh ${i + 1}`}>
+              <Field label={`Số điện thoại phụ huynh ${i + 1}`} hint={PHONE_HINT}>
                 <input value={p.phone} onChange={(e) => setParent(i, { phone: e.target.value })} />
               </Field>
               <Field label={`Email phụ huynh ${i + 1}`}>

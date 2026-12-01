@@ -200,6 +200,8 @@ export async function verify(tutor: Client, reviewer?: Client, profile: object =
     await tutor.put('/tutors/me', {
       kind: 'GRADUATE',
       displayName: tutor.email,
+      phone: '0912345678',
+      provinceCode: 1,
       school: 'Đại học Sư phạm Hà Nội',
       schoolCountry: 'VN',
       subjects: [{ subject: 'Toán', gradeFrom: 6, gradeTo: 12 }],

@@ -80,7 +80,7 @@ test('invoice list filters by period, status and kind', async ({ page }) => {
     .getByRole('navigation', { name: 'Menu chính' })
     .getByRole('link', { name: 'Hóa đơn', exact: true })
     .click();
-  await expect(main(page).getByRole('cell', { name: '1.300.000 ₫' })).toBeVisible();
+  await expect(main(page).getByRole('cell', { name: '1.300.000 VND' })).toBeVisible();
   await expect(main(page).getByRole('cell', { name: '10/01/2027' })).toBeVisible();
   await page.getByLabel('Kỳ').fill('2026-12');
   await page.getByLabel('Trạng thái').selectOption('OVERDUE');
@@ -104,8 +104,10 @@ test('invoice detail: Adjustment lines say what they correct; totals in VND', as
       'Dòng điều chỉnh cho một buổi học của kỳ 11/2026 (hóa đơn đã phát hành không bị sửa)',
     ),
   ).toBeVisible();
-  await expect(main(page).getByRole('cell', { name: '-200.000 ₫' })).toBeVisible();
-  await expect(main(page).getByRole('row', { name: /Còn phải trả/ })).toContainText('1.300.000 ₫');
+  await expect(main(page).getByRole('cell', { name: '-200.000 VND' })).toBeVisible();
+  await expect(main(page).getByRole('row', { name: /Còn phải trả/ })).toContainText(
+    '1.300.000 VND',
+  );
 });
 
 test('a Tutor has no invoice screens: not in the menu, and the pages are refused (docs/08 C10)', async ({
@@ -169,7 +171,7 @@ test('recording a payment: more than what is owed is blocked; a partial then a f
   const form = page.getByRole('form', { name: 'Ghi nhận thanh toán' });
   await form.getByLabel('Số tiền (VND)').fill('1300001');
   await form.getByRole('button', { name: 'Ghi nhận' }).click();
-  await expect(form.getByRole('alert')).toHaveText('Số tiền vượt số còn nợ (1.300.000 ₫).');
+  await expect(form.getByRole('alert')).toHaveText('Số tiền vượt số còn nợ (1.300.000 VND).');
   expect(api.find('POST', `/billing/invoices/${INVOICE_ID}/payments`)).toEqual([]);
 
   await form.getByLabel('Số tiền (VND)').fill('500000');
@@ -181,7 +183,7 @@ test('recording a payment: more than what is owed is blocked; a partial then a f
     amount: 500000,
     method: 'CASH',
   });
-  await expect(form.getByLabel('Số tiền (VND)')).toHaveValue('800000'); // pre-filled with what is left
+  await expect(form.getByLabel('Số tiền (VND)')).toHaveValue('800.000'); // pre-filled with what is left, with thousand dots
 
   await form.getByRole('button', { name: 'Ghi nhận' }).click();
   await expect(
@@ -204,7 +206,7 @@ test("the API's own overpayment refusal (someone paid meanwhile) is explained", 
   const form = page.getByRole('form', { name: 'Ghi nhận thanh toán' });
   await form.getByLabel('Số tiền (VND)').fill('500000');
   await form.getByRole('button', { name: 'Ghi nhận' }).click();
-  await expect(form.getByRole('alert')).toHaveText('Số tiền vượt số còn nợ (300.000 ₫).');
+  await expect(form.getByRole('alert')).toHaveText('Số tiền vượt số còn nợ (300.000 VND).');
 });
 
 test('a wrongly recorded payment is reversed with a reason, never deleted', async ({ page }) => {
@@ -308,7 +310,7 @@ test('VietQR shows the amount, the transfer note and a scannable code', async ({
   await page.goto(`/tutor/invoices/${INVOICE_ID}`);
   const qr = main(page).getByRole('region', { name: 'VietQR' });
   await expect(qr.getByText('Nội dung chuyển khoản: TMS 77777777')).toBeVisible();
-  await expect(qr.getByText('Số tiền: 1.300.000 ₫')).toBeVisible();
+  await expect(qr.getByText('Số tiền: 1.300.000 VND')).toBeVisible();
   await expect(qr.getByRole('img', { name: 'Mã VietQR' }).locator('svg')).toBeVisible();
 });
 
@@ -372,16 +374,16 @@ test("a Student's balance on their page, and the revenue report", async ({ page 
   });
   await page.goto(`/tutor/students/${STUDENT_ID}`);
   const balance = main(page).getByRole('region', { name: 'Công nợ' });
-  await expect(balance.getByText('Còn phải trả: 1.500.000 ₫')).toBeVisible();
-  await expect(balance.getByText('Quá hạn 1.000.000 ₫')).toBeVisible();
+  await expect(balance.getByText('Còn phải trả: 1.500.000 VND')).toBeVisible();
+  await expect(balance.getByText('Quá hạn 1.000.000 VND')).toBeVisible();
   await expect(balance.getByRole('link', { name: 'Hóa đơn ghi danh 11/2026' })).toHaveAttribute(
     'href',
     `/tutor/invoices/${INVOICE_ID}`,
   );
 
   await page.getByRole('link', { name: 'Doanh thu' }).click();
-  await expect(main(page).getByText('Đã thu: 1.800.000 ₫')).toBeVisible();
-  await expect(main(page).getByRole('row', { name: /10\/2026/ })).toContainText('2.000.000 ₫');
+  await expect(main(page).getByText('Đã thu: 1.800.000 VND')).toBeVisible();
+  await expect(main(page).getByRole('row', { name: /10\/2026/ })).toContainText('2.000.000 VND');
   await page.getByLabel('Từ tháng').fill('2026-10');
   await page.getByLabel('Đến tháng').fill('2026-11');
   await expect

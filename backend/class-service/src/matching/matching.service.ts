@@ -82,6 +82,8 @@ export const RequestQuery = z.object({
       'CANCELLED',
     ])
     .optional(),
+  /** Centre only: the Student's name or the subject (docs/11 S1). */
+  q: z.string().trim().max(100).optional(),
 });
 export type RequestQuery = z.infer<typeof RequestQuery>;
 
@@ -466,6 +468,13 @@ export class MatchingService {
       where: {
         ...(q.studentId && { studentId: q.studentId }),
         ...(q.status && { status: q.status }),
+        ...(centre &&
+          q.q && {
+            OR: [
+              { studentName: { contains: q.q, mode: 'insensitive' as const } },
+              { subject: { contains: q.q, mode: 'insensitive' as const } },
+            ],
+          }),
       },
       include: INCLUDE,
       orderBy: { createdAt: 'desc' },

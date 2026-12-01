@@ -274,4 +274,60 @@ describe('Identity: Tutor registration with Firebase Auth (#6)', () => {
       .expect(404);
     await request(app.getHttpServer()).get('/users/me').expect(401);
   });
+
+  it('keeps a contact card: Staff edit their own, the other roles get a copy from their service, Admins search it (docs/11 S1)', async () => {
+    const http = () => request(app.getHttpServer());
+    const staffEmail = uniqueEmail('giaovu');
+    const { body: staff } = await register((await signUp(staffEmail)).idToken, 'PARENT').expect(
+      201,
+    );
+    await env.db.query(`UPDATE users SET role = 'STAFF' WHERE id = $1`, [staff.id]);
+    const asRole = (req: request.Test, id: string, role: string) =>
+      req.set('x-user-id', id).set('x-user-role', role);
+
+    const saved = await asRole(http().patch('/users/me'), staff.id, 'STAFF')
+      .send({ fullName: 'Phạm Thu Hà', phone: '+84 912 000 111', provinceCode: 79 })
+      .expect(200);
+    expect(saved.body).toMatchObject({
+      fullName: 'Phạm Thu Hà',
+      phone: '0912000111',
+      provinceCode: 79,
+    });
+    await asRole(http().patch('/users/me'), staff.id, 'STAFF').send({ phone: '123' }).expect(400);
+    await asRole(http().patch('/users/me'), staff.id, 'STAFF')
+      .send({ provinceCode: 2 })
+      .expect(400);
+    // A Tutor's card is their profile's (tutor-service), never edited here.
+    const { body: tutor } = await register((await signUp(uniqueEmail('gs'))).idToken).expect(201);
+    await asRole(http().patch('/users/me'), tutor.id, 'TUTOR').send({ fullName: 'X' }).expect(403);
+
+    // TutorContactChanged → the copy on the account.
+    const { UsersService } = await import('../src/users/users.service');
+    const { PrismaService } = await import('../src/prisma/prisma.service');
+    await app.get(PrismaService).$transaction((tx) =>
+      app.get(UsersService).copyContact(tx, tutor.id, {
+        fullName: 'Nguyễn Văn Sơn',
+        phone: '0987123456',
+        provinceCode: 1,
+      }),
+    );
+
+    const search = async (q: string, role?: string) =>
+      (
+        await asRole(
+          http()
+            .get('/users')
+            .query({ q, ...(role && { role }) }),
+          staff.id,
+          'STAFF',
+        ).expect(200)
+      ).body.map((u: { id: string }) => u.id);
+    expect(await search('văn sơn')).toContain(tutor.id);
+    expect(await search('7123')).toContain(tutor.id);
+    expect(await search('ha noi', 'TUTOR')).toContain(tutor.id);
+    expect(await search('ho chi minh', 'TUTOR')).not.toContain(tutor.id);
+    expect(await search('Hồ Chí Minh')).toContain(staff.id);
+    expect(await search(staffEmail.slice(0, 12))).toContain(staff.id);
+    expect(await search('khong-ai-co-ten-nay')).toEqual([]);
+  });
 });

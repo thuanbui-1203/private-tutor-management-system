@@ -27,7 +27,8 @@ export function configureApp(app: INestApplication): void {
   app.enableCors({
     origin: (process.env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map((o) => o.trim()),
     credentials: true,
-    exposedHeaders: ['x-correlation-id', 'retry-after'],
+    // content-disposition carries the file name of downloads (credential files, exports).
+    exposedHeaders: ['x-correlation-id', 'retry-after', 'content-disposition'],
   });
   app.use('/api', app.get(GatewayService).handle);
   const config = new DocumentBuilder().setTitle(SERVICE_NAME).setVersion('0.1.0').build();

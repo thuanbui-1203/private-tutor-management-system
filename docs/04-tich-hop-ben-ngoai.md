@@ -54,7 +54,7 @@ Gia sư thường nhận học phí qua **chuyển khoản**. Có ba mức tích
 
 | Mức | Cách làm | Tự động hóa |
 |---|---|---|
-| 1. QR tĩnh | Tạo ảnh QR theo chuẩn **VietQR** (số tài khoản, số tiền, nội dung `TMS INV-2026-11-0012`) gắn vào email hóa đơn | Giáo viên vẫn ghi nhận thanh toán thủ công |
+| 1. QR tĩnh | Tạo ảnh QR theo chuẩn **VietQR** (số tài khoản, số tiền, nội dung `TMS INV-2026-11-0012`) gắn vào email hóa đơn | Gia sư vẫn ghi nhận thanh toán thủ công |
 | 2. Webhook biến động số dư | Dịch vụ như **SePay** hoặc **Casso** theo dõi tài khoản ngân hàng và gọi webhook khi có tiền vào | Billing đọc nội dung chuyển khoản, khớp mã hóa đơn, tự ghi `PaymentReceived` |
 | 3. Cổng thanh toán | **PayOS**, **MoMo**, **VNPay**: tạo link / QR thanh toán, nhận IPN / webhook | Tự động hoàn toàn, có trạng thái giao dịch |
 
@@ -65,7 +65,7 @@ Ngân hàng / Cổng TT ──webhook──▶ API Gateway /api/webhooks/payment
                                   └─▶ Billing: kiểm tra chữ ký (HMAC / checksum)
                                         ├─ đã xử lý mã giao dịch này? → trả 200, bỏ qua
                                         ├─ tách mã hóa đơn từ nội dung chuyển khoản
-                                        ├─ không khớp hóa đơn → lưu "unmatched_payments", báo giáo viên
+                                        ├─ không khớp hóa đơn → lưu "unmatched_payments", báo gia sư
                                         └─ khớp → INSERT payment, cập nhật trạng thái, outbox PaymentReceived
 ```
 
@@ -95,7 +95,7 @@ Ngân hàng / Cổng TT ──webhook──▶ API Gateway /api/webhooks/payment
 | Cách | Mức độ | Mô tả |
 |---|---|---|
 | **iCal feed** | Dễ, nên làm trước | `GET /calendar/{token}.ics`; người dùng thêm URL này vào Google / Apple / Outlook Calendar, lịch tự cập nhật định kỳ. Không cần OAuth |
-| Google Calendar API | Trung bình | Giáo viên liên kết tài khoản Google bằng OAuth; mỗi `SessionScheduled` / `SessionCancelled` tạo / xóa event; có thể tự tạo link Google Meet |
+| Google Calendar API | Trung bình | Gia sư liên kết tài khoản Google bằng OAuth; mỗi `SessionScheduled` / `SessionCancelled` tạo / xóa event; có thể tự tạo link Google Meet |
 | Microsoft Graph | Trung bình | Tương tự, cho người dùng Outlook / Microsoft 365 |
 
 ### 3.7. Học online
@@ -122,15 +122,15 @@ Ngân hàng / Cổng TT ──webhook──▶ API Gateway /api/webhooks/payment
 
 ### 3.11. Hóa đơn điện tử
 
-- Chỉ cần khi giáo viên / trung tâm là hộ kinh doanh hoặc doanh nghiệp có nghĩa vụ xuất hóa đơn điện tử.
+- Chỉ cần khi gia sư / trung tâm là hộ kinh doanh hoặc doanh nghiệp có nghĩa vụ xuất hóa đơn điện tử.
 - Các nhà cung cấp (VNPT, Viettel, MISA...) đều có API phát hành. Billing gọi sau khi hóa đơn `PAID` hoặc theo yêu cầu, rồi lưu số hóa đơn điện tử trả về.
 
 ### 3.12. AI hỗ trợ nhận xét – Academic Service
 
 - Dùng **Claude API** để:
-  - Từ điểm số, chuyên cần và các ghi chú ngắn của giáo viên, soạn **nháp** nhận xét hoặc báo cáo tháng gửi phụ huynh.
+  - Từ điểm số, chuyên cần và các ghi chú ngắn của gia sư, soạn **nháp** nhận xét hoặc báo cáo tháng gửi phụ huynh.
   - Tóm tắt điểm mạnh / điểm yếu của học sinh sau nhiều buổi.
-- Nguyên tắc: AI chỉ soạn nháp, **giáo viên duyệt trước khi gửi**; không gửi họ tên đầy đủ hay thông tin liên hệ của học sinh lên API (dùng mã ẩn danh).
+- Nguyên tắc: AI chỉ soạn nháp, **gia sư duyệt trước khi gửi**; không gửi họ tên đầy đủ hay thông tin liên hệ của học sinh lên API (dùng mã ẩn danh).
 - Gợi ý mô hình: `claude-haiku-5-5` cho tác vụ ngắn, chi phí thấp; `claude-sonnet-5-5` nếu cần chất lượng cao hơn.
 
 ```dotenv

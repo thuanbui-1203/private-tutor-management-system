@@ -44,5 +44,25 @@ export class UserLinker implements OnModuleInit {
       userId,
       email,
     );
+    // The account now has a name (and maybe a phone) here: identity copies it (docs/11 S1).
+    const [linked] = await tx.$queryRawUnsafe<
+      { full_name: string; phone: string | null; province_code: number | null }[]
+    >(
+      `SELECT full_name, phone, province_code FROM ${table}
+        WHERE user_id = $1::uuid ORDER BY created_at LIMIT 1`,
+      userId,
+    );
+    if (linked) {
+      await this.students.publishContact(
+        tx as unknown as Prisma.TransactionClient,
+        {
+          userId,
+          fullName: linked.full_name,
+          phone: linked.phone,
+          provinceCode: linked.province_code,
+        },
+        role === 'STUDENT' ? 'STUDENT' : 'PARENT',
+      );
+    }
   }
 }

@@ -1,3 +1,4 @@
+import { isProvinceCode, VnPhone } from '@tms/contracts';
 import { z } from 'zod';
 import { isProvince, wardIn } from '../locations/locations';
 
@@ -74,6 +75,14 @@ export const ProfileInput = z
     gpa: z.number().min(0).max(100).nullable().default(null),
     gpaScale: z.number().positive().max(100).nullable().default(null),
     transcriptPublic: z.boolean().default(false),
+    /** Contact (docs/11 S1): needed to submit, shown only to the Tutor and the centre. */
+    phone: VnPhone.nullable().default(null),
+    provinceCode: z
+      .number()
+      .int()
+      .refine(isProvinceCode, { message: 'unknown province' })
+      .nullable()
+      .default(null),
     subjects: z.array(SubjectInput).max(30).default([]),
     areas: z.array(AreaInput).max(30).default([]),
     availability: z.array(SlotInput).max(50).default([]),
@@ -127,4 +136,6 @@ export const ListQuery = z.object({
     .optional(),
   /** Profiles waiting for an Admin: SUBMITTED, or VERIFIED with new items to check. */
   waiting: z.enum(['true', 'false']).optional(),
+  /** Name, phone or province (accents ignored for the province). */
+  q: z.string().trim().max(100).optional(),
 });

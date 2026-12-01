@@ -122,9 +122,16 @@ export async function downloadFile(path: string, fallbackName = 'tep-tin'): Prom
       res.headers.get('content-disposition')?.match(/filename\*=UTF-8''([^;]+)/)?.[1] ?? '',
     ) || fallbackName;
   const url = URL.createObjectURL(await res.blob());
+  // The anchor must be in the DOM for Firefox (and some Chromium builds) to start the download.
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  try {
+    a.click();
+  } finally {
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
 }
 
 /** A Vietnamese sentence for an error, with the API's own detail for business rules. */

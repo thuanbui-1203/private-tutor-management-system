@@ -25,7 +25,7 @@ export default function StaffHome() {
       <CentreDashboard />
       <p className="hint" style={{ marginTop: '1rem' }}>
         Giáo vụ quản lý học sinh, lớp, lịch học, điểm danh, hóa đơn và ghi nhận thanh toán. Chi trả
-        công giáo viên, số tài khoản ngân hàng, nhật ký hệ thống và phân quyền do quản trị viên phụ
+        công gia sư, số tài khoản ngân hàng, nhật ký hệ thống và phân quyền do quản trị viên phụ
         trách.
       </p>
     </>

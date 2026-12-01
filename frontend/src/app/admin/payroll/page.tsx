@@ -3,6 +3,7 @@
  * Admin: paying Tutors (docs/07 §6). Set each Class's rate, freeze a month's valid work into a
  * run, approve it, scan one QR; the server splits the money between the Tutors.
  */
+import { CurrencyInput } from '@/components/currency-input';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import {
@@ -52,7 +53,7 @@ export default function PayrollPage() {
 
   return (
     <>
-      <h1>Trả công giáo viên</h1>
+      <h1>Trả công gia sư</h1>
       <Rates classes={classes.data ?? []} onSaved={changed} />
       <Prepare
         key={`prepare-${version}`}
@@ -151,12 +152,8 @@ function Rates({ classes, onSaved }: { classes: ClassView[]; onSaved: () => void
             ))}
           </select>
         </Field>
-        <Field label="Tiền công mỗi buổi (₫)">
-          <input
-            inputMode="numeric"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))}
-          />
+        <Field label="Tiền công mỗi buổi">
+          <CurrencyInput value={amount} onValueChange={setAmount} />
         </Field>
         <ActionButton
           type="submit"
@@ -253,7 +250,7 @@ function Prepare({
                 <table>
                   <thead>
                     <tr>
-                      <th>Giáo viên</th>
+                      <th>Gia sư</th>
                       <th className="num">Số buổi</th>
                       <th className="num">Tiền công</th>
                     </tr>
@@ -415,7 +412,7 @@ function Run({
               <table>
                 <thead>
                   <tr>
-                    <th>Giáo viên</th>
+                    <th>Gia sư</th>
                     <th className="num">Số tiền</th>
                     <th>Tài khoản</th>
                     <th>Trạng thái</th>

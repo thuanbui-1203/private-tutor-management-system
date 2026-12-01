@@ -37,6 +37,8 @@ describe('End-to-end: Tutor verification', () => {
     const saved = await tutor.put('/tutors/me', {
       kind: 'GRADUATE',
       displayName: 'Trần Thị Bình',
+      phone: '0987 654 321',
+      provinceCode: 1,
       school: 'Đại học Bách khoa Hà Nội',
       schoolCountry: 'VN',
       subjects: [{ subject: 'Vật lý', gradeFrom: 10, gradeTo: 12, suggestedFee: 250000 }],
@@ -44,6 +46,15 @@ describe('End-to-end: Tutor verification', () => {
       availability: [{ weekday: 7, startTime: '08:00', endTime: '11:00' }],
     });
     expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({ phone: '0987654321', provinceCode: 1 });
+    // identity-service copies the contact onto the account (TutorContactChanged, docs/11 S1):
+    // the Admin finds the Tutor by phone or province on "Người dùng".
+    await eventually(async () => {
+      const found = await admin.get('/users?role=TUTOR&q=654321');
+      expect(found.body.map((u: { id: string }) => u.id)).toContain(tutorId);
+      const [me] = found.body.filter((u: { id: string }) => u.id === tutorId);
+      expect(me).toMatchObject({ fullName: 'Trần Thị Bình', phone: '0987654321', provinceCode: 1 });
+    });
     const added = await tutor.post('/tutors/me/credentials', {
       kind: 'DEGREE',
       title: 'Kỹ sư Vật lý kỹ thuật',

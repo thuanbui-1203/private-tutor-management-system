@@ -558,7 +558,7 @@ export function NoPermission() {
     <div className="card">
       <h2>Bạn không có quyền xem nội dung này</h2>
       <p className="muted">
-        Nội dung này dành cho người dùng khác. Hãy liên hệ giáo viên hoặc quản trị viên nếu cần.
+        Nội dung này dành cho người dùng khác. Hãy liên hệ gia sư hoặc quản trị viên nếu cần.
       </p>
     </div>
   );

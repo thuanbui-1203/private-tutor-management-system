@@ -13,7 +13,7 @@ import type {
 export const ROLE_LABEL: Record<Role, string> = {
   ADMIN: 'Quản trị viên',
   STAFF: 'Giáo vụ',
-  TUTOR: 'Giáo viên',
+  TUTOR: 'Gia sư',
   PARENT: 'Phụ huynh',
   STUDENT: 'Học sinh',
 };

@@ -18,6 +18,9 @@ import {
 } from './enums';
 import { Contact, Id, IsoDate, IsoDateTime, Money, Period } from './primitives';
 
+/** A phone as stored after VnPhone: 10 digits. */
+const PhoneDigits = z.string().regex(/^0\d{9}$/);
+
 /** Services that publish or consume events. `schedule` is Schedule & Attendance. */
 export const ServiceName = z.enum([
   'identity',
@@ -478,6 +481,37 @@ export const EVENT_CATALOG = {
     data: z
       .object({ tutorId: Id, from: TutorProfileStatus, to: TutorProfileStatus })
       .refine((d) => d.from !== d.to, { message: 'from and to must differ' }),
+  }),
+  /**
+   * A Tutor saved the contact part of their profile (docs/11 S1): identity-service keeps a copy
+   * on the account, for the Admin's searchable lists (name, phone, province).
+   */
+  TutorContactChanged: define({
+    routingKey: 'tutor.contact-changed',
+    producer: 'tutor',
+    consumers: ['identity'],
+    data: z.object({
+      tutorId: Id,
+      fullName: z.string().min(1).max(100).nullable(),
+      phone: PhoneDigits.nullable(),
+      provinceCode: z.number().int().positive().nullable(),
+    }),
+  }),
+  /**
+   * The name, phone or province of a Parent or Student who has an account changed, or the record
+   * was just linked to the account (docs/11 S1): identity-service keeps a copy on the account.
+   */
+  FamilyContactChanged: define({
+    routingKey: 'family.contact-changed',
+    producer: 'student',
+    consumers: ['identity'],
+    data: z.object({
+      userId: Id,
+      role: Role.extract(['PARENT', 'STUDENT']),
+      fullName: z.string().min(1).max(100),
+      phone: PhoneDigits.nullable(),
+      provinceCode: z.number().int().positive().nullable(),
+    }),
   }),
 } as const;
 

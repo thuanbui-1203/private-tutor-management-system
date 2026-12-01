@@ -60,7 +60,7 @@ export default function RegisterPage() {
         err instanceof ApiError && (err.body as { code?: string } | null)?.code === 'INVITED';
       setError(
         invited
-          ? 'Email này đã được giáo viên mời. Hãy mở liên kết trong email lời mời để kích hoạt.'
+          ? 'Email này đã được gia sư mời. Hãy mở liên kết trong email lời mời để kích hoạt.'
           : describeError(err, {
               401: 'Phiên đăng ký không hợp lệ. Hãy đăng nhập lại rồi thử lại.',
               403: 'Tài khoản này đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.',

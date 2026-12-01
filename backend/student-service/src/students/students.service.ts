@@ -27,8 +27,15 @@ type Tx = Prisma.TransactionClient;
 /** Personal fields of a Student / Parent on top of @tms/common's PERSONAL_FIELDS (ADR-0005). */
 export const STUDENT_PERSONAL = ['school'];
 
-/** How the caller relates to a Student; decides what they may see (BR-ST-06, BR-ST-07). */
-export type Relation = 'staff' | 'primary-parent' | 'secondary-parent' | 'self';
+/**
+ * How the caller relates to a Student; decides what they may see (BR-ST-06, BR-ST-07). A Tutor
+ * who teaches the Student sees the learner, never the family's contact (docs/11 S1).
+ */
+export type Relation = 'staff' | 'tutor' | 'primary-parent' | 'secondary-parent' | 'self';
+
+/** 'staff' for Admins and Staff, 'tutor' for a Tutor (who only gets here for a Student they see). */
+export const relationOf = (actor: AuthUser): Relation =>
+  isCentreRole(actor.role) ? 'staff' : 'tutor';
 
 export const WITH_PARENTS = {
   parents: { include: { parent: true }, orderBy: { isPrimary: 'desc' } },
@@ -57,10 +64,13 @@ export function viewFor(student: StudentRecord, relation: Relation) {
     relation === 'staff' ||
     relation === 'primary-parent' ||
     (relation === 'self' && student.payer === 'SELF');
+  const centre = relation === 'staff';
   return {
     id: student.id,
     fullName: student.fullName,
-    email: student.email,
+    // The family's contact is the centre's to use, not the Tutor's (docs/11 S1).
+    ...(relation !== 'tutor' && { email: student.email }),
+    ...(centre && { phone: student.phone, provinceCode: student.provinceCode }),
     dob: dateOnly(student.dob),
     school: student.school,
     grade: student.grade,
@@ -69,16 +79,19 @@ export function viewFor(student: StudentRecord, relation: Relation) {
     hasAccount: student.userId !== null,
     /** Under 18 with no primary Parent yet: no paid enrollment until one links (docs/08 §3.1). */
     guardianRequired: guardianRequired(student),
-    ...(relation === 'staff' && { note: student.note }),
-    ...(seesBilling && { payer: student.payer, payerContact: payerContact(student) }),
+    ...(centre && { note: student.note }),
+    // A Tutor may know who pays (the kind), never how to reach them (docs/11 S1).
+    ...((seesBilling || relation === 'tutor') && { payer: student.payer }),
+    ...(seesBilling && { payerContact: payerContact(student) }),
     parents: student.parents.map(({ parent, isPrimary }) => ({
       id: parent.id,
       fullName: parent.fullName,
       isPrimary,
-      ...((relation === 'staff' || relation === 'primary-parent') && {
+      ...((centre || relation === 'primary-parent') && {
         phone: parent.phone,
         email: parent.email,
       }),
+      ...(centre && { provinceCode: parent.provinceCode }),
     })),
   };
 }
@@ -153,14 +166,14 @@ export class StudentsService {
 
     if (!body.invite) {
       return {
-        ...viewFor(student, 'staff'),
+        ...viewFor(student, relationOf(actor)),
         invitation: { status: 'skipped', reason: 'not requested' },
       };
     }
     const invitation = await this.sendInvitation(actor, student);
     const parentInvitation = await this.sendParentInvitation(actor, student);
     return {
-      ...viewFor(student, 'staff'),
+      ...viewFor(student, relationOf(actor)),
       invitation,
       ...(parentInvitation && { parentInvitation }),
     };
@@ -187,7 +200,7 @@ export class StudentsService {
       this.prisma.student.count({ where }),
     ]);
     return {
-      items: items.map((s) => viewFor(s, 'staff')),
+      items: items.map((s) => viewFor(s, relationOf(actor))),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -250,6 +263,7 @@ export class StudentsService {
       include: WITH_PARENTS,
     });
     await this.publish(tx, 'StudentCreated', created);
+    await this.publishContact(tx, created, 'STUDENT');
     await recordChange(tx, {
       action: 'student.self-register',
       entityType: 'Student',
@@ -289,6 +303,7 @@ export class StudentsService {
       });
       const full = await tx.student.findUniqueOrThrow({ where: { id }, include: WITH_PARENTS });
       await this.publish(tx, 'StudentUpdated', full);
+      await this.publishContact(tx, full, 'STUDENT');
       await recordChange(tx, {
         action: 'student.update',
         entityType: 'Student',
@@ -299,7 +314,7 @@ export class StudentsService {
       });
       return full;
     });
-    return viewFor(updated, 'staff');
+    return viewFor(updated, relationOf(actor));
   }
 
   async addParent(actor: AuthUser, id: string, link: ParentLink) {
@@ -320,7 +335,7 @@ export class StudentsService {
       });
       return full;
     });
-    return viewFor(updated, 'staff');
+    return viewFor(updated, relationOf(actor));
   }
 
   async removeParent(actor: AuthUser, id: string, parentId: string) {
@@ -346,7 +361,7 @@ export class StudentsService {
     });
     return viewFor(
       await this.prisma.student.findUniqueOrThrow({ where: { id }, include: WITH_PARENTS }),
-      'staff',
+      relationOf(actor),
     );
   }
 
@@ -464,7 +479,7 @@ export class StudentsService {
         isCentreRole(actor.role) ||
         (actor.role === 'TUTOR' && (await this.teaches(actor.id, student.id)))
       ) {
-        return { student, relation: 'staff' };
+        return { student, relation: relationOf(actor) };
       }
       if (actor.role === 'STUDENT' && student.userId === actor.id)
         return { student, relation: 'self' };
@@ -484,7 +499,8 @@ export class StudentsService {
    */
   async managedRecord(actor: AuthUser, id: string): Promise<StudentRecord> {
     const { student, relation } = await this.visible(actor, id);
-    if (relation !== 'staff') throw new NotFoundException('student not found');
+    if (relation !== 'staff' && relation !== 'tutor')
+      throw new NotFoundException('student not found');
     if (actor.role === 'TUTOR' && !(await this.tutorMayChange(actor.id, id))) {
       throw new ForbiddenException(NOT_YOURS_TO_CHANGE);
     }
@@ -559,6 +575,51 @@ export class StudentsService {
       studentId: s.id,
       fullName: s.fullName,
       payerContact: payerContact(s),
+    });
+  }
+
+  /**
+   * FamilyContactChanged (docs/11 S1): identity-service copies the name, phone and province of a
+   * Parent or Student who has an account onto that account, for the Admin's lists.
+   */
+  async publishContact(
+    tx: Tx,
+    who: {
+      userId: string | null;
+      fullName: string;
+      phone: string | null;
+      provinceCode: number | null;
+    },
+    role: 'PARENT' | 'STUDENT',
+  ): Promise<void> {
+    if (!who.userId) return;
+    await enqueueEvent(tx as unknown as SqlExecutor, 'FamilyContactChanged', {
+      userId: who.userId,
+      role,
+      fullName: who.fullName,
+      // Parent phones entered before docs/11 S1 may not be 10 digits: no copy then.
+      phone: who.phone && /^0\d{9}$/.test(who.phone) ? who.phone : null,
+      provinceCode: who.provinceCode,
+    });
+  }
+
+  /**
+   * GET /students/contacts (Admin, Staff): who to call about each Student, for the learning
+   * request queue: the Student's own phone, or else their primary Parent's (docs/11 S1).
+   */
+  async contacts(ids: string[]) {
+    const students = await this.prisma.student.findMany({
+      where: { id: { in: ids }, anonymisedAt: null },
+      include: WITH_PARENTS,
+    });
+    return students.map((s) => {
+      const primary = primaryOf(s);
+      return {
+        studentId: s.id,
+        phone: s.phone ?? primary?.phone ?? null,
+        from: s.phone ? ('STUDENT' as const) : primary ? ('PARENT' as const) : null,
+        parentName: !s.phone && primary ? primary.fullName : null,
+      };
     });
   }
 

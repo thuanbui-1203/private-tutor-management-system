@@ -30,6 +30,10 @@ export interface UserView {
   role: Role | null;
   status: 'PENDING' | 'ACTIVE' | 'DISABLED';
   createdAt: string;
+  /** The account's contact card (docs/11 S1); a copy for Tutors, Parents and Students. */
+  fullName?: string | null;
+  phone?: string | null;
+  provinceCode?: number | null;
 }
 
 export interface ParentView {
@@ -38,13 +42,19 @@ export interface ParentView {
   isPrimary: boolean;
   phone?: string;
   email?: string | null;
+  /** Centre only (docs/11 S1). */
+  provinceCode?: number | null;
 }
 
 /** A Student of the centre (docs/08 C9): no single Tutor; Tutors see the ones they teach. */
 export interface StudentView {
   id: string;
   fullName: string;
-  email: string | null;
+  /** Not for Tutors: the family's contact is the centre's (docs/11 S1). */
+  email?: string | null;
+  /** Centre only (docs/11 S1). */
+  phone?: string | null;
+  provinceCode?: number | null;
   dob: string;
   school: string | null;
   grade: number | null;
@@ -53,7 +63,7 @@ export interface StudentView {
   hasAccount?: boolean;
   /** Under 18 with no primary Parent linked yet: no paid class until one is (docs/08 §3.1). */
   guardianRequired?: boolean;
-  /** Tutor / Admin only (BR-ST-07). */
+  /** Admin / Staff only (BR-ST-07, docs/11 S1). */
   note?: string | null;
   /** Only for those who may see billing. */
   payer?: 'PRIMARY_PARENT' | 'SELF';

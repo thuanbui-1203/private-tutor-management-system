@@ -38,6 +38,12 @@ model User {
   email       String     @unique
   role        Role
   status      UserStatus @default(PENDING)
+  /// The account's contact card (docs/11 S1). Staff and Admins edit their own; for Tutors,
+  /// Parents and Students it is a copy kept from TutorContactChanged / FamilyContactChanged.
+  fullName     String?   @map("full_name") @db.VarChar(100)
+  /// Vietnamese mobile, 10 digits.
+  phone        String?   @db.VarChar(10)
+  provinceCode Int?      @map("province_code") @db.SmallInt
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 

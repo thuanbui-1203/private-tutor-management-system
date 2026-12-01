@@ -101,6 +101,10 @@ model TutorProfile {
   gpa                 Decimal?       @db.Decimal(4, 2)
   gpaScale            Decimal?       @map("gpa_scale") @db.Decimal(4, 2)
   transcriptPublic    Boolean        @default(false) @map("transcript_public")
+  /// Vietnamese mobile, 10 digits: required to submit (docs/11 S1). Never in the directory.
+  phone               String?        @db.VarChar(10)
+  /// Province the Tutor lives in (2025 codes): required to submit (docs/11 S1).
+  provinceCode        Int?           @map("province_code") @db.SmallInt
   status              ProfileStatus  @default(DRAFT)
   submittedAt         DateTime?      @map("submitted_at") @db.Timestamptz(6)
   verifiedAt          DateTime?      @map("verified_at") @db.Timestamptz(6)

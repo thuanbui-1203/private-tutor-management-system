@@ -12,7 +12,7 @@ import {
   type AuthUser,
   type SqlExecutor,
 } from '@tms/common';
-import { isCentreRole } from '@tms/contracts';
+import { isCentreRole, provinceCodesMatching } from '@tms/contracts';
 import type { Prisma, ProfileStatus } from '../generated/prisma/client';
 import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -73,6 +73,8 @@ export function view(p: Full, admin: boolean) {
     gpa: p.gpa === null ? null : Number(p.gpa),
     gpaScale: p.gpaScale === null ? null : Number(p.gpaScale),
     transcriptPublic: p.transcriptPublic,
+    phone: p.phone,
+    provinceCode: p.provinceCode,
     submittedAt: p.submittedAt?.toISOString() ?? null,
     verifiedAt: p.verifiedAt?.toISOString() ?? null,
     credentials: p.credentials.map((c) => ({
@@ -215,6 +217,19 @@ export class ProfilesService {
       });
       if (reidentified) await this.statusChanged(tx, actor.id, 'VERIFIED', 'SUBMITTED');
       const after = (await this.load(tx, actor.id))!;
+      if (
+        before.displayName !== after.displayName ||
+        before.phone !== after.phone ||
+        before.provinceCode !== after.provinceCode
+      ) {
+        // identity-service copies it onto the account, for the Admin's lists (docs/11 S1).
+        await enqueueEvent(exec(tx), 'TutorContactChanged', {
+          tutorId: actor.id,
+          fullName: after.displayName,
+          phone: after.phone,
+          provinceCode: after.provinceCode,
+        });
+      }
       await recordChange(exec(tx), {
         action: 'tutor-profile.save',
         entityType: 'TutorProfile',
@@ -298,6 +313,8 @@ export class ProfilesService {
       if (!p.kind) missing.push('kind');
       if (!p.displayName) missing.push('displayName');
       if (!p.school) missing.push('school');
+      if (!p.phone) missing.push('phone');
+      if (!p.provinceCode) missing.push('provinceCode');
       if (p.subjects.length === 0) missing.push('subjects');
       if (p.areas.length === 0) missing.push('areas');
       if (p.credentials.length === 0) missing.push('credentials');
@@ -364,11 +381,21 @@ export class ProfilesService {
     };
   }
 
-  async list(q: { status?: ProfileStatus; waiting?: 'true' | 'false' }) {
+  async list(q: { status?: ProfileStatus; waiting?: 'true' | 'false'; q?: string }) {
+    const search = q.q?.trim();
+    const digits = search?.replace(/\D/g, '') ?? '';
+    const provinces = search ? provinceCodesMatching(search) : [];
     const rows = await this.prisma.tutorProfile.findMany({
       where: {
         ...(q.status && { status: q.status }),
         ...(q.waiting === 'true' && WAITING),
+        ...(search && {
+          OR: [
+            { displayName: { contains: search, mode: 'insensitive' } },
+            ...(digits.length >= 3 ? [{ phone: { contains: digits } }] : []),
+            ...(provinces.length ? [{ provinceCode: { in: provinces } }] : []),
+          ],
+        }),
       },
       include: {
         _count: {
@@ -384,6 +411,8 @@ export class ProfilesService {
     return rows.map((r) => ({
       tutorId: r.tutorId,
       displayName: r.displayName,
+      phone: r.phone,
+      provinceCode: r.provinceCode,
       kind: r.kind,
       status: r.status,
       submittedAt: r.submittedAt?.toISOString() ?? null,

@@ -109,6 +109,8 @@ describe('Tutor directory (docs/08 P3)', () => {
       .send({
         kind: 'STUDENT',
         displayName: 'Gia sư',
+        phone: '0912345678',
+        provinceCode: 79,
         bio: SECRET.bio,
         school: 'Đại học Sư phạm TP.HCM',
         schoolCountry: 'VN',

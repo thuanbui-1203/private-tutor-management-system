@@ -73,6 +73,7 @@ const parentView = (p: Parent) => ({
   fullName: p.fullName,
   phone: p.phone,
   email: p.email,
+  provinceCode: p.provinceCode,
 });
 
 /** The kind of code each kind of account enters; none for other roles. */
@@ -142,6 +143,7 @@ export class FamilyService {
           entityId: created.id,
           after: created,
         });
+        await this.students.publishContact(tx, created, 'PARENT');
         return parentView(created);
       }
       const updated = await tx.parent.update({
@@ -156,6 +158,7 @@ export class FamilyService {
         after: updated,
       });
       await this.students.publishForParent(tx, current.id);
+      await this.students.publishContact(tx, updated, 'PARENT');
       return parentView(updated);
     });
   }

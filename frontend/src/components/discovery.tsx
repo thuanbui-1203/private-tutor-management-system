@@ -5,6 +5,7 @@
  * under 18 sends to their Parents. The primary Parent approves (a learning request goes to the
  * centre) or declines with a reason.
  */
+import { CurrencyInput } from '@/components/currency-input';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useFamily } from '@/components/family';
@@ -357,12 +358,9 @@ export function CatalogPage() {
             <input type="time" value={draft.to} onChange={set('to')} />
           </Field>
           <Field label="Học phí tối đa (VND)">
-            <input
-              type="number"
-              min={0}
-              step={10000}
+            <CurrencyInput
               value={draft.feeMax}
-              onChange={set('feeMax')}
+              onValueChange={(v) => set('feeMax')({ target: { value: v } })}
             />
           </Field>
         </div>

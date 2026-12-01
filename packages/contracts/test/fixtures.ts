@@ -188,6 +188,19 @@ export const validData: { [K in EventType]: EventData<K> } = {
   },
   InvoiceOverdue: { invoiceId: ids.invoice, daysOverdue: 5 },
   TutorStatusChanged: { tutorId: ids.tutor, from: 'SUBMITTED', to: 'VERIFIED' },
+  TutorContactChanged: {
+    tutorId: ids.tutor,
+    fullName: 'Trần Thị Bình',
+    phone: '0912345678',
+    provinceCode: 1,
+  },
+  FamilyContactChanged: {
+    userId: ids.user,
+    role: 'PARENT',
+    fullName: 'Nguyễn Thị Lan',
+    phone: '0901234567',
+    provinceCode: null,
+  },
 };
 
 /** One payload per event that breaks its contract, with the reason. */
@@ -301,5 +314,13 @@ export const invalidData: { [K in EventType]: { reason: string; data: unknown } 
   TutorStatusChanged: {
     reason: 'from and to are the same',
     data: { ...validData.TutorStatusChanged, from: 'VERIFIED' },
+  },
+  TutorContactChanged: {
+    reason: 'phone is not 10 digits',
+    data: { ...validData.TutorContactChanged, phone: '+84 912 345 678' },
+  },
+  FamilyContactChanged: {
+    reason: 'a Tutor is not family',
+    data: { ...validData.FamilyContactChanged, role: 'TUTOR' },
   },
 };

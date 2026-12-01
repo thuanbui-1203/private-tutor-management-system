@@ -1,4 +1,5 @@
 'use client';
+import { CurrencyInput } from '@/components/currency-input';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -282,13 +283,7 @@ function FeeEditor({ cls, onSaved }: { cls: ClassView; onSaved: (c: ClassView) =
           cls.feeType === 'MONTHLY' ? 'Học phí mới mỗi tháng (VND)' : 'Học phí mới mỗi buổi (VND)'
         }
       >
-        <input
-          type="number"
-          min={1}
-          step={1000}
-          value={feeAmount}
-          onChange={(e) => setFeeAmount(e.target.value)}
-        />
+        <CurrencyInput value={feeAmount} onValueChange={setFeeAmount} />
       </Field>
       {cls.feeType === 'PER_SESSION' && (
         <label className="checkbox">

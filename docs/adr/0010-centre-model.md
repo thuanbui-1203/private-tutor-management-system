@@ -2,7 +2,7 @@
 
 > Ngày 2026-11-29. Chi tiết, so sánh với phần gia sư đã có và các phase P0–P7 nằm ở [docs/08](../08-trung-tam-spec.md). ADR này chỉ tóm tắt các quyết định C1–C10 đã chốt.
 
-Hệ thống ban đầu được làm cho giáo viên độc lập: mỗi học sinh thuộc một giáo viên (`Student.tutorId`), Admin chỉ là chủ trung tâm có thể dạy. Chủ dự án chuyển sang mô hình **trung tâm gia sư**: trung tâm nhận yêu cầu học của gia đình, ghép gia sư, xếp học thử, thu học phí về tài khoản trung tâm và trả công cho gia sư. Vẫn là **một trung tâm** cho mỗi lần triển khai ([ADR-0001](0001-single-tenant-deployment.md)).
+Hệ thống ban đầu được làm cho gia sư độc lập: mỗi học sinh thuộc một gia sư (`Student.tutorId`), Admin chỉ là chủ trung tâm có thể dạy. Chủ dự án chuyển sang mô hình **trung tâm gia sư**: trung tâm nhận yêu cầu học của gia đình, ghép gia sư, xếp học thử, thu học phí về tài khoản trung tâm và trả công cho gia sư. Vẫn là **một trung tâm** cho mỗi lần triển khai ([ADR-0001](0001-single-tenant-deployment.md)).
 
 ## Quyết định
 
@@ -21,7 +21,7 @@ Hệ thống ban đầu được làm cho giáo viên độc lập: mỗi học 
 
 ## Hệ quả
 
-- **Vai trò thứ năm** (P0, đã làm): `Role` trong `@tms/contracts` và enum `Role` của identity-service có `STAFF`. Gateway không đổi cách định tuyến; mỗi service kiểm tra `@Roles(...)` và dùng `isCentreRole` (ADMIN, STAFF) cho phạm vi "mọi giáo viên". Ma trận đầy đủ ở [docs/02 §2b](../02-cac-service.md), kiểm tra hai chiều bằng test end-to-end. Giáo vụ không dạy, nên học sinh và lớp do Giáo vụ tạo luôn ghi `tutorId`.
+- **Vai trò thứ năm** (P0, đã làm): `Role` trong `@tms/contracts` và enum `Role` của identity-service có `STAFF`. Gateway không đổi cách định tuyến; mỗi service kiểm tra `@Roles(...)` và dùng `isCentreRole` (ADMIN, STAFF) cho phạm vi "mọi gia sư". Ma trận đầy đủ ở [docs/02 §2b](../02-cac-service.md), kiểm tra hai chiều bằng test end-to-end. Giáo vụ không dạy, nên học sinh và lớp do Giáo vụ tạo luôn ghi `tutorId`.
 - **Ranh giới dữ liệu giữ nguyên** ([ADR-0003](0003-postgresql-database-per-service.md)): mỗi khái niệm mới thuộc một service (`FamilyLink`, `LearningProfile` ở student; `LearningRequest`, học thử ở class; `LeaveRequest`, `SessionConfirmation` ở schedule; nội dung buổi, bài tập ở academic-service mới). Quan hệ giữa service đi qua event có trong docs/01 §5 và contract test.
 - **Bỏ `Student.tutorId` theo nhiều bước** (P1): thêm bảng quyền suy ra từ ghi danh, ghi song song, chuyển đọc, rồi mới xóa cột, để dữ liệu đang chạy trên VPS không gãy.
 - **Không làm gãy luồng cũ**: mỗi phase một PR, chỉ merge khi build, lint, format, unit, integration của service bị đổi, e2e và test trình duyệt đều xanh.
