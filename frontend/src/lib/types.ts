@@ -122,6 +122,8 @@ export type SessionStatus =
 export interface SessionView {
   id: string;
   classId: string;
+  /** The Tutor who teaches it (only they can press Vào lớp). */
+  tutorId: string;
   scheduleId: string | null;
   /** Local Vietnam date and times. */
   date: string;
@@ -135,6 +137,10 @@ export interface SessionView {
   kind?: 'REGULAR' | 'TRIAL' | 'MAKEUP';
   makeupOf: string | null;
   cancelReason: string | null;
+  /** The Tutor's Vào lớp / Bắt đầu / Kết thúc presses (docs/11 §4.2), UTC. */
+  joinedAt: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
 }
 
 export interface ScheduleView {

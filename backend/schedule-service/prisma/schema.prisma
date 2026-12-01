@@ -118,31 +118,39 @@ model Schedule {
 }
 
 model Session {
-  id           String        @id @default(uuid()) @db.Uuid
-  scheduleId   String?       @map("schedule_id") @db.Uuid
-  schedule     Schedule?     @relation(fields: [scheduleId], references: [id])
-  classId      String        @map("class_id") @db.Uuid
-  tutorId      String        @map("tutor_id") @db.Uuid
+  id              String        @id @default(uuid()) @db.Uuid
+  scheduleId      String?       @map("schedule_id") @db.Uuid
+  schedule        Schedule?     @relation(fields: [scheduleId], references: [id])
+  classId         String        @map("class_id") @db.Uuid
+  tutorId         String        @map("tutor_id") @db.Uuid
   /// Local Vietnam date and times (what people see) …
-  date         DateTime      @db.Date
-  startTime    String        @map("start_time") @db.Char(5)
-  endTime      String        @map("end_time") @db.Char(5)
+  date            DateTime      @db.Date
+  startTime       String        @map("start_time") @db.Char(5)
+  endTime         String        @map("end_time") @db.Char(5)
   /// … and the same instants in UTC (overlap checks, events; BR-SYS-02).
-  startsAt     DateTime      @map("starts_at") @db.Timestamptz(6)
-  endsAt       DateTime      @map("ends_at") @db.Timestamptz(6)
-  status       SessionStatus @default(SCHEDULED)
-  kind         SessionKind   @default(REGULAR)
+  startsAt        DateTime      @map("starts_at") @db.Timestamptz(6)
+  endsAt          DateTime      @map("ends_at") @db.Timestamptz(6)
+  status          SessionStatus @default(SCHEDULED)
+  kind            SessionKind   @default(REGULAR)
   /// Makeup session: the cancelled Session it replaces (#14).
-  makeupOf     String?       @map("makeup_of") @db.Uuid
-  cancelReason String?       @map("cancel_reason") @db.VarChar(500)
+  makeupOf        String?       @map("makeup_of") @db.Uuid
+  cancelReason    String?       @map("cancel_reason") @db.VarChar(500)
+  /// Who cancelled and when (docs/11 §4.2): a Tutor cancelling under 3 hours before is LATE_CANCEL.
+  cancelledAt     DateTime?     @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy     String?       @map("cancelled_by") @db.Uuid
+  cancelledByRole String?       @map("cancelled_by_role") @db.VarChar(10)
+  /// The Tutor's Join / Start / End buttons (docs/11 §4.2), first press kept. Not Attendance.
+  joinedAt        DateTime?     @map("joined_at") @db.Timestamptz(6)
+  startedAt       DateTime?     @map("started_at") @db.Timestamptz(6)
+  endedAt         DateTime?     @map("ended_at") @db.Timestamptz(6)
   /// When the Tutor's summary of the Session arrived (SessionNotesRecorded, docs/08 §5.2).
-  notesAt      DateTime?     @map("notes_at") @db.Timestamptz(6)
+  notesAt         DateTime?     @map("notes_at") @db.Timestamptz(6)
   /// Where the family's confirmation stands (C6). Null until Attendance and notes are both there
   /// (the 48-hour window opens then); CLEARED for Sessions taught before P6.
-  reviewStatus ReviewStatus? @map("review_status")
-  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
-  attendances  Attendance[]
+  reviewStatus    ReviewStatus? @map("review_status")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  attendances     Attendance[]
 
   @@index([tutorId, startsAt])
   @@index([classId, startsAt])
@@ -206,26 +214,26 @@ enum ConfirmationStatus {
 /// One Student's confirmation of one taught Session (docs/08 §5.2, C6): by the Student from 18,
 /// otherwise the primary Parent. Opened once the Session has Attendance and the Tutor's notes.
 model SessionConfirmation {
-  id             String             @id @default(uuid()) @db.Uuid
-  sessionId      String             @map("session_id") @db.Uuid
-  classId        String             @map("class_id") @db.Uuid
-  tutorId        String             @map("tutor_id") @db.Uuid
-  studentId      String             @map("student_id") @db.Uuid
-  status         ConfirmationStatus @default(PENDING)
-  openedAt       DateTime           @map("opened_at") @db.Timestamptz(6)
+  id              String              @id @default(uuid()) @db.Uuid
+  sessionId       String              @map("session_id") @db.Uuid
+  classId         String              @map("class_id") @db.Uuid
+  tutorId         String              @map("tutor_id") @db.Uuid
+  studentId       String              @map("student_id") @db.Uuid
+  status          ConfirmationStatus  @default(PENDING)
+  openedAt        DateTime            @map("opened_at") @db.Timestamptz(6)
   /// openedAt + 48h: still PENDING then → AUTO_CONFIRMED.
-  dueAt          DateTime           @map("due_at") @db.Timestamptz(6)
-  respondedBy    String?            @map("responded_by") @db.Uuid
-  respondedAt    DateTime?          @map("responded_at") @db.Timestamptz(6)
-  disputeReason  String?            @map("dispute_reason") @db.VarChar(1000)
-  resolvedBy     String?            @map("resolved_by") @db.Uuid
-  resolvedAt     DateTime?          @map("resolved_at") @db.Timestamptz(6)
-  resolutionNote String?            @map("resolution_note") @db.VarChar(1000)
+  dueAt           DateTime            @map("due_at") @db.Timestamptz(6)
+  respondedBy     String?             @map("responded_by") @db.Uuid
+  respondedAt     DateTime?           @map("responded_at") @db.Timestamptz(6)
+  disputeReason   String?             @map("dispute_reason") @db.VarChar(1000)
+  resolvedBy      String?             @map("resolved_by") @db.Uuid
+  resolvedAt      DateTime?           @map("resolved_at") @db.Timestamptz(6)
+  resolutionNote  String?             @map("resolution_note") @db.VarChar(1000)
   /// The status and deadline last published (SessionConfirmationChanged, docs/10): a change of
   /// either is published once, whichever path made it.
   announcedStatus ConfirmationStatus? @map("announced_status")
   announcedDue    DateTime?           @map("announced_due") @db.Timestamptz(6)
-  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedAt       DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@unique([sessionId, studentId])
   @@index([status, dueAt])

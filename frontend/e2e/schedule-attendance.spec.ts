@@ -33,6 +33,7 @@ function session(inHours: number, over: object = {}) {
   return {
     id: SESSION_ID,
     classId: CLASS_ID,
+    tutorId: tutor.userId,
     scheduleId: null,
     date: local(startsAt).slice(0, 10),
     startTime: local(startsAt).slice(11, 16),
@@ -42,6 +43,9 @@ function session(inHours: number, over: object = {}) {
     status: 'SCHEDULED',
     makeupOf: null,
     cancelReason: null,
+    joinedAt: null,
+    startedAt: null,
+    endedAt: null,
     ...over,
   };
 }
@@ -189,7 +193,7 @@ test('calendar: Sessions by day with their Class and status; cancel suggests a m
   await showSessionOf(page, upcoming.date, 'week');
   const card = main(page).getByRole('article', { name: `Toán 8 ${upcoming.startTime}` });
   await expect(card).toContainText('Sắp diễn ra');
-  await expect(card.getByRole('button', { name: 'Mở buổi học' })).toHaveCount(0); // not yet within 15 minutes
+  await expect(card.getByRole('button', { name: 'Bắt đầu' })).toHaveCount(0); // not yet within 15 minutes
   await card.getByRole('button', { name: 'Hủy buổi' }).click();
   await expect(card.getByText('Không học sinh nào bị tính phí cho buổi bị hủy.')).toBeVisible();
   await card.getByLabel('Lý do hủy').fill('Giáo viên ốm');
@@ -255,20 +259,26 @@ test('rescheduling onto another Session shows which one it overlaps (BR-SC-01)',
   );
 });
 
-test('a Session about to start can be opened; missed Sessions are listed for late Attendance', async ({
+test('a Session about to start: Vào lớp, Bắt đầu, Kết thúc in order; missed Sessions are listed', async ({
   page,
 }) => {
   const soon = session(0.1); // starts in 6 minutes
   const missed = session(-30, { id: 'missed-1', status: 'MISSED' });
+  let current: Record<string, unknown> = soon;
+  const at = () => new Date().toISOString();
   const api = await asTutor(page, {
     'GET /classes': { body: [cls()] },
     'GET /sessions': (req) => ({
       body:
         req.query.has('classId') || req.query.get('to') !== req.query.get('from')
-          ? [soon, missed]
+          ? [current, missed]
           : [],
     }),
-    'POST /sessions/:id/start': { body: { ...soon, status: 'IN_PROGRESS' } },
+    'POST /sessions/:id/join': () => ({ body: (current = { ...current, joinedAt: at() }) }),
+    'POST /sessions/:id/start': () => ({
+      body: (current = { ...current, status: 'IN_PROGRESS', startedAt: at() }),
+    }),
+    'POST /sessions/:id/end': () => ({ body: (current = { ...current, endedAt: at() }) }),
   });
   await page.goto('/tutor/schedule');
   const panel = main(page).getByRole('region', { name: 'Buổi bị bỏ lỡ' });
@@ -276,8 +286,87 @@ test('a Session about to start can be opened; missed Sessions are listed for lat
     'href',
     '/tutor/sessions/missed-1/attendance',
   );
-  await main(page).getByRole('button', { name: 'Mở buổi học' }).first().click();
+  const card = main(page)
+    .getByRole('article', { name: `Toán 8 ${soon.startTime}` })
+    .first();
+  await expect(card.getByRole('button', { name: 'Kết thúc' })).toHaveCount(0); // not started
+  await card.getByRole('button', { name: 'Vào lớp' }).click();
+  await expect.poll(() => api.find('POST', `/sessions/${SESSION_ID}/join`).length).toBe(1);
+  await expect(card.getByText(/^Vào lớp \d\d:\d\d$/)).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Vào lớp' })).toHaveCount(0); // once
+
+  await card.getByRole('button', { name: 'Bắt đầu' }).click();
   await expect.poll(() => api.find('POST', `/sessions/${SESSION_ID}/start`).length).toBe(1);
+  await card.getByRole('button', { name: 'Kết thúc' }).click();
+  await expect.poll(() => api.find('POST', `/sessions/${SESSION_ID}/end`).length).toBe(1);
+  await expect(card.getByText(/Vào lớp \d\d:\d\d · Bắt đầu \d\d:\d\d · Kết thúc/)).toBeVisible();
+  await expect(card.getByRole('button', { name: /Bắt đầu|Kết thúc/ })).toHaveCount(0);
+});
+
+test("an OFFLINE class says 'Đã tới lớp'; someone else's Session has no Vào lớp", async ({
+  page,
+}) => {
+  const mine = session(0.1);
+  const theirs = session(0.1, { id: 'other-1', classId: OTHER_CLASS, tutorId: 'someone-else' });
+  await asTutor(page, {
+    'GET /classes': { body: [{ ...cls(), mode: 'OFFLINE' }, cls(OTHER_CLASS, 'Lý 9')] },
+    'GET /sessions': { body: [mine, theirs] },
+  });
+  await page.goto('/tutor/schedule');
+  const own = main(page)
+    .getByRole('article', { name: `Toán 8 ${mine.startTime}` })
+    .first();
+  await expect(own.getByRole('button', { name: 'Đã tới lớp' })).toBeVisible();
+  const other = main(page)
+    .getByRole('article', { name: `Lý 9 ${theirs.startTime}` })
+    .first();
+  await expect(other.getByRole('button', { name: /Vào lớp|Đã tới lớp/ })).toHaveCount(0);
+  await expect(other.getByRole('button', { name: 'Bắt đầu' })).toBeVisible();
+});
+
+test('Tutor home: Vào lớp opens the room in a new tab and records the press', async ({
+  page,
+  context,
+}) => {
+  const now = session(-0.1, { status: 'IN_PROGRESS', startedAt: new Date().toISOString() });
+  await context.route('https://meet.google.com/**', (r) =>
+    r.fulfill({ status: 200, contentType: 'text/html', body: '<title>Meet</title>' }),
+  );
+  const api = await asTutor(page, {
+    'GET /classes': { body: [cls()] },
+    'GET /academic/tutor/home': {
+      body: {
+        date: todayVn(),
+        today: [
+          {
+            sessionId: SESSION_ID,
+            classId: CLASS_ID,
+            startsAt: now.startsAt,
+            endsAt: now.endsAt,
+            status: 'IN_PROGRESS',
+            joinUrl: 'https://meet.google.com/abc-defg-hij',
+            joinOpensAt: now.startsAt,
+            attendanceTaken: false,
+            notesWritten: false,
+            students: 2,
+          },
+        ],
+        toGrade: { count: 0, items: [] },
+        leaveRequests: { count: 0, items: [] },
+        disputes: { count: 0, items: [] },
+        classes: [],
+      },
+    },
+    'GET /sessions': { body: [now] },
+    'POST /sessions/:id/join': { body: { ...now, joinedAt: new Date().toISOString() } },
+  });
+  const today = main(page).getByRole('region', { name: 'Hôm nay' });
+  const popup = page.waitForEvent('popup');
+  await today.getByRole('button', { name: 'Vào lớp' }).click();
+  expect((await popup).url()).toBe('https://meet.google.com/abc-defg-hij');
+  await expect.poll(() => api.find('POST', `/sessions/${SESSION_ID}/join`).length).toBe(1);
+  await expect(today.getByRole('button', { name: 'Bắt đầu' })).toHaveCount(0); // already started
+  await expect(today.getByRole('button', { name: 'Kết thúc' })).toBeVisible();
 });
 
 const sheet = (over: object = {}, students?: object[]) => ({

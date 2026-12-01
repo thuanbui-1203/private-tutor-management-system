@@ -465,4 +465,139 @@ describe('Schedule: Session lifecycle, cancellations and Makeup sessions (#14)',
       cancelReason: { to: 'Mất điện' },
     });
   });
+  describe('Join / Start / End presses and who cancelled (docs/11 §4.2, #98)', () => {
+    const row = async (id: string) =>
+      (
+        await env.db.query(
+          `SELECT status, joined_at, started_at, ended_at, cancelled_at, cancelled_by, cancelled_by_role
+             FROM sessions WHERE id = $1`,
+          [id],
+        )
+      ).rows[0];
+
+    it("join: only the Session's own Tutor, inside the window, first press kept, no event", async () => {
+      const classId = await knownClass();
+      const startsAt = new Date(Date.now() + 10 * 60_000);
+      const id = await sessionAt(classId, startsAt);
+      const svc = sessions();
+      const at = (ms: number) => new Date(startsAt.getTime() + ms);
+      await expect(svc.join(me(), id, at(-16 * 60_000))).rejects.toMatchObject({ status: 422 });
+      await expect(svc.join(me(), id, at(90 * 60_000))).rejects.toMatchObject({ status: 422 });
+      await http().post(`/sessions/${id}/join`).set(as('TUTOR')).expect(404); // someone else's
+      await http().post(`/sessions/${id}/join`).set(as('STAFF')).expect(403); // never on their behalf
+      await http().post(`/sessions/${id}/join`).set(as('ADMIN')).expect(404); // not their Session
+
+      const first = await http().post(`/sessions/${id}/join`).set(tutor).expect(200);
+      expect(first.body.status).toBe('SCHEDULED'); // joining does not start the Session
+      expect(first.body.joinedAt).not.toBeNull();
+      const again = await http().post(`/sessions/${id}/join`).set(tutor).expect(200);
+      expect(again.body.joinedAt).toBe(first.body.joinedAt);
+      expect((await changeRecords(id)).map((r) => r.action)).toEqual(['session.join']);
+      expect(await events('SessionChanged', 'sessionId', id)).toEqual([]);
+    });
+
+    it('start records startedAt and publishes it; end records endedAt once, status unchanged', async () => {
+      const classId = await knownClass();
+      const startsAt = new Date(Date.now() - 20 * 60_000);
+      const id = await sessionAt(classId, startsAt);
+      await http().post(`/sessions/${id}/end`).set(tutor).expect(409); // not started
+      const started = await http().post(`/sessions/${id}/start`).set(tutor).expect(200);
+      expect(started.body).toMatchObject({ status: 'IN_PROGRESS', endedAt: null });
+      expect(started.body.startedAt).not.toBeNull();
+      await http().post(`/sessions/${id}/start`).set(tutor).expect(409);
+
+      await http().post(`/sessions/${id}/end`).set(as('TUTOR')).expect(404);
+      const ended = await http().post(`/sessions/${id}/end`).set(tutor).expect(200);
+      expect(ended.body.status).toBe('IN_PROGRESS'); // Attendance still completes it
+      expect(ended.body.startedAt).toBe(started.body.startedAt);
+      expect(ended.body.endedAt).not.toBeNull();
+      await http().post(`/sessions/${id}/end`).set(tutor).expect(409); // once
+
+      const changed = await events('SessionChanged', 'sessionId', id);
+      expect(changed).toMatchObject([
+        { status: 'IN_PROGRESS', startedAt: started.body.startedAt },
+        {
+          status: 'IN_PROGRESS',
+          startedAt: started.body.startedAt,
+          endedAt: ended.body.endedAt,
+        },
+      ]);
+      expect(changed[0]).not.toHaveProperty('endedAt');
+      expect((await changeRecords(id)).map((r) => [r.action, r.changes])).toEqual([
+        [
+          'session.start',
+          {
+            status: { from: 'SCHEDULED', to: 'IN_PROGRESS' },
+            startedAt: { to: started.body.startedAt },
+          },
+        ],
+        ['session.end', { endedAt: { to: ended.body.endedAt } }],
+      ]);
+    });
+
+    it('Attendance taken before Start: start only records the time, still inside the window', async () => {
+      const classId = await knownClass();
+      const startsAt = new Date(Date.now() - 30 * 60_000);
+      const id = await sessionAt(classId, startsAt);
+      const studentId = randomUUID();
+      await env.db.query(`UPDATE sessions SET status = 'COMPLETED' WHERE id = $1`, [id]);
+      await env.db.query(
+        `INSERT INTO attendances (session_id, student_id, status, recorded_by, updated_at)
+         VALUES ($1, $2, 'PRESENT', $3, now())`,
+        [id, studentId, tutor['x-user-id']],
+      );
+      const res = await http().post(`/sessions/${id}/start`).set(tutor).expect(200);
+      expect(res.body.status).toBe('COMPLETED');
+      expect(res.body.startedAt).not.toBeNull();
+      await http().post(`/sessions/${id}/start`).set(tutor).expect(409);
+      await http().post(`/sessions/${id}/end`).set(tutor).expect(200);
+      // The COMPLETED Session's SessionChanged keeps who was there.
+      const changed = await events('SessionChanged', 'sessionId', id);
+      expect(changed.map((e: { presentStudentIds: string[] }) => e.presentStudentIds)).toEqual([
+        [studentId],
+        [studentId],
+      ]);
+
+      // After the end, a forgotten Start can no longer be filled in.
+      const late = await sessionAt(classId, new Date(Date.now() - 3 * HOUR));
+      await env.db.query(`UPDATE sessions SET status = 'COMPLETED' WHERE id = $1`, [late]);
+      await http().post(`/sessions/${late}/start`).set(tutor).expect(422);
+    });
+
+    it('end is refused more than 24 hours after the scheduled end', async () => {
+      const classId = await knownClass();
+      const startsAt = new Date(Date.now() - 10 * 60_000);
+      const id = await sessionAt(classId, startsAt, 60);
+      await http().post(`/sessions/${id}/start`).set(tutor).expect(200);
+      await expect(
+        sessions().end(me(), id, new Date(startsAt.getTime() + 60 * 60_000 + 25 * HOUR)),
+      ).rejects.toMatchObject({ status: 422 });
+      expect((await row(id)).ended_at).toBeNull();
+    });
+
+    it('cancel records when and by whom (role kept for LATE_CANCEL)', async () => {
+      const classId = await knownClass();
+      const a = await sessionAt(classId, new Date(Date.now() + 2 * HOUR));
+      await http().post(`/sessions/${a}/cancel`).set(tutor).send({ reason: 'Ốm' }).expect(200);
+      const r = await row(a);
+      expect(r).toMatchObject({
+        status: 'CANCELLED',
+        cancelled_by: tutor['x-user-id'],
+        cancelled_by_role: 'TUTOR',
+      });
+      expect(Math.abs(new Date(r.cancelled_at).getTime() - Date.now())).toBeLessThan(60_000);
+
+      const staff = as('STAFF');
+      const b = await sessionAt(classId, new Date(Date.now() + 5 * HOUR));
+      await http()
+        .post(`/sessions/${b}/cancel`)
+        .set(staff)
+        .send({ reason: 'Gia đình báo' })
+        .expect(200);
+      expect(await row(b)).toMatchObject({
+        cancelled_by: staff['x-user-id'],
+        cancelled_by_role: 'STAFF',
+      });
+    });
+  });
 });

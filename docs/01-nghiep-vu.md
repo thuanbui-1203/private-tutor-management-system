@@ -197,7 +197,7 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 | `SessionScheduled` | `session.scheduled` | Schedule | sessionId, classId, startAt, studentIds | Billing (bản sao `session_calendar` để tính tỉ lệ phí), Notification |
 | `SessionCancelled` | `session.cancelled` | Schedule | sessionId, reason, cancelledBy | Billing, Notification |
 | `SessionRescheduled` | `session.rescheduled` | Schedule | oldSessionId, newSessionId, classId, newStartAt, studentIds | Billing (cập nhật `session_calendar`), Notification (1 thông báo "dời buổi") |
-| `SessionChanged` | `session.changed` | Schedule | sessionId, classId, tutorId, startAt, endAt, status, presentStudentIds | Class (bản sao buổi sắp tới để lọc catalog theo thứ và giờ, docs/08 §4.1), Tutor (lịch trống thực tế và thống kê của danh bạ gia sư), Academic (danh sách buổi để ghi nội dung buổi, docs/08 §5.1) |
+| `SessionChanged` | `session.changed` | Schedule | sessionId, classId, tutorId, startAt, endAt, status, presentStudentIds, startedAt?, endedAt? (nút Bắt đầu / Kết thúc của gia sư, docs/11 §4.2) | Class (bản sao buổi sắp tới để lọc catalog theo thứ và giờ, docs/08 §4.1), Tutor (lịch trống thực tế và thống kê của danh bạ gia sư), Academic (danh sách buổi để ghi nội dung buổi, docs/08 §5.1) |
 | `AttendanceRecorded` | `attendance.recorded` | Schedule | sessionId, studentId, classId, status, date | Billing, Academic (tỷ lệ chuyên cần trong tiến trình, docs/08 §5.1), Notification |
 | `AttendanceCorrected` | `attendance.corrected` | Schedule | sessionId, studentId, classId, date, oldStatus, newStatus | Billing, Academic |
 | `GradeRecorded` | `grade.recorded` | Academic | studentId, classId, type, score | Notification (gia sư chấm bài tập: `HOMEWORK`, điểm quy về thang 10) |

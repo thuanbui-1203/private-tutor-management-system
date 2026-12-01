@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { SessionBadge } from '@/components/badges';
+import { SessionCheckIn } from '@/components/session-check-in';
 import { ActionButton, Empty, ErrorBox, Field, Loaded, Notice, useLoad } from '@/components/ui';
 import { api } from '@/lib/api';
 import { conflictText } from '@/lib/conflicts';
@@ -141,6 +142,9 @@ export default function SchedulePage() {
                           session={s}
                           className={names.get(s.classId) ?? 'Lớp'}
                           names={names}
+                          offline={
+                            classes.data?.find((c) => c.id === s.classId)?.mode === 'OFFLINE'
+                          }
                           onChanged={reloadAll}
                         />
                       ))}
@@ -161,11 +165,13 @@ function SessionCard({
   session: s,
   className,
   names,
+  offline,
   onChanged,
 }: {
   session: SessionView;
   className: string;
   names: Map<string, string>;
+  offline?: boolean;
   onChanged: (message?: string) => void;
 }) {
   const [panel, setPanel] = useState<'none' | 'cancel' | 'reschedule' | 'makeup'>('none');
@@ -176,8 +182,6 @@ function SessionCard({
   const [error, setError] = useState('');
   const [now] = useState(Date.now); // the time this card was shown
   const startsAt = new Date(s.startsAt).getTime();
-  const endsAt = new Date(s.endsAt).getTime();
-  const canStart = s.status === 'SCHEDULED' && now >= startsAt - START_EARLY_MS && now < endsAt;
   const canAttend =
     ['IN_PROGRESS', 'COMPLETED', 'MISSED'].includes(s.status) ||
     (s.status === 'SCHEDULED' && now >= startsAt);
@@ -211,16 +215,6 @@ function SessionCard({
           {s.cancelReason && <div className="hint">Lý do hủy: {s.cancelReason}</div>}
         </div>
         <div className="row">
-          {canStart && (
-            <ActionButton
-              variant="secondary"
-              onClick={() =>
-                run(() => api.post(`/sessions/${s.id}/start`), `Đã mở buổi ${s.startTime}.`)
-              }
-            >
-              Mở buổi học
-            </ActionButton>
-          )}
           {canAttend && (
             <Link className="btn secondary small" href={`/tutor/sessions/${s.id}/attendance`}>
               Điểm danh
@@ -242,6 +236,9 @@ function SessionCard({
             </button>
           )}
         </div>
+      </div>
+      <div style={{ marginTop: '0.5rem' }}>
+        <SessionCheckIn session={s} offline={offline} onChanged={onChanged} />
       </div>
 
       {panel === 'cancel' && (
@@ -323,9 +320,9 @@ function SessionCard({
         </form>
       )}
       <ErrorBox error={error} />
-      {s.status === 'SCHEDULED' && !canStart && now < startsAt && (
+      {s.status === 'SCHEDULED' && now < startsAt - START_EARLY_MS && (
         <p className="hint">
-          Mở buổi được từ 15 phút trước giờ học (
+          Vào lớp và bắt đầu được từ 15 phút trước giờ học (
           {formatDateTime(new Date(startsAt - START_EARLY_MS).toISOString())}).
         </p>
       )}

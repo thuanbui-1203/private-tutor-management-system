@@ -17,7 +17,17 @@ import {
   Wallet,
 } from 'lucide-react';
 import { CourseCard } from '@/components/course-card';
-import { EmptyState, Loaded, Money, PageHead, SectionTitle, Stat, useLoad } from '@/components/ui';
+import { SessionCheckIn } from '@/components/session-check-in';
+import {
+  EmptyState,
+  Loaded,
+  Money,
+  PageHead,
+  SectionTitle,
+  Stat,
+  useLoad,
+  useToast,
+} from '@/components/ui';
 import { api } from '@/lib/api';
 import {
   formatDate,
@@ -28,7 +38,7 @@ import {
   weekdayOf,
 } from '@/lib/format';
 import { vnTime, type TutorHome, type WorkSummary } from '@/lib/timgiasu';
-import type { ClassView } from '@/lib/types';
+import type { ClassView, SessionView } from '@/lib/types';
 
 export default function TutorHomePage() {
   const today = todayVn();
@@ -36,6 +46,10 @@ export default function TutorHomePage() {
   const home = useLoad(() => api.get<TutorHome>('/academic/tutor/home'));
   const classes = useLoad(() => api.get<ClassView[]>('/classes'));
   const pay = useLoad(() => api.get<WorkSummary>('/billing/payroll/work/summary', { period }));
+  // The Join / Start / End presses live with the Session in schedule-service (docs/11 §4.2).
+  const presses = useLoad(() => api.get<SessionView[]>('/sessions', { from: today, to: today }));
+  const toast = useToast();
+  const sessionOf = new Map((presses.data ?? []).map((s) => [s.id, s]));
   const nameOf = new Map((classes.data ?? []).map((c) => [c.id, c]));
   const className = (id: string) => nameOf.get(id)?.name ?? 'Lớp học';
 
@@ -95,8 +109,20 @@ export default function TutorHomePage() {
                               <span className="badge amber">Chưa ghi nội dung</span>
                             )}
                           </div>
+                          {sessionOf.has(s.sessionId) && (
+                            <SessionCheckIn
+                              session={sessionOf.get(s.sessionId)!}
+                              joinUrl={s.joinUrl}
+                              offline={nameOf.get(s.classId)?.mode === 'OFFLINE'}
+                              onChanged={(text) => {
+                                toast(text);
+                                presses.reload();
+                                home.reload();
+                              }}
+                            />
+                          )}
                           <div className="row">
-                            {s.joinUrl && (
+                            {s.joinUrl && !sessionOf.has(s.sessionId) && (
                               <a
                                 className="btn primary small"
                                 href={s.joinUrl}

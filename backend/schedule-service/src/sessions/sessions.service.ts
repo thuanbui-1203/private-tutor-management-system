@@ -82,6 +82,7 @@ const DASHBOARD_TRIALS = 10;
 export interface SessionView {
   id: string;
   classId: string;
+  tutorId: string;
   scheduleId: string | null;
   date: string;
   startTime: string;
@@ -92,11 +93,18 @@ export interface SessionView {
   kind: SessionKind;
   makeupOf: string | null;
   cancelReason: string | null;
+  /** The Tutor's Join / Start / End presses (docs/11 §4.2). */
+  joinedAt: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
 }
+
+const iso = (d: Date | null) => d?.toISOString() ?? null;
 
 export const view = (s: Session): SessionView => ({
   id: s.id,
   classId: s.classId,
+  tutorId: s.tutorId,
   scheduleId: s.scheduleId,
   date: dateOnly(s.date),
   startTime: s.startTime,
@@ -107,6 +115,9 @@ export const view = (s: Session): SessionView => ({
   kind: s.kind,
   makeupOf: s.makeupOf,
   cancelReason: s.cancelReason,
+  joinedAt: iso(s.joinedAt),
+  startedAt: iso(s.startedAt),
+  endedAt: iso(s.endedAt),
 });
 
 const planned = (date: string, startTime: string, endTime: string): PlannedSession => ({
@@ -151,24 +162,72 @@ export class SessionsService {
     });
   }
 
-  /** SCHEDULED → IN_PROGRESS, only from 15 minutes before the start until the end. */
+  /**
+   * The Tutor's "Vào lớp" (docs/11 §4.2): records when they first opened the room (or arrived, for
+   * an OFFLINE class), from 15 minutes before the start until the end. Only the Session's own
+   * Tutor, never someone acting for them. Pressing again keeps the first time.
+   */
+  async join(actor: AuthUser, id: string, now = new Date()) {
+    const s = await this.prisma.session.findUnique({ where: { id } });
+    if (!s || s.tutorId !== actor.id) throw new NotFoundException('session not found');
+    this.expect(s, ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED']);
+    this.inTeachingWindow(s, now, 'joined');
+    if (s.joinedAt) return view(s);
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.session.updateMany({
+        where: { id, joinedAt: null },
+        data: { joinedAt: now },
+      });
+      const after = await tx.session.findUniqueOrThrow({ where: { id } });
+      if (count > 0) {
+        await recordChange(exec(tx), {
+          action: 'session.join',
+          entityType: 'Session',
+          entityId: id,
+          after: { joinedAt: after.joinedAt },
+        });
+      }
+      return view(after);
+    });
+  }
+
+  /**
+   * SCHEDULED → IN_PROGRESS, only from 15 minutes before the start until the end, recording
+   * `startedAt` (docs/11 §4.2). A Session whose Attendance was taken before anyone pressed Start
+   * (COMPLETED, or IN_PROGRESS without a time) only gets its `startedAt`, inside the same window.
+   */
   async start(actor: AuthUser, id: string, now = new Date()) {
     const s = await this.owned(actor, id);
-    this.expect(s, ['SCHEDULED']);
-    if (now.getTime() < s.startsAt.getTime() - START_EARLY_MINUTES * 60_000 || now >= s.endsAt) {
-      throw new UnprocessableEntityException(
-        `a session can only be started from ${START_EARLY_MINUTES} minutes before it begins until it ends`,
-      );
-    }
+    const late = s.startedAt === null && (s.status === 'IN_PROGRESS' || s.status === 'COMPLETED');
+    if (!late) this.expect(s, ['SCHEDULED']);
+    this.inTeachingWindow(s, now, 'started');
+    if (late) return view(await this.stamp('session.start', s, { startedAt: now }));
     return view(
       await this.transition(
         'session.start',
         id,
         'SCHEDULED',
-        { status: 'IN_PROGRESS' },
+        { status: 'IN_PROGRESS', startedAt: now },
         async () => undefined,
       ),
     );
+  }
+
+  /**
+   * The Tutor's "Kết thúc" (docs/11 §4.2): records `endedAt` once, after Start, until 24 hours after
+   * the scheduled end. Does not complete the Session: the first Attendance save still does.
+   */
+  async end(actor: AuthUser, id: string, now = new Date()) {
+    const s = await this.owned(actor, id);
+    this.expect(s, ['IN_PROGRESS', 'COMPLETED']);
+    if (!s.startedAt) throw new ConflictException('start the session before ending it');
+    if (s.endedAt) throw new ConflictException('the session has already been ended');
+    if (now.getTime() > s.endsAt.getTime() + MISSED_AFTER_HOURS * HOUR) {
+      throw new UnprocessableEntityException(
+        `a session can only be ended until ${MISSED_AFTER_HOURS}h after it was due to end`,
+      );
+    }
+    return view(await this.stamp('session.end', s, { endedAt: now }));
   }
 
   /** SCHEDULED / IN_PROGRESS / MISSED (within the edit window) → CANCELLED; nobody is charged (BR-SC-04). */
@@ -184,7 +243,13 @@ export class SessionsService {
       'session.cancel',
       id,
       s.status,
-      { status: 'CANCELLED', cancelReason: input.reason },
+      {
+        status: 'CANCELLED',
+        cancelReason: input.reason,
+        cancelledAt: now,
+        cancelledBy: actor.id,
+        cancelledByRole: actor.role,
+      },
       (tx) =>
         enqueueEvent(exec(tx), 'SessionCancelled', {
           sessionId: id,
@@ -343,6 +408,53 @@ export class SessionsService {
     return s;
   }
 
+  /** Join and Start: from START_EARLY_MINUTES before the start until the scheduled end. */
+  private inTeachingWindow(s: Session, now: Date, what: string) {
+    if (now.getTime() < s.startsAt.getTime() - START_EARLY_MINUTES * 60_000 || now >= s.endsAt) {
+      throw new UnprocessableEntityException(
+        `a session can only be ${what} from ${START_EARLY_MINUTES} minutes before it begins until it ends`,
+      );
+    }
+  }
+
+  /**
+   * Sets one press time once (compare-and-set on it still being empty), publishes the Session's
+   * new state and records the change. The status is left as it is.
+   */
+  private stamp(
+    action: string,
+    s: Session,
+    data: { startedAt: Date } | { endedAt: Date },
+  ): Promise<Session> {
+    const field = 'startedAt' in data ? 'startedAt' : 'endedAt';
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.session.updateMany({
+        where: { id: s.id, status: s.status, [field]: null },
+        data,
+      });
+      if (count === 0) throw new ConflictException('the session changed; reload and retry');
+      const after = await tx.session.findUniqueOrThrow({ where: { id: s.id } });
+      await this.schedules.publishChanged(tx, after, await this.present(tx, after));
+      await recordChange(exec(tx), {
+        action,
+        entityType: 'Session',
+        entityId: s.id,
+        after: { [field]: after[field] },
+      });
+      return after;
+    });
+  }
+
+  /** Who was there, so a SessionChanged for a COMPLETED Session keeps its presentStudentIds. */
+  private async present(tx: Tx, s: Session): Promise<string[]> {
+    if (s.status !== 'COMPLETED') return [];
+    const rows = await tx.attendance.findMany({
+      where: { sessionId: s.id, status: { in: ['PRESENT', 'LATE'] } },
+      select: { studentId: true },
+    });
+    return rows.map((r) => r.studentId);
+  }
+
   private expect(s: Session, allowed: SessionStatus[]) {
     if (!allowed.includes(s.status)) {
       throw new ConflictException(`not allowed while the session is ${s.status}`);
@@ -371,6 +483,7 @@ export class SessionsService {
         after: {
           status: after.status,
           ...(data.cancelReason ? { cancelReason: after.cancelReason } : {}),
+          ...(data.startedAt ? { startedAt: after.startedAt } : {}),
         },
       });
       return after;

@@ -319,6 +319,8 @@ export class SchedulesService {
       endAt: s.endsAt.toISOString(),
       status: s.status,
       presentStudentIds: s.status === 'COMPLETED' ? [...new Set(presentStudentIds)] : [],
+      ...(s.startedAt && { startedAt: s.startedAt.toISOString() }),
+      ...(s.endedAt && { endedAt: s.endedAt.toISOString() }),
     });
   }
 
