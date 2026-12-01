@@ -215,6 +215,7 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 | `FamilyContactChanged` | `family.contact-changed` | Student | userId, role (`PARENT` / `STUDENT`), fullName, phone, provinceCode, code? (mã `HS` của học sinh) | Identity (như trên, cho phụ huynh và học sinh có tài khoản; phát khi sửa hồ sơ hoặc khi hồ sơ vừa gắn với tài khoản) |
 | `TutorRankChanged` | `tutor.rank-changed` | Tutor | tutorId, from, to, code, effectiveFrom | Billing (đơn giá giờ của cấp độ mới áp dụng từ tháng `effectiveFrom`, không tính lại tháng trước, docs/11 §1) |
 | `ClassPayRateSet` | `class.pay-rate-set` | Class | classId, tutorId, ratePerHour, setBy, effectiveFrom | Billing (đơn giá giờ Admin gõ ở "Đề xuất gia sư" thay đơn giá cấp độ cho các buổi của lớp đó từ ngày `effectiveFrom`; giữ nguyên khi đổi cấp độ, docs/11 §1) |
+| `TutorRecruitmentChanged` | `tutor.recruitment-changed` | Tutor | tutorId, stage (`APPLIED`, `CV_PASSED`, `INVITED`, `HIRED`, `REJECTED`), fullName, invitation, reason, code | Identity (biết email của tài khoản nên gửi email mời phỏng vấn và dạy thử khi `INVITED`, email báo nhận kèm mã `GS` khi `HIRED`, email từ chối kèm lý do khi `REJECTED`, docs/11 §4) |
 
 Nguồn chuẩn của bảng này là package `@tms/contracts` (`packages/contracts`): mỗi event có kiểu dữ liệu, routing key và bộ kiểm tra (zod). Một test đọc bảng này và báo lỗi nếu hai bên lệch nhau, nên khi đổi event phải sửa cả hai trong cùng một PR.
 

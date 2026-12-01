@@ -14,8 +14,10 @@ import {
 } from '@/components/ui';
 import { formatPhone, useProvinceName } from '@/components/contact-fields';
 import { AreaList } from '@/components/locations';
+import { RecruitmentPanel } from '@/components/recruitment';
 import { ListToolbar, SearchBox, useDebounced } from '@/components/search-box';
 import { api, describeError, downloadFile } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { formatDate, formatMoney, WEEKDAY_LABEL } from '@/lib/format';
 import type { UserView } from '@/lib/types';
 import {
@@ -25,6 +27,9 @@ import {
   ITEM_STATUS,
   KIND_LABEL,
   PROFILE_STATUS,
+  RECRUITMENT_STAGE_LABEL,
+  STAGE_TONE,
+  isHiredTutor,
   type ProfileStatus,
   type TutorProfileView,
   type TutorSummary,
@@ -32,6 +37,10 @@ import {
 
 const FILTERS: [string, string][] = [
   ['waiting', 'Chờ duyệt'],
+  // Recruitment (docs/11 §4).
+  ['stage:APPLIED', 'Chờ duyệt CV'],
+  ['stage:CV_PASSED', 'Đạt vòng CV, chưa mời'],
+  ['stage:INVITED', 'Đã mời phỏng vấn'],
   ['VERIFIED', 'Đã xác minh'],
   ['NEEDS_CHANGES', 'Cần bổ sung'],
   ['SUSPENDED', 'Tạm khóa'],
@@ -52,7 +61,11 @@ export default function TutorReviewPage() {
       ? await api.get<UserView[]>('/users', { role: 'TUTOR', q }).catch(() => [] as UserView[])
       : [];
     const rows = await api.get<TutorSummary[]>('/tutors', {
-      ...(filter === 'waiting' ? { waiting: 'true' } : { status: filter }),
+      ...(filter === 'waiting'
+        ? { waiting: 'true' }
+        : filter.startsWith('stage:')
+          ? { stage: filter.slice(6) }
+          : { status: filter }),
       q: q || undefined,
       orIds: byEmail.length
         ? byEmail
@@ -110,6 +123,7 @@ export default function TutorReviewPage() {
                     <th className="nowrap">Số điện thoại</th>
                     <th>Loại</th>
                     <th>Trạng thái</th>
+                    <th>Tuyển dụng</th>
                     <th>Email</th>
                     <th>Gửi lúc</th>
                     <th className="num">Mục chờ duyệt</th>
@@ -131,6 +145,15 @@ export default function TutorReviewPage() {
                         <Badge tone={PROFILE_STATUS[r.status][1]}>
                           {PROFILE_STATUS[r.status][0]}
                         </Badge>
+                      </td>
+                      <td>
+                        {r.recruitmentStage ? (
+                          <Badge tone={STAGE_TONE[r.recruitmentStage]}>
+                            {RECRUITMENT_STAGE_LABEL[r.recruitmentStage]}
+                          </Badge>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td>{r.email ?? '—'}</td>
                       <td>
@@ -159,6 +182,19 @@ export default function TutorReviewPage() {
   );
 }
 
+/** An applicant is hired only after both rounds are passed (docs/11 §4). */
+const canHire = (p: TutorProfileView) =>
+  isHiredTutor(p) ||
+  (p.recruitment?.stage === 'INVITED' &&
+    p.recruitment.interviewResult === 'PASSED' &&
+    p.recruitment.trialResult === 'PASSED');
+
+/** The decisions shown: hiring and rejecting an applicant are the Admin's. */
+const decisionsOf = (p: TutorProfileView, isAdmin: boolean) =>
+  DECISIONS_FOR[p.status].filter(
+    (d) => isAdmin || isHiredTutor(p) || (d !== 'VERIFY' && d !== 'REJECT'),
+  );
+
 const DECISIONS_FOR: Record<ProfileStatus, string[]> = {
   DRAFT: [],
   SUBMITTED: ['VERIFY', 'NEEDS_CHANGES', 'REJECT'],
@@ -168,8 +204,13 @@ const DECISIONS_FOR: Record<ProfileStatus, string[]> = {
   SUSPENDED: ['REINSTATE'],
 };
 
+/** An applicant's VERIFY is the hire, their REJECT the end of recruitment (docs/11 §4). */
+const APPLICANT_LABEL: Record<string, string> = { VERIFY: 'Nhận gia sư', REJECT: 'Từ chối' };
+
 function Review({ tutorId, onDecided }: { tutorId: string; onDecided: () => void }) {
   const state = useLoad(() => api.get<TutorProfileView>(`/tutors/${tutorId}`), [tutorId]);
+  const { session } = useAuth();
+  const isAdmin = session?.role === 'ADMIN';
   const provinceName = useProvinceName();
   const [items, setItems] = useState<Record<string, { status: string; note: string }>>({});
   const [reason, setReason] = useState('');
@@ -199,7 +240,8 @@ function Review({ tutorId, onDecided }: { tutorId: string; onDecided: () => void
       state.setData(data);
       setItems({});
       setReason('');
-      setDone(`Đã ${DECISION_LABEL[decision].toLowerCase()}.`);
+      const label = (!isHiredTutor(p) && APPLICANT_LABEL[decision]) || DECISION_LABEL[decision];
+      setDone(`Đã ${label.toLowerCase()}.`);
       onDecided();
     } catch (err) {
       setError(describeError(err));
@@ -251,6 +293,22 @@ function Review({ tutorId, onDecided }: { tutorId: string; onDecided: () => void
               Số điện thoại: {formatPhone(p.phone)} · Tỉnh/thành: {provinceName(p.provinceCode)}
             </p>
             {p.bio && <p>{p.bio}</p>}
+            {p.recruitment &&
+              !isHiredTutor(p) &&
+              (isAdmin ? (
+                <RecruitmentPanel
+                  profile={p}
+                  onChange={(next) => {
+                    state.setData(next);
+                    onDecided();
+                  }}
+                />
+              ) : (
+                <Notice>
+                  Tuyển dụng: {RECRUITMENT_STAGE_LABEL[p.recruitment.stage]}. Vòng CV, mời phỏng
+                  vấn, dạy thử và quyết định nhận do Quản trị viên thực hiện.
+                </Notice>
+              ))}
 
             <h3>Minh chứng</h3>
             {p.credentials.length === 0 && <Empty>Không có.</Empty>}
@@ -303,19 +361,20 @@ function Review({ tutorId, onDecided }: { tutorId: string; onDecided: () => void
                 .join('; ') || '—'}
             </p>
 
-            {DECISIONS_FOR[p.status].length > 0 && (
+            {decisionsOf(p, isAdmin).length > 0 && (
               <>
                 <Field label="Lý do" hint="Bắt buộc khi yêu cầu bổ sung, từ chối hoặc tạm khóa">
                   <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
                 </Field>
                 <div className="row" style={{ marginTop: '0.5rem' }}>
-                  {DECISIONS_FOR[p.status].map((d) => (
+                  {decisionsOf(p, isAdmin).map((d) => (
                     <ActionButton
                       key={d}
                       variant={d === 'VERIFY' || d === 'REINSTATE' ? 'primary' : 'danger'}
+                      disabled={d === 'VERIFY' && !canHire(p)}
                       onClick={() => decide(p, d)}
                     >
-                      {DECISION_LABEL[d]}
+                      {(!isHiredTutor(p) && APPLICANT_LABEL[d]) || DECISION_LABEL[d]}
                     </ActionButton>
                   ))}
                 </div>

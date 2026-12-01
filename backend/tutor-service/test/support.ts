@@ -47,3 +47,31 @@ export async function createTestDb(
     },
   };
 }
+
+/** An applicant's CV (docs/11 §4): a credential of kind CV with a small PDF. */
+export const cvCredential = () => ({
+  kind: 'CV',
+  title: 'CV',
+  issuer: 'Tự khai',
+  country: 'VN',
+  file: {
+    name: 'cv.pdf',
+    contentBase64: Buffer.from('%PDF-1.4\nso yeu ly lich\n%%EOF\n').toString('base64'),
+  },
+});
+
+/**
+ * Takes a submitted applicant through recruitment up to the hire (docs/11 §4): CV round, the
+ * invitation, both rounds passed. `post` sends as an Admin and expects 200.
+ */
+export async function recruit(post: (path: string, body: object) => Promise<unknown>, id: string) {
+  const day = 86_400_000;
+  await post(`/tutors/${id}/recruitment/cv`, {});
+  await post(`/tutors/${id}/recruitment/invite`, {
+    interviewAt: new Date(Date.now() + day).toISOString(),
+    trialAt: new Date(Date.now() + 2 * day).toISOString(),
+    trialSubject: 'Toán',
+  });
+  for (const round of ['INTERVIEW', 'TRIAL'])
+    await post(`/tutors/${id}/recruitment/results`, { round, result: 'PASSED' });
+}

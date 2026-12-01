@@ -77,6 +77,8 @@ enum CredentialKind {
   DEGREE
   CERTIFICATE
   TRANSCRIPT
+  /// The Tutor's CV (docs/11 §4): needed to apply; never shown in the directory.
+  CV
 }
 
 enum TutorRank {
@@ -130,6 +132,7 @@ model TutorProfile {
   availability        Availability[]
   reviews             Review[]
   codes               TutorCodeHistory[]
+  recruitment         Recruitment?
 
   @@index([status, submittedAt])
   @@map("tutor_profiles")
@@ -343,4 +346,54 @@ model TutorCodeHistory {
 
   @@index([tutorId, createdAt])
   @@map("tutor_code_history")
+}
+
+enum RecruitmentStage {
+  APPLIED
+  CV_PASSED
+  INVITED
+  HIRED
+  REJECTED
+}
+
+enum RoundResult {
+  PASSED
+  FAILED
+}
+
+/**
+ * A Tutor's recruitment (docs/11 §4), one per Tutor from their first submit: the CV round, one
+ * invitation to the interview and the trial teaching, the two results, then hired or rejected.
+ * The state machine is recruitmentRefusal in @tms/contracts.
+ */
+model Recruitment {
+  tutorId             String           @id @map("tutor_id") @db.Uuid
+  profile             TutorProfile     @relation(fields: [tutorId], references: [tutorId])
+  stage               RecruitmentStage @default(APPLIED)
+  appliedAt           DateTime         @default(now()) @map("applied_at") @db.Timestamptz(6)
+  cvPassedAt          DateTime?        @map("cv_passed_at") @db.Timestamptz(6)
+  cvPassedBy          String?          @map("cv_passed_by") @db.Uuid
+  cvNote              String?          @map("cv_note") @db.VarChar(500)
+  interviewAt         DateTime?        @map("interview_at") @db.Timestamptz(6)
+  trialAt             DateTime?        @map("trial_at") @db.Timestamptz(6)
+  /// Online: `place` is the meeting link; otherwise an address (default CENTRE_ADDRESS).
+  online              Boolean?
+  place               String?          @db.VarChar(300)
+  trialSubject        String?          @map("trial_subject") @db.VarChar(50)
+  inviteNote          String?          @map("invite_note") @db.VarChar(1000)
+  invitedAt           DateTime?        @map("invited_at") @db.Timestamptz(6)
+  invitedBy           String?          @map("invited_by") @db.Uuid
+  interviewResult     RoundResult?     @map("interview_result")
+  interviewNote       String?          @map("interview_note") @db.VarChar(500)
+  interviewRecordedAt DateTime?        @map("interview_recorded_at") @db.Timestamptz(6)
+  trialResult         RoundResult?     @map("trial_result")
+  trialNote           String?          @map("trial_note") @db.VarChar(500)
+  trialRecordedAt     DateTime?        @map("trial_recorded_at") @db.Timestamptz(6)
+  /// HIRED or REJECTED: when and by whom.
+  decidedAt           DateTime?        @map("decided_at") @db.Timestamptz(6)
+  decidedBy           String?          @map("decided_by") @db.Uuid
+  updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([stage])
+  @@map("recruitments")
 }

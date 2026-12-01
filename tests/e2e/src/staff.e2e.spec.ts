@@ -24,9 +24,9 @@ describe('End-to-end: Staff (Giáo vụ) role, docs/08 P0', () => {
     const { client: staff, userId: staffId } = await newStaff(admin);
     expect((await staff.get('/users/me')).body).toMatchObject({ id: staffId, role: 'STAFF' });
 
-    // Tutor review (docs/07 §2) by Staff.
+    // Recruitment and the hire are the Admin's (docs/11 §4); Staff read the profile.
     const tutor = await newTutor({ verified: false });
-    await verify(tutor, staff);
+    await verify(tutor);
     const tutorId = await idOf(tutor);
     expect((await staff.get(`/tutors/${tutorId}`)).body.status).toBe('VERIFIED');
 

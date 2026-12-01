@@ -10,7 +10,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { configureApp } from '../src/app.setup';
 import { FilesService } from '../src/files/files.service';
-import { as, createTestDb, type TestDb } from './support';
+import { as, createTestDb, cvCredential, recruit, type TestDb } from './support';
 
 const RTDB = process.env.TEST_RTDB ?? '127.0.0.1:9002';
 const NS = `tutor-it-${randomUUID().slice(0, 8)}`;
@@ -82,15 +82,20 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
   /** A Tutor with a complete STUDENT profile and one student card, not yet submitted. */
   async function ready(who = as('TUTOR')) {
     await http().put('/tutors/me').set(who).send(profile()).expect(200);
+    await http().post('/tutors/me/credentials').set(who).send(credential()).expect(201);
+    // The CV comes second: tests read the student card as credentials[0].
     const { body } = await http()
       .post('/tutors/me/credentials')
       .set(who)
-      .send(credential())
+      .send(cvCredential())
       .expect(201);
     return { who, id: who['x-user-id'], p: body };
   }
   const review = (id: string, body: object, who = admin) =>
     http().post(`/tutors/${id}/review`).set(who).send(body);
+  /** CV round, invitation, both rounds passed (docs/11 §4): VERIFY then hires. */
+  const recruited = (id: string) =>
+    recruit((path, b) => http().post(path).set(admin).send(b).expect(200), id);
   const decideAll = (p: { credentials: { id: string }[]; subjects: { id: string }[] }) => ({
     credentials: p.credentials.map((c) => ({ id: c.id, status: 'VERIFIED' })),
     subjects: p.subjects.map((s) => ({ id: s.id, status: 'VERIFIED' })),
@@ -170,7 +175,11 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
       file: { mime: 'application/pdf' },
     });
 
-    const { rows } = await env.db.query('SELECT * FROM stored_files WHERE owner_id = $1', [id]);
+    const { rows } = await env.db.query(
+      `SELECT * FROM stored_files WHERE owner_id = $1
+          AND id = (SELECT file_id FROM credentials WHERE id = $2)`,
+      [id, c.id],
+    );
     expect(rows[0]).toMatchObject({ status: 'READY', location: 'rtdb:default', chunks: 1 });
     const stored = await raw(`blobs/${rows[0].id.slice(0, 2)}/${rows[0].id}`);
     expect(Object.keys(stored as object)).toEqual(['0']);
@@ -195,7 +204,7 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
     await http().delete(`/tutors/me/credentials/${c.id}`).set(who).expect(200);
     expect(await raw(`blobs/${rows[0].id.slice(0, 2)}/${rows[0].id}`)).toBeNull();
     expect(
-      (await env.db.query('SELECT 1 FROM stored_files WHERE owner_id = $1', [id])).rows,
+      (await env.db.query('SELECT 1 FROM stored_files WHERE id = $1', [rows[0].id])).rows,
     ).toEqual([]);
   });
 
@@ -257,7 +266,10 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
       .send(credential({ kind: 'DEGREE' }))
       .expect(201);
     const { body: t } = await http().post('/tutors/me/submit').set(teacher).expect(422);
-    expect(t.missing).toEqual(['reportedToPrincipal and noOwnPupils (BR-TU-03)']);
+    expect(t.missing).toEqual([
+      'a CV credential',
+      'reportedToPrincipal and noOwnPupils (BR-TU-03)',
+    ]);
 
     const student = as('TUTOR');
     await http().put('/tutors/me').set(student).send(profile()).expect(200);
@@ -267,7 +279,7 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
       .send(credential({ kind: 'DEGREE' }))
       .expect(201);
     const { body: s } = await http().post('/tutors/me/submit').set(student).expect(422);
-    expect(s.missing).toEqual(['a STUDENT_CARD credential']);
+    expect(s.missing).toEqual(['a CV credential', 'a STUDENT_CARD credential']);
 
     const { who, id } = await ready();
     const { body } = await http().post('/tutors/me/submit').set(who).expect(200);
@@ -285,6 +297,7 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
       .set(who)
       .send(profile({ kind: 'GRADUATE', phone: null, provinceCode: null }))
       .expect(200);
+    await http().post('/tutors/me/credentials').set(who).send(cvCredential()).expect(201);
     await http()
       .post('/tutors/me/credentials')
       .set(who)
@@ -362,13 +375,10 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
 
     await review(id, { decision: 'VERIFY' }, who).expect(403); // a Tutor
     await review(id, { decision: 'VERIFY' }, as('ADMIN', id)).expect(403); // themselves
-    const { body: undecided } = await review(id, { decision: 'VERIFY' }).expect(422);
-    expect(undecided.undecided).toHaveLength(2);
+    // An applicant is hired only after the recruitment (docs/11 §4).
+    const { body: early } = await review(id, { decision: 'VERIFY' }).expect(409);
+    expect(early.code).toBe('RECRUITMENT_NOT_DONE');
     await review(id, { decision: 'NEEDS_CHANGES' }).expect(422); // no reason
-    await review(id, {
-      decision: 'VERIFY',
-      credentials: [{ id: randomUUID(), status: 'VERIFIED' }],
-    }).expect(422);
 
     const { body: back } = await review(id, {
       decision: 'NEEDS_CHANGES',
@@ -388,6 +398,13 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
     await http().post('/tutors/me/submit').set(who).expect(200);
     const { body: waiting } = await http().get('/tutors?waiting=true').set(admin).expect(200);
     expect(waiting.map((r: { tutorId: string }) => r.tutorId)).toContain(id);
+    await recruited(id);
+    const { body: undecided } = await review(id, { decision: 'VERIFY' }).expect(422);
+    expect(undecided.undecided).toHaveLength(3); // the CV, the new card, the subject
+    await review(id, {
+      decision: 'VERIFY',
+      credentials: [{ id: randomUUID(), status: 'VERIFIED' }],
+    }).expect(422);
 
     const { body: ok } = await review(id, {
       decision: 'VERIFY',
@@ -412,6 +429,7 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
     const { who, id } = await ready();
     await http().post('/tutors/me/submit').set(who).expect(200);
     const { body: v } = await http().get(`/tutors/${id}`).set(admin).expect(200);
+    await recruited(id);
     await review(id, { decision: 'VERIFY', ...decideAll(v) }).expect(200);
 
     const more = profile({
@@ -448,12 +466,14 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
       .set(who)
       .send(profile({ kind: 'GRADUATE' }))
       .expect(200);
+    await http().post('/tutors/me/credentials').set(who).send(cvCredential()).expect(201);
     const { body } = await http()
       .post('/tutors/me/credentials')
       .set(who)
       .send(credential({ kind: 'CERTIFICATE', issuedOn: '2020-01-01', expiresOn: '2022-01-01' }))
       .expect(201);
     await http().post('/tutors/me/submit').set(who).expect(200);
+    await recruited(who['x-user-id']);
     const { body: r } = await review(who['x-user-id'], {
       decision: 'VERIFY',
       ...decideAll(body),

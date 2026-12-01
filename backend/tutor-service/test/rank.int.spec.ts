@@ -12,7 +12,7 @@ import request from 'supertest';
 import { currentPeriod, nextPeriod } from '@tms/common';
 import { yearDigits } from '@tms/contracts';
 import { configureApp } from '../src/app.setup';
-import { as, createTestDb, type TestDb } from './support';
+import { as, createTestDb, cvCredential, recruit, type TestDb } from './support';
 
 const RTDB = process.env.TEST_RTDB ?? '127.0.0.1:9002';
 const NS = `tutor-rank-${randomUUID().slice(0, 8)}`;
@@ -86,6 +86,7 @@ describe('Tutor rank and code (docs/11 §1–§2)', () => {
         availability: [],
       })
       .expect(200);
+    await http().post('/tutors/me/credentials').set(who).send(cvCredential()).expect(201);
     const { body: p } = await http()
       .post('/tutors/me/credentials')
       .set(who)
@@ -101,6 +102,7 @@ describe('Tutor rank and code (docs/11 §1–§2)', () => {
       })
       .expect(201);
     await http().post('/tutors/me/submit').set(who).expect(200);
+    await recruit((path, b) => http().post(path).set(admin).send(b).expect(200), who['x-user-id']);
     const { body } = await http()
       .post(`/tutors/${who['x-user-id']}/review`)
       .set(admin)

@@ -319,8 +319,28 @@ _Tránh dùng_: Mã nhân viên, ID gia sư
 _Tránh dùng_: Mã học viên, số báo danh
 
 **Hire** – Nhận gia sư:
-Lần Admin / Giáo vụ xác minh (`VERIFY`) đầu tiên một hồ sơ: gia sư có cấp độ `C` và mã GS. Gia sư đã `VERIFIED` trước khi có mã được coi là đã nhận (YY = năm được xác minh).
-_Tránh dùng_: Tuyển (là cả quy trình tuyển dụng ở S3)
+Bước cuối của tuyển dụng: Admin xác minh (`VERIFY`) hồ sơ của một ứng viên đã **đạt cả phỏng vấn và dạy thử**; gia sư có cấp độ `C`, mã GS và email báo nhận. Gia sư đã `VERIFIED` trước khi có tuyển dụng được coi là đã nhận (YY = năm được xác minh). `VERIFY` sau đó (môn, minh chứng mới) chỉ là duyệt lại, Giáo vụ làm được.
+_Tránh dùng_: Tuyển (là cả quy trình tuyển dụng)
+
+**Recruitment** – Tuyển dụng:
+Quy trình từ hồ sơ ứng tuyển đến khi nhận hoặc từ chối (`recruitments`, docs/11 §4): `APPLIED` (Chờ duyệt CV) → `CV_PASSED` (Đạt vòng CV) → `INVITED` (Đã mời phỏng vấn và dạy thử) → `HIRED` (Đã nhận) hoặc `REJECTED` (Không nhận). Mọi bước do **Admin** làm; hồ sơ giữ trạng thái `SUBMITTED` suốt quá trình.
+_Tránh dùng_: Duyệt hồ sơ (là việc xem từng minh chứng và môn)
+
+**Applicant** – Ứng viên:
+Gia sư đã gửi hồ sơ nhưng chưa được nhận. Cần **CV** (loại minh chứng `CV`, PDF hoặc ảnh, không bao giờ hiện ở danh bạ) để gửi hồ sơ.
+
+**CV round** – Vòng CV:
+Admin xem CV và hồ sơ rồi bấm "Đạt vòng CV". Không đạt: từ chối kèm lý do (gia sư nhận email).
+
+**Interview and trial invitation** – Email mời phỏng vấn và dạy thử:
+**Một** email cho cả hai vòng: ngày giờ phỏng vấn, ngày giờ dạy thử, địa điểm (mặc định địa chỉ trung tâm `CENTRE_ADDRESS`, hoặc link khi trực tuyến), môn dạy thử, ghi chú. Gửi lại được với lịch mới khi chưa ghi kết quả nào. Gia sư cũng thấy lời mời ở trang Hồ sơ.
+_Tránh dùng_: Lịch hẹn, buổi học thử (là buổi thử của học sinh, docs/08 §4.2)
+
+**Round result** – Kết quả vòng:
+Đạt / Không đạt kèm ghi chú, ghi riêng cho phỏng vấn và cho dạy thử. Chỉ nhận được khi cả hai Đạt.
+
+**Rules page** – Nội quy & Quy định:
+Trang của gia sư đã được nhận: cấp độ và tiền công, các loại vi phạm, bảng mức phạt, nghỉ có xin phép tối đa 3 lần / tháng, điều kiện lên cấp. Cùng với "Vi phạm của tôi" chỉ hiện trong menu của gia sư đã nhận.
 
 **Hourly pay** – Tiền công theo giờ:
 Tiền công một buổi = đơn giá (VND/giờ) × số giờ **theo lịch** của buổi (`endTime − startTime`), không theo giờ bấm Bắt đầu / Kết thúc. Đơn giá là **đơn giá riêng của lớp** nếu Admin đã đặt ở "Đề xuất gia sư", ngược lại là đơn giá cấp độ của gia sư trong tháng của buổi. Công đã chi không bao giờ tính lại.

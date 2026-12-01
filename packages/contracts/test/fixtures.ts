@@ -215,6 +215,21 @@ export const validData: { [K in EventType]: EventData<K> } = {
     setBy: ids.user,
     effectiveFrom: '2026-12-01',
   },
+  TutorRecruitmentChanged: {
+    tutorId: ids.tutor,
+    stage: 'INVITED',
+    fullName: 'Trần Thị Bình',
+    invitation: {
+      interviewAt: '2027-01-05T02:00:00.000Z',
+      trialAt: '2027-01-06T02:00:00.000Z',
+      online: false,
+      place: '12 Lê Lợi, Quận 1, TP Hồ Chí Minh',
+      trialSubject: 'Toán',
+      note: null,
+    },
+    reason: null,
+    code: null,
+  },
 };
 
 /** One payload per event that breaks its contract, with the reason. */
@@ -344,5 +359,9 @@ export const invalidData: { [K in EventType]: { reason: string; data: unknown } 
   ClassPayRateSet: {
     reason: 'a zero rate',
     data: { ...validData.ClassPayRateSet, ratePerHour: 0 },
+  },
+  TutorRecruitmentChanged: {
+    reason: 'HIRED without the code',
+    data: { ...validData.TutorRecruitmentChanged, stage: 'HIRED', invitation: null },
   },
 };

@@ -18,6 +18,7 @@ import {
 } from './enums';
 import { Contact, Id, IsoDate, IsoDateTime, Money, Period } from './primitives';
 import { TutorRank } from './rank';
+import { RecruitmentInvitation, RecruitmentStage } from './recruitment';
 
 /** A phone as stored after VnPhone: 10 digits. */
 const PhoneDigits = z.string().regex(/^0\d{9}$/);
@@ -550,6 +551,36 @@ export const EVENT_CATALOG = {
       setBy: Id,
       effectiveFrom: IsoDate,
     }),
+  }),
+  /**
+   * A Tutor moved to another recruitment stage, or got a new invitation date (docs/11 §4).
+   * identity-service, which knows the account's e-mail, sends the invitation (INVITED), the
+   * welcome with the code (HIRED) and the rejection (REJECTED) through SMTP.
+   */
+  TutorRecruitmentChanged: define({
+    routingKey: 'tutor.recruitment-changed',
+    producer: 'tutor',
+    consumers: ['identity'],
+    data: z
+      .object({
+        tutorId: Id,
+        stage: RecruitmentStage,
+        fullName: z.string().min(1).max(100).nullable(),
+        /** INVITED: the interview and the trial teaching. */
+        invitation: RecruitmentInvitation.nullable(),
+        /** REJECTED: the reason the Tutor reads. */
+        reason: z.string().max(1000).nullable(),
+        /** HIRED: the new code. */
+        code: TutorCodeText.nullable(),
+      })
+      .refine((d) => (d.stage === 'INVITED') === (d.invitation !== null), {
+        message: 'an invitation comes with INVITED, and only then',
+        path: ['invitation'],
+      })
+      .refine((d) => d.stage !== 'HIRED' || d.code !== null, {
+        message: 'a hire comes with the code',
+        path: ['code'],
+      }),
   }),
 } as const;
 

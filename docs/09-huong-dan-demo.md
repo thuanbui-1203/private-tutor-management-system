@@ -18,7 +18,7 @@
 | `giaovu@tms.demo` | Giáo vụ (`STAFF`) | Bảng điều khiển trung tâm `/staff`: yêu cầu học chờ ghép (An, Tiếng Anh), hồ sơ gia sư chờ duyệt (cô Ngọc), đánh giá gia sư chờ duyệt (An chấm thầy Dũng 5 sao), hóa đơn chờ thanh toán (Gia Bảo); ghép gia sư, xếp học thử, ghi danh, thu học phí, xử lý phản ánh. Vai trò do Admin cấp |
 | `gv.hanh@tms.demo` | Gia sư (Toán) | Cô Phạm Thu Hạnh, đã xác minh. Được gia đình Linh chọn sau khi Giáo vụ đề xuất; dạy buổi học thử, ghi đánh giá đầu vào; lớp **Toán 9 – Nhóm nhỏ ôn thi vào 10** (T4 + T7 19:00): link phòng học, tài liệu, bài tập Linh đã nộp và được chấm 8,5; thấy đơn xin nghỉ **kèm lý do** của Linh trên phiếu điểm danh |
 | `gv.dung@tms.demo` | Gia sư (Toán) | Thầy Lê Quốc Dũng, đã xác minh. Lớp **Toán 12 – Luyện thi THPT** (CN 08:00); buổi học hôm chạy seed đã điểm danh, có tóm tắt, An đã xác nhận; công dạy ở `/tutor/pay` |
-| `gv.ngoc@tms.demo` | Gia sư (Anh) | Cô Ngô Bích Ngọc: hồ sơ **đã gửi, chờ Giáo vụ duyệt** |
+| `gv.ngoc@tms.demo` | Gia sư (Anh) | Cô Ngô Bích Ngọc: **ứng viên** đã gửi hồ sơ + CV, **đạt vòng CV và đã được mời phỏng vấn + dạy thử** (email trong Mailpit khi chạy local), chờ Admin ghi kết quả |
 | `gv.minh@tms.demo` | Gia sư (Toán) | Thầy Nguyễn Văn Minh: **Toán 9 – Ôn thi vào 10** (theo tháng, T3 + T6) và **Toán 7 – Kèm 1-1** (theo buổi) |
 | `gv.lan@tms.demo` | Gia sư (Anh) | Cô Trần Thị Lan: **IELTS Foundation** (theo tháng) và **Tiếng Anh 6 – Nhóm nhỏ** (theo buổi, CN) |
 | `ph.trang@tms.demo` | Phụ huynh | Đỗ Thu Trang, mẹ của Linh, **liên kết với con bằng mã gia đình**, là phụ huynh chính: gửi phiếu yêu cầu học, chọn gia sư, chấm buổi học thử, đồng ý đơn xin nghỉ của con, xem học phí và VietQR (tài khoản trung tâm) |
@@ -93,7 +93,7 @@ Câu chuyện xuyên suốt: **gia đình gửi yêu cầu → trung tâm ghép 
 
 1. Đăng nhập → **Tổng quan** (`/staff`): các ô yêu cầu chờ ghép, học thử sắp tới, phản ánh, hóa đơn quá hạn / chờ thanh toán, hồ sơ gia sư và đánh giá chờ duyệt; mỗi ô có đường dẫn tới màn xử lý.
 2. **Yêu cầu học** → yêu cầu Tiếng Anh của An: **Nhận xử lý** → đề xuất 1–3 gia sư đã xác minh (danh bạ có phân trang). Đơn giá công do Admin đặt (mục 4.5), Giáo vụ không đụng tới lương.
-3. **Duyệt gia sư** → hồ sơ cô Ngọc: xem file minh chứng, xác minh từng môn và chứng chỉ.
+3. **Duyệt gia sư** → hồ sơ cô Ngọc: xem file minh chứng và CV, quyết định từng môn và chứng chỉ; cột **Tuyển dụng** cho biết cô đã được mời phỏng vấn. Các bước tuyển dụng và nút **Nhận gia sư** / **Từ chối** chỉ Admin làm (mục 4.5).
 4. **Duyệt đánh giá** → đánh giá 5 sao của An cho thầy Dũng → duyệt, đánh giá hiện trên hồ sơ công khai (không có tên học sinh).
 5. **Hóa đơn** → hóa đơn chờ thanh toán của Gia Bảo → **Ghi nhận thanh toán** (không ghi được quá số còn nợ) → hóa đơn `PAID`, ghi danh của em chuyển `ACTIVE`. VietQR trên hóa đơn là tài khoản trung tâm.
 6. **Phản ánh**: khi phụ huynh phản ánh một buổi (demo trực tiếp ở mục 4.1), Giáo vụ xử lý đúng (sửa điểm danh) hoặc bác bỏ; công của buổi chờ tới lúc xử lý xong.
@@ -105,14 +105,16 @@ Câu chuyện xuyên suốt: **gia đình gửi yêu cầu → trung tâm ghép 
 3. **Yêu cầu học**: yêu cầu cô được đề xuất (chỉ phường/xã, không có liên lạc hay ngân sách của gia đình) và đánh giá đầu vào đã nộp.
 4. **Công dạy** (`/tutor/pay`): công từng buổi = đơn giá giờ theo cấp độ (cô Hạnh `C` 50.000 VND/giờ; thầy Dũng được dữ liệu mẫu nâng lên `TC`, 70.000 VND/giờ từ tháng sau) × số giờ theo lịch; buổi học thử là "Phí học thử" theo cùng cách tính (docs/11 §1). Gia sư **không** thấy hóa đơn, học phí hay thanh toán của gia đình (menu không có, mở thẳng đường dẫn thì báo không có quyền).
 5. **TK nhận lương**: tài khoản ngân hàng chỉ để trung tâm chuyển tiền công, không dùng cho VietQR học phí.
-6. **Học sinh** → Đỗ Khánh Linh: điểm theo thời gian, mục tiêu, chuyên cần; phụ huynh chỉ có tên (không số điện thoại, email, người thanh toán), muốn trao đổi thì nhắn Giáo vụ ([docs/10](10-giao-dien.md) 2.34). **Tạo lớp**: không có ô học phí, lớp lấy giá niêm yết theo môn, khối, hình thức (2.35).
+6. **Nội quy & Quy định** (chỉ gia sư đã được nhận): cấp độ và tiền công, các loại vi phạm, bảng mức phạt, nghỉ có xin phép tối đa 3 lần / tháng, điều kiện lên cấp; **Vi phạm của tôi** chưa có dữ liệu (giai đoạn S4). Đăng nhập `gv.ngoc@tms.demo` thì menu không có hai mục này, trang **Hồ sơ** hiện thẻ **Tuyển dụng** với lịch phỏng vấn, dạy thử và địa điểm.
+7. **Học sinh** → Đỗ Khánh Linh: điểm theo thời gian, mục tiêu, chuyên cần; phụ huynh chỉ có tên (không số điện thoại, email, người thanh toán), muốn trao đổi thì nhắn Giáo vụ ([docs/10](10-giao-dien.md) 2.34). **Tạo lớp**: không có ô học phí, lớp lấy giá niêm yết theo môn, khối, hình thức (2.35).
 
 ### 4.5 Admin: tài khoản của chủ dự án
 
 1. **Tổng quan** (`/admin/overview`): cùng bảng điều khiển như Giáo vụ; menu có thêm Doanh thu, Trả công, TK phụ huynh, Nhật ký.
 2. **Người dùng**: cột **Mã định danh** (`GS.C.…` của gia sư, `HS.…` của học sinh); thấy `giaovu@tms.demo` là Giáo vụ; cấp / thu hồi vai trò Giáo vụ (chỉ Admin); **Xem thông tin** theo vai trò (học sinh: mã, ngày sinh, trường, phụ huynh, lớp; phụ huynh: con liên kết).
 3. **Gia sư** → cột **Mã GS** → **Xem thông tin** của thầy Dũng (`/admin/tutors/<id>`): mã `GS.TC.…`, cấp độ, minh chứng, lớp đang dạy, đánh giá, tài khoản ngân hàng che số; nút **Lên rank** (lên `TT`, đơn giá mới từ tháng sau) và **Vô hiệu hóa** (docs/11 §8).
-4. **Yêu cầu học** → "Đề xuất gia sư": mỗi gia sư hiện "Tên - Cấp độ - Môn", đơn giá công (VND/giờ) tự điền theo cấp độ; sửa thì thành đơn giá riêng của lớp chính thức. Học thử không cần đặt đơn giá.
-5. **Doanh thu**: học phí đã lập hóa đơn và đã thu theo tháng của cả trung tâm.
-6. **Trả công**: bảng **Tiền công theo lớp** (loại Chính thức / Phí học thử, Mã GS + cấp độ, số buổi + giờ, đơn giá, tiền công, học phí phát sinh, thực thu, phần trung tâm), rồi xem trước kỳ lương, tạo kỳ, quét QR sandbox một lần cho tổng tiền, hệ thống tự chia cho từng gia sư (docs/07 §6, docs/11 §3).
-7. **Nhật ký**: ai đã làm gì (Access / Change record), tra theo correlation id.
+4. **Duyệt gia sư** → lọc "Đã mời phỏng vấn" → hồ sơ cô Ngọc (docs/11 §4): thẻ **Tuyển dụng** có lời mời đã gửi; ghi **Kết quả phỏng vấn** và **Kết quả dạy thử** (Đạt / Không đạt + ghi chú), quyết định từng minh chứng và môn rồi **Nhận gia sư** (cấp `C`, mã `GS.C.…`, email báo nhận) hoặc **Từ chối** kèm lý do (email từ chối). Một gia sư mới tự đăng ký: **Đạt vòng CV** → form **Gửi email mời** (ngày giờ phỏng vấn, ngày giờ dạy thử, địa điểm để trống = địa chỉ trung tâm hoặc link khi trực tuyến, môn dạy thử, ghi chú). Chạy local thì xem các email ở Mailpit `http://localhost:8025`.
+5. **Yêu cầu học** → "Đề xuất gia sư": mỗi gia sư hiện "Tên - Cấp độ - Môn", đơn giá công (VND/giờ) tự điền theo cấp độ; sửa thì thành đơn giá riêng của lớp chính thức. Học thử không cần đặt đơn giá.
+6. **Doanh thu**: học phí đã lập hóa đơn và đã thu theo tháng của cả trung tâm.
+7. **Trả công**: bảng **Tiền công theo lớp** (loại Chính thức / Phí học thử, Mã GS + cấp độ, số buổi + giờ, đơn giá, tiền công, học phí phát sinh, thực thu, phần trung tâm), rồi xem trước kỳ lương, tạo kỳ, quét QR sandbox một lần cho tổng tiền, hệ thống tự chia cho từng gia sư (docs/07 §6, docs/11 §3).
+8. **Nhật ký**: ai đã làm gì (Access / Change record), tra theo correlation id.

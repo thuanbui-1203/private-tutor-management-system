@@ -14,7 +14,7 @@ import { DirectoryService } from '../src/directory/directory.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { as, createTestDb, type TestDb } from './support';
+import { as, createTestDb, cvCredential, recruit, type TestDb } from './support';
 
 const RTDB = process.env.TEST_RTDB ?? '127.0.0.1:9002';
 const NS = `tutor-dir-it-${randomUUID().slice(0, 8)}`;
@@ -135,11 +135,15 @@ describe('Tutor directory (docs/08 P3)', () => {
       )
       .expect(201);
     let p;
-    for (const c of [credential({}), ...extra]) {
+    for (const c of [cvCredential(), credential({}), ...extra]) {
       p = (await http().post('/tutors/me/credentials').set(who).send(c).expect(201)).body;
     }
     if (verify) {
       await http().post('/tutors/me/submit').set(who).expect(200);
+      await recruit(
+        (path, b) => http().post(path).set(admin).send(b).expect(200),
+        who['x-user-id'],
+      );
       await http()
         .post(`/tutors/${who['x-user-id']}/review`)
         .set(admin)

@@ -19,13 +19,28 @@ import {
   nextRank,
   pickCodeNumber,
   provinceCodesMatching,
+  recruitmentNext,
+  recruitmentRefusal,
   tutorCode,
   yearDigits,
+  type RecruitmentAction,
 } from '@tms/contracts';
-import type { Prisma, ProfileStatus, TutorRank } from '../generated/prisma/client';
+import type {
+  Prisma,
+  ProfileStatus,
+  Recruitment,
+  RecruitmentStage,
+  TutorRank,
+} from '../generated/prisma/client';
 import { FilesService } from '../files/files.service';
 import { PrismaService } from '../prisma/prisma.service';
-import type { CredentialInput, ProfileInput, ReviewInput } from './schemas';
+import type {
+  CredentialInput,
+  InviteInput,
+  ProfileInput,
+  ResultInput,
+  ReviewInput,
+} from './schemas';
 
 type Tx = Prisma.TransactionClient;
 const exec = (tx: Tx) => tx as unknown as SqlExecutor;
@@ -42,6 +57,7 @@ const FULL = {
   availability: { orderBy: [{ weekday: 'asc' }, { startTime: 'asc' }] },
   reviews: { orderBy: { createdAt: 'desc' } },
   codes: { orderBy: { createdAt: 'desc' } },
+  recruitment: true,
 } satisfies Prisma.TutorProfileInclude;
 type Full = Prisma.TutorProfileGetPayload<{ include: typeof FULL }>;
 
@@ -67,6 +83,47 @@ const dateOnly = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
 const credentialStatus = (c: { status: string; expiresOn: Date | null }, today: string) =>
   c.status === 'VERIFIED' && c.expiresOn && dateOnly(c.expiresOn)! < today ? 'EXPIRED' : c.status;
 
+/** Where the invitation takes place when the Admin types none (docs/11 §4). */
+export const centreAddress = () =>
+  process.env.CENTRE_ADDRESS?.trim() || 'Văn phòng trung tâm TimGiaSu';
+
+/** Hired: through recruitment, or verified before it existed (it then has a code). */
+export const isHired = (p: { codeNumber: string | null; recruitment: Recruitment | null }) =>
+  p.codeNumber !== null || p.recruitment?.stage === 'HIRED';
+
+const iso = (d: Date | null) => d?.toISOString() ?? null;
+
+/** The recruitment as the Tutor sees it; the centre also reads the Admin's notes. */
+export function recruitmentView(r: Recruitment | null, admin: boolean) {
+  if (!r) return null;
+  return {
+    stage: r.stage,
+    appliedAt: r.appliedAt.toISOString(),
+    cvPassedAt: iso(r.cvPassedAt),
+    invitation: r.invitedAt
+      ? {
+          interviewAt: iso(r.interviewAt),
+          trialAt: iso(r.trialAt),
+          online: r.online,
+          place: r.place,
+          trialSubject: r.trialSubject,
+          note: r.inviteNote,
+          invitedAt: iso(r.invitedAt),
+        }
+      : null,
+    interviewResult: r.interviewResult,
+    trialResult: r.trialResult,
+    decidedAt: iso(r.decidedAt),
+    ...(admin && {
+      cvNote: r.cvNote,
+      interviewNote: r.interviewNote,
+      trialNote: r.trialNote,
+      interviewRecordedAt: iso(r.interviewRecordedAt),
+      trialRecordedAt: iso(r.trialRecordedAt),
+    }),
+  };
+}
+
 /** `GS.<rank>.<YYXXX>` once hired, else null (docs/11 §2). */
 export const codeOf = (p: { rank: TutorRank | null; codeNumber: string | null }) =>
   p.rank && p.codeNumber ? tutorCode(p.rank, p.codeNumber) : null;
@@ -81,6 +138,7 @@ export function view(p: Full, admin: boolean) {
     code: codeOf(p),
     hiredAt: p.hiredAt?.toISOString() ?? null,
     rankChangedAt: p.rankChangedAt?.toISOString() ?? null,
+    recruitment: recruitmentView(p.recruitment, admin),
     kind: p.kind,
     displayName: p.displayName,
     bio: p.bio,
@@ -348,7 +406,11 @@ export class ProfilesService {
       if (!p.provinceCode) missing.push('provinceCode');
       if (p.subjects.length === 0) missing.push('subjects');
       if (p.areas.length === 0) missing.push('areas');
-      if (p.credentials.length === 0) missing.push('credentials');
+      // A CV says who the Tutor is, not what they are qualified for: it does not count here.
+      if (!p.credentials.some((c) => c.kind !== 'CV')) missing.push('credentials');
+      // An applicant sends a CV (docs/11 §4); a Tutor already hired does not need one.
+      if (!isHired(p) && !p.credentials.some((c) => c.kind === 'CV'))
+        missing.push('a CV credential');
       if (p.kind === 'STUDENT' && !p.credentials.some((c) => c.kind === 'STUDENT_CARD'))
         missing.push('a STUDENT_CARD credential');
       if (p.kind === 'TEACHER' && !(p.reportedToPrincipal && p.noOwnPupils))
@@ -372,6 +434,11 @@ export class ProfilesService {
           data: { status: 'SUBMITTED', submittedAt: new Date() },
         });
         await this.statusChanged(tx, actor.id, p.status, 'SUBMITTED');
+      }
+      if (!p.recruitment && !isHired(p)) {
+        // The first submit is the application: the CV round starts (docs/11 §4).
+        await tx.recruitment.create({ data: { tutorId: actor.id } });
+        await this.recruitmentChanged(tx, actor.id);
       }
       await recordChange(exec(tx), {
         action: 'tutor-profile.submit',
@@ -414,6 +481,7 @@ export class ProfilesService {
 
   async list(q: {
     status?: ProfileStatus;
+    stage?: RecruitmentStage;
     waiting?: 'true' | 'false';
     q?: string;
     orIds?: string[];
@@ -424,6 +492,7 @@ export class ProfilesService {
     const rows = await this.prisma.tutorProfile.findMany({
       where: {
         ...(q.status && { status: q.status }),
+        ...(q.stage && { recruitment: { stage: q.stage } }),
         ...(q.waiting === 'true' && WAITING),
         ...(search && {
           OR: [
@@ -439,6 +508,7 @@ export class ProfilesService {
         }),
       },
       include: {
+        recruitment: { select: { stage: true } },
         _count: {
           select: {
             credentials: { where: { status: 'PENDING' } },
@@ -458,6 +528,7 @@ export class ProfilesService {
       provinceCode: r.provinceCode,
       kind: r.kind,
       status: r.status,
+      recruitmentStage: r.recruitment?.stage ?? null,
       submittedAt: r.submittedAt?.toISOString() ?? null,
       pendingCredentials: r._count.credentials,
       pendingSubjects: r._count.subjects,
@@ -484,6 +555,19 @@ export class ProfilesService {
       );
       const p = await this.load(tx, tutorId);
       if (!p) throw new NotFoundException('tutor profile not found');
+      // Hiring or rejecting an applicant ends their recruitment (docs/11 §4): the Admin's call.
+      const recruits = !isHired(p) && (input.decision === 'VERIFY' || input.decision === 'REJECT');
+      if (recruits && actor.role !== 'ADMIN') {
+        throw new ForbiddenException('only an Admin hires or rejects an applicant');
+      }
+      if (recruits) {
+        const refusal = p.recruitment
+          ? recruitmentRefusal(p.recruitment, input.decision === 'VERIFY' ? 'HIRE' : 'REJECT')
+          : 'the tutor has not applied';
+        if (refusal) {
+          throw new ConflictException({ message: refusal, code: 'RECRUITMENT_NOT_DONE' });
+        }
+      }
       const allowed: Record<string, ProfileStatus[]> = {
         VERIFY: ['SUBMITTED', 'VERIFIED'],
         NEEDS_CHANGES: ['SUBMITTED', 'VERIFIED'],
@@ -533,7 +617,9 @@ export class ProfilesService {
             undecided,
           });
         }
-        if (!after.credentials.some((c) => credentialStatus(c, today) === 'VERIFIED')) {
+        const valid = (c: (typeof after.credentials)[number]) =>
+          c.kind !== 'CV' && credentialStatus(c, today) === 'VERIFIED';
+        if (!after.credentials.some(valid)) {
           throw new UnprocessableEntityException('verify at least one valid credential');
         }
         if (!after.subjects.some((s) => s.status === 'VERIFIED')) {
@@ -558,8 +644,19 @@ export class ProfilesService {
       await tx.review.create({
         data: { tutorId, reviewerId: actor.id, decision: input.decision, reason: input.reason },
       });
-      // The first VERIFY hires the Tutor (docs/11 §4): rank C and a code.
+      // VERIFY of an applicant who passed both rounds hires them (docs/11 §4): rank C and a code.
       if (input.decision === 'VERIFY' && !p.codeNumber) await this.hire(tx, tutorId, actor);
+      if (recruits) {
+        await tx.recruitment.update({
+          where: { tutorId },
+          data: {
+            stage: input.decision === 'VERIFY' ? 'HIRED' : 'REJECTED',
+            decidedAt: new Date(),
+            decidedBy: actor.id,
+          },
+        });
+        await this.recruitmentChanged(tx, tutorId, input.reason);
+      }
       if (next !== p.status) await this.statusChanged(tx, tutorId, p.status, next);
       await recordChange(exec(tx), {
         action: 'tutor-profile.review',
@@ -681,6 +778,159 @@ export class ProfilesService {
         after: { rank: to, code, payFrom, reason: reason ?? null },
       });
       return (await this.load(tx, tutorId))!;
+    });
+  }
+
+  // ---------------------------------------------------------------- Recruitment (docs/11 §4)
+
+  /**
+   * Locks an applicant's profile and checks `action` is allowed now: the profile is waiting for
+   * the centre (SUBMITTED), not hired yet, and its recruitment is at the right stage.
+   */
+  private async applicant(tx: Tx, actor: AuthUser, tutorId: string, action: RecruitmentAction) {
+    if (actor.id === tutorId) throw new ForbiddenException('nobody recruits themselves');
+    await tx.$executeRawUnsafe(
+      'SELECT 1 FROM tutor_profiles WHERE tutor_id = $1::uuid FOR UPDATE',
+      tutorId,
+    );
+    const p = await this.load(tx, tutorId);
+    if (!p) throw new NotFoundException('tutor profile not found');
+    if (!p.recruitment || isHired(p)) {
+      throw new ConflictException({ message: 'not an applicant', code: 'NOT_AN_APPLICANT' });
+    }
+    if (p.status !== 'SUBMITTED') {
+      throw new ConflictException({
+        message: `a ${p.status} profile is not being reviewed`,
+        code: 'NOT_SUBMITTED',
+      });
+    }
+    const refusal = recruitmentRefusal(p.recruitment, action);
+    if (refusal) throw new ConflictException({ message: refusal, code: 'RECRUITMENT_STAGE' });
+    return p as Full & { recruitment: Recruitment };
+  }
+
+  /** POST /tutors/{id}/recruitment/cv: the CV round is passed (docs/11 §4). */
+  async passCv(actor: AuthUser, tutorId: string, note: string | null) {
+    return this.prisma.$transaction(async (tx) => {
+      const p = await this.applicant(tx, actor, tutorId, 'PASS_CV');
+      if (!p.credentials.some((c) => c.kind === 'CV')) {
+        throw new UnprocessableEntityException('the applicant sent no CV');
+      }
+      await tx.recruitment.update({
+        where: { tutorId },
+        data: {
+          stage: recruitmentNext(p.recruitment.stage, 'PASS_CV'),
+          cvPassedAt: new Date(),
+          cvPassedBy: actor.id,
+          cvNote: note,
+        },
+      });
+      await this.recruitmentChanged(tx, tutorId);
+      await recordChange(exec(tx), {
+        action: 'recruitment.pass-cv',
+        entityType: 'Recruitment',
+        entityId: tutorId,
+        before: { stage: p.recruitment.stage },
+        after: { stage: 'CV_PASSED', note },
+      });
+      return (await this.load(tx, tutorId))!;
+    });
+  }
+
+  /**
+   * POST /tutors/{id}/recruitment/invite: one e-mail inviting to the interview AND the trial
+   * teaching (identity-service sends it on TutorRecruitmentChanged). Sent again with new dates
+   * until a result is recorded.
+   */
+  async invite(actor: AuthUser, tutorId: string, input: InviteInput, now = new Date()) {
+    const interviewAt = new Date(input.interviewAt);
+    const trialAt = new Date(input.trialAt);
+    if (interviewAt <= now || trialAt <= now) {
+      throw new UnprocessableEntityException('the interview and the trial must be in the future');
+    }
+    const place = input.place ?? (input.online ? null : centreAddress());
+    if (!place) throw new UnprocessableEntityException('an online invitation needs its link');
+    if (input.online && !/^https?:\/\/\S+$/.test(place)) {
+      throw new UnprocessableEntityException('the online place must be a link (https://…)');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const p = await this.applicant(tx, actor, tutorId, 'INVITE');
+      const invitation = {
+        interviewAt,
+        trialAt,
+        online: input.online,
+        place,
+        trialSubject: input.trialSubject,
+        inviteNote: input.note,
+      };
+      await tx.recruitment.update({
+        where: { tutorId },
+        data: {
+          ...invitation,
+          stage: recruitmentNext(p.recruitment.stage, 'INVITE'),
+          invitedAt: now,
+          invitedBy: actor.id,
+        },
+      });
+      await this.recruitmentChanged(tx, tutorId);
+      await recordChange(exec(tx), {
+        action: 'recruitment.invite',
+        entityType: 'Recruitment',
+        entityId: tutorId,
+        before: { stage: p.recruitment.stage, interviewAt: p.recruitment.interviewAt },
+        after: { stage: 'INVITED', ...invitation },
+      });
+      return (await this.load(tx, tutorId))!;
+    });
+  }
+
+  /** POST /tutors/{id}/recruitment/results: Đạt / Không đạt of one round, with a note. */
+  async recordResult(actor: AuthUser, tutorId: string, input: ResultInput, now = new Date()) {
+    return this.prisma.$transaction(async (tx) => {
+      const p = await this.applicant(tx, actor, tutorId, 'RECORD_RESULT');
+      const data =
+        input.round === 'INTERVIEW'
+          ? { interviewResult: input.result, interviewNote: input.note, interviewRecordedAt: now }
+          : { trialResult: input.result, trialNote: input.note, trialRecordedAt: now };
+      await tx.recruitment.update({ where: { tutorId }, data });
+      await recordChange(exec(tx), {
+        action: 'recruitment.result',
+        entityType: 'Recruitment',
+        entityId: tutorId,
+        before: {
+          interviewResult: p.recruitment.interviewResult,
+          trialResult: p.recruitment.trialResult,
+        },
+        after: { round: input.round, result: input.result, note: input.note },
+      });
+      return (await this.load(tx, tutorId))!;
+    });
+  }
+
+  /** TutorRecruitmentChanged: identity-service e-mails the invitation, the hire, the rejection. */
+  private async recruitmentChanged(tx: Tx, tutorId: string, reason: string | null = null) {
+    const p = (await tx.tutorProfile.findUnique({
+      where: { tutorId },
+      include: { recruitment: true },
+    }))!;
+    const r = p.recruitment!;
+    await enqueueEvent(exec(tx), 'TutorRecruitmentChanged', {
+      tutorId,
+      stage: r.stage,
+      fullName: p.displayName,
+      invitation:
+        r.stage === 'INVITED'
+          ? {
+              interviewAt: r.interviewAt!.toISOString(),
+              trialAt: r.trialAt!.toISOString(),
+              online: r.online!,
+              place: r.place!,
+              trialSubject: r.trialSubject!,
+              note: r.inviteNote,
+            }
+          : null,
+      reason: r.stage === 'REJECTED' ? reason : null,
+      code: r.stage === 'HIRED' ? codeOf(p) : null,
     });
   }
 

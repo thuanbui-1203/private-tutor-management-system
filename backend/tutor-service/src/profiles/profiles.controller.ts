@@ -14,8 +14,17 @@ import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Roles, ZodBody, type AuthUser } from '@tms/common';
 import { download } from '@tms/files';
 import type { z } from 'zod';
-import { ProfilesService, view } from './profiles.service';
-import { CredentialInput, ListQuery, ProfileInput, RankUpInput, ReviewInput } from './schemas';
+import { centreAddress, ProfilesService, view } from './profiles.service';
+import {
+  CredentialInput,
+  CvInput,
+  InviteInput,
+  ListQuery,
+  ProfileInput,
+  RankUpInput,
+  ResultInput,
+  ReviewInput,
+} from './schemas';
 
 /** The Tutor's own profile (docs/07 §2). An Admin who teaches has one too (BR-AU-01). */
 @ApiTags('tutors')
@@ -78,6 +87,13 @@ export class ReviewController {
     return this.profiles.dashboard();
   }
 
+  /** What the invitation form starts from (docs/11 §4): the centre's address. */
+  @Get('recruitment/defaults')
+  @Roles('ADMIN')
+  recruitmentDefaults() {
+    return { centreAddress: centreAddress() };
+  }
+
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string) {
     return view(await this.profiles.get(id), true);
@@ -113,5 +129,40 @@ export class ReviewController {
     @Body(new ZodBody(RankUpInput)) body: RankUpInput,
   ) {
     return view(await this.profiles.rankUp(actor, id, body.reason), true);
+  }
+
+  // Recruitment (docs/11 §4): the Admin's steps before hiring with VERIFY.
+
+  @Post(':id/recruitment/cv')
+  @HttpCode(200)
+  @Roles('ADMIN')
+  async passCv(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodBody(CvInput)) body: z.infer<typeof CvInput>,
+  ) {
+    return view(await this.profiles.passCv(actor, id, body.note), true);
+  }
+
+  @Post(':id/recruitment/invite')
+  @HttpCode(200)
+  @Roles('ADMIN')
+  async invite(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodBody(InviteInput)) body: InviteInput,
+  ) {
+    return view(await this.profiles.invite(actor, id, body), true);
+  }
+
+  @Post(':id/recruitment/results')
+  @HttpCode(200)
+  @Roles('ADMIN')
+  async recordResult(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodBody(ResultInput)) body: ResultInput,
+  ) {
+    return view(await this.profiles.recordResult(actor, id, body), true);
   }
 }

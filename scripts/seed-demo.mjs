@@ -481,7 +481,11 @@ function demoPhone(email) {
   return `09${String(h).padStart(8, '0')}`;
 }
 
-/** A Tutor's profile, a credential and submission; the Admin verifies it unless `review` is false. */
+/**
+ * A Tutor's profile, a CV and a degree, and the application (docs/11 §4). `review`: true = the
+ * Admin takes them through recruitment (CV round, invitation, both rounds passed) and hires them;
+ * 'invited' = stops after the invitation e-mail; false = left at the CV round.
+ */
 async function newTutor(t, admin, review = true) {
   const api = await register(t.email, 'TUTOR');
   await api.ok('PUT', '/tutors/me', {
@@ -496,6 +500,14 @@ async function newTutor(t, admin, review = true) {
     availability: t.availability,
   });
   const pdf = Buffer.from('%PDF-1.4\nBang tot nghiep (du lieu demo)\n%%EOF\n').toString('base64');
+  const cv = Buffer.from('%PDF-1.4\nCV (du lieu demo)\n%%EOF\n').toString('base64');
+  await api.ok('POST', '/tutors/me/credentials', {
+    kind: 'CV',
+    title: 'CV',
+    issuer: 'Tự khai',
+    country: 'VN',
+    file: { name: 'cv-demo.pdf', contentBase64: cv },
+  });
   await api.ok('POST', '/tutors/me/credentials', {
     kind: 'DEGREE',
     title: 'Cử nhân Sư phạm',
@@ -505,6 +517,21 @@ async function newTutor(t, admin, review = true) {
   });
   const p = await api.ok('POST', '/tutors/me/submit');
   if (review) {
+    const day = 86_400_000;
+    await admin.ok('POST', `/tutors/${p.tutorId}/recruitment/cv`, { note: 'Dữ liệu mẫu' });
+    await admin.ok('POST', `/tutors/${p.tutorId}/recruitment/invite`, {
+      interviewAt: new Date(Date.now() + day).toISOString(),
+      trialAt: new Date(Date.now() + 2 * day).toISOString(),
+      trialSubject: t.subjects[0].subject,
+      note: 'Mang theo bằng gốc để đối chiếu',
+    });
+  }
+  if (review === true) {
+    for (const round of ['INTERVIEW', 'TRIAL'])
+      await admin.ok('POST', `/tutors/${p.tutorId}/recruitment/results`, {
+        round,
+        result: 'PASSED',
+      });
     await admin.ok('POST', `/tutors/${p.tutorId}/review`, {
       decision: 'VERIFY',
       credentials: p.credentials.map((c) => ({ id: c.id, status: 'VERIFIED' })),
@@ -739,7 +766,8 @@ async function centreStory(admin, staff) {
   // ---- Tutors: two verified for matching, one waiting for a review.
   const hanh = await newTutor(CENTRE.hanh, admin);
   const dung = await newTutor(CENTRE.dung, admin);
-  await newTutor(CENTRE.ngoc, admin, false);
+  // Mid-recruitment: CV round passed, invited to the interview and the trial teaching.
+  await newTutor(CENTRE.ngoc, admin, 'invited');
   console.log(
     `✓ Tutors ${CENTRE.hanh.email}, ${CENTRE.dung.email} (verified), ${CENTRE.ngoc.email} (waiting for a review)`,
   );

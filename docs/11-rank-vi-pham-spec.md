@@ -1,6 +1,6 @@
 # 11. Spec cấp độ (rank), mã định danh, tuyển dụng và vi phạm của gia sư
 
-> Trạng thái: chủ dự án chốt ngày 2026-12-01, thay toàn bộ bản nháp trước (13 rank, lên rank sau mỗi 25 buổi tốt). Làm theo 5 giai đoạn S1–S5 ở mục 9; **S1 xong** (mục 10), **S2 xong** (mục 11). Nút Vào lớp / Bắt đầu / Kết thúc của gia sư và giờ hủy buổi (PR #109) là dữ liệu gốc để phát hiện bắt đầu muộn, kết thúc sớm.
+> Trạng thái: chủ dự án chốt ngày 2026-12-01, thay toàn bộ bản nháp trước (13 rank, lên rank sau mỗi 25 buổi tốt). Làm theo 5 giai đoạn S1–S5 ở mục 9; **S1 xong** (mục 10), **S2 xong** (mục 11), **S3 xong** (mục 12). Nút Vào lớp / Bắt đầu / Kết thúc của gia sư và giờ hủy buổi (PR #109) là dữ liệu gốc để phát hiện bắt đầu muộn, kết thúc sớm.
 >
 > Thuật ngữ chuẩn nằm trong [GLOSSARY.md](../GLOSSARY.md). Mỗi tính năng mới ghi ba ý: **là gì**, **vì sao**, **người dùng được gì**.
 
@@ -36,6 +36,8 @@ Mỗi dòng là một lớp: Tên lớp, Loại (Chính thức / Phí học th�
 5. Nhận (rank `C`, sinh mã) hoặc từ chối (email từ chối).
 
 Gia sư đã `VERIFIED` coi như đã nhận (`C` + mã). Gia sư đã nhận có thêm menu "Nội quy & Quy định" và "Vi phạm của tôi".
+
+Máy trạng thái: `APPLIED` (Chờ duyệt CV) → `CV_PASSED` → `INVITED` → `HIRED` | `REJECTED`; mọi bước do Admin làm, hồ sơ giữ `SUBMITTED` suốt quá trình (chi tiết ở mục 12).
 
 ## 5. Vi phạm
 
@@ -85,7 +87,7 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 | --- | --- |
 | **S1** (xong) | Sửa "Tải tệp"; định dạng tiền + `CurrencyInput`; đổi "Giáo viên" → "Gia sư"; SĐT + tỉnh / thành; tìm kiếm và cột mới ở các danh sách Admin; bỏ liên hệ gia đình khỏi API của gia sư; tài liệu này |
 | **S2** (xong) | Rank `C` / `TC` / `TT` và tiền công theo giờ; mã `GS` / `HS` (lịch sử mã, điền dữ liệu cũ); giá riêng của lớp ở "Đề xuất gia sư", bỏ đơn giá học thử riêng; trang trả công mới (doanh thu, phần trung tâm); cột "Mã định danh"; "Xem thông tin" gia sư (`/admin/tutors/[id]`) và các vai trò khác, nút "Lên rank" tay |
-| S3 | Tuyển dụng: minh chứng `CV`, vòng CV, email mời phỏng vấn + dạy thử, kết quả hai vòng, nhận / từ chối; menu "Nội quy & Quy định"; đánh giá chỉ chấm sao |
+| **S3** (xong) | Tuyển dụng: minh chứng `CV`, vòng CV, email mời phỏng vấn + dạy thử, kết quả hai vòng, nhận / từ chối; menu "Nội quy & Quy định" và "Vi phạm của tôi" (trang chờ S4); đánh giá chỉ chấm sao; `GET /billing/payroll/rank-rates` chỉ Admin |
 | S4 | Vi phạm: tự phát hiện, ghi tay, giải trình, mức phạt và trừ lương tháng đó, cảnh báo cho thôi việc; menu "Vi phạm của tôi" |
 | S5 | Hàng chờ lên rank tự xét điều kiện, Admin duyệt; nút "Lên rank" ở "Xem thông tin" dùng hàng chờ |
 
@@ -176,3 +178,47 @@ Giữ đánh giá có duyệt như hiện nay, cho phép **chỉ chấm sao**: n
 - **Là gì**: `scripts/seed-demo.mjs` không còn đặt mức công mỗi buổi cho lớp; hai gia sư được xác minh nên có mã `GS.C.…`, thầy Dũng được nâng lên `TC` bằng `POST /tutors/{id}/rank-up`; đề xuất của cô Hạnh có đơn giá riêng 60.000 VND/giờ; học sinh có mã `HS.…` từ khi tạo.
 - **Vì sao**: buổi demo cần thấy cả hai cấp độ, mã và đơn giá riêng.
 - **Người dùng được gì**: làm theo docs/09 mục 4.5 là thấy đủ các tính năng S2.
+
+## 12. S3: các tính năng đã làm
+
+### 12.1 CV và hồ sơ ứng tuyển
+
+- **Là gì**: loại minh chứng mới `CV` (PDF hoặc ảnh, tối đa 5 MB như mọi minh chứng). Gia sư chưa được nhận phải có CV mới gửi được hồ sơ (`missing: ['a CV credential']`); CV không tính là minh chứng chuyên môn (vẫn cần ít nhất một bằng cấp / chứng chỉ / thẻ sinh viên / bảng điểm, và khi nhận phải có một minh chứng như vậy đã xác minh) và không bao giờ hiện ở danh bạ. Form "Thêm minh chứng" chọn sẵn CV cho ứng viên chưa có CV và ẩn các ô nơi cấp, quốc gia, số hiệu, ngày cấp. Lần gửi đầu tiên là **ứng tuyển**: tutor-service mở một dòng `recruitments` ở bước `APPLIED`.
+- **Vì sao**: chủ trung tâm muốn xem CV trước khi gặp ứng viên.
+- **Người dùng được gì**: ứng viên biết ngay phải nộp gì; trung tâm có CV cùng chỗ với bằng cấp.
+
+### 12.2 Các bước tuyển dụng
+
+- **Là gì**: máy trạng thái `APPLIED → CV_PASSED → INVITED → HIRED | REJECTED` (`recruitmentRefusal` trong `@tms/contracts`, có test đơn vị), chỉ **Admin** thực hiện, chỉ khi hồ sơ đang `SUBMITTED`: **Đạt vòng CV** (`POST /tutors/{id}/recruitment/cv`), **Gửi email mời** (`…/invite`), **Kết quả phỏng vấn** và **Kết quả dạy thử** ghi riêng, Đạt / Không đạt + ghi chú (`…/results`). **Nhận gia sư** là `VERIFY` của ứng viên, chỉ được khi cả hai vòng Đạt (409 `RECRUITMENT_NOT_DONE`), cấp `C` và mã `GS.C.…` như S2; **Từ chối** là `REJECT` kèm lý do, ở bất kỳ bước nào trước khi nhận. Giáo vụ vẫn xem hồ sơ, quyết định từng minh chứng / môn và yêu cầu bổ sung, nhưng không làm được các bước tuyển dụng (403). Gia sư đã `VERIFIED` trước S3 được migration ghi `HIRED`; hồ sơ đang chờ duyệt ghi `APPLIED`. Ràng buộc CHECK trong database: lời mời đủ cả hai thời điểm, địa điểm, môn; `HIRED` sau lời mời phải có hai kết quả Đạt.
+- **Vì sao**: thay một nút "Xác minh" bằng quy trình tuyển thật của trung tâm: xem CV, gặp, cho dạy thử rồi mới nhận.
+- **Người dùng được gì**: trang Duyệt gia sư có cột **Tuyển dụng**, bộ lọc "Chờ duyệt CV / Đạt vòng CV, chưa mời / Đã mời phỏng vấn" và thẻ **Tuyển dụng** trong hồ sơ với đúng nút của bước hiện tại; nút "Nhận gia sư" chỉ bấm được khi đủ hai vòng Đạt.
+
+### 12.3 Email mời phỏng vấn và dạy thử, email nhận, email từ chối
+
+- **Là gì**: **một** email cho cả hai vòng: ngày giờ phỏng vấn, ngày giờ dạy thử (giờ Việt Nam), địa điểm (để trống = địa chỉ trung tâm `CENTRE_ADDRESS` của tutor-service, trả qua `GET /tutors/recruitment/defaults`; trực tuyến thì phải là link `https://…`), môn dạy thử, ghi chú. Gửi lại với lịch mới được khi chưa ghi kết quả nào. Nhận → email chúc mừng kèm mã `GS`; từ chối → email kèm lý do. tutor-service phát `TutorRecruitmentChanged` qua outbox; identity-service (biết email của tài khoản) gửi bằng nodemailer với cấu hình `SMTP_*` sẵn có (Mailpit ở máy dev). Gửi lỗi chỉ ghi log, không làm hỏng bước tuyển dụng.
+- **Vì sao**: ứng viên cần một thông báo chính thức, đủ thông tin để đến đúng giờ, đúng chỗ.
+- **Người dùng được gì**: Admin điền một form, ứng viên nhận email ngay; lời mời cũng hiện ở trang **Hồ sơ** của gia sư (thẻ **Tuyển dụng**: bước hiện tại, lịch, địa điểm, kết quả từng vòng, không có ghi chú nội bộ).
+
+### 12.4 Menu "Nội quy & Quy định" và "Vi phạm của tôi"
+
+- **Là gì**: gia sư đã được nhận (có mã hoặc tuyển dụng `HIRED`) có thêm nhóm menu **Nội quy**: trang `/tutor/rules` (cấp độ và tiền công theo giờ, vi phạm nhẹ tự phát hiện, vi phạm nặng ghi tay, bảng mức phạt, nghỉ có xin phép tối đa 3 lần / tháng, trừ lương tháng đó, cho thôi việc không tự động, điều kiện lên cấp) và `/tutor/violations` (trang chờ, S4 sẽ có danh sách và giải trình). Ứng viên không thấy hai mục này.
+- **Vì sao**: gia sư phải biết luật trước buổi dạy đầu tiên; email nhận nhắc đọc trang này.
+- **Người dùng được gì**: một trang duy nhất ghi đủ quy định và con số, khớp với cách hệ thống sẽ tính.
+
+### 12.5 Đánh giá chỉ chấm sao
+
+- **Là gì**: đánh giá gia sư khi xác nhận buổi học đã cho phép bỏ trống nhận xét (`comment` không bắt buộc ở schedule-service, `TutorRatingApproved.comment?`); ô nhận xét nay ghi rõ "Không bắt buộc: chỉ chấm sao cũng được". Vẫn qua Giáo vụ duyệt như trước.
+- **Vì sao**: nhiều phụ huynh chỉ muốn chấm sao.
+- **Người dùng được gì**: chấm 5 sao một chạm, không bị ép viết.
+
+### 12.6 Giáo vụ không xem đơn giá cấp độ; e2e chờ class-service
+
+- **Là gì**: `GET /billing/payroll/rank-rates` chỉ Admin (Giáo vụ 403), vì đơn giá là dữ liệu tiền công. Helper e2e `verify()` đi đủ các bước tuyển dụng rồi chờ (`eventually`) tới khi class-service đã nhận `TutorStatusChanged` (hook e2e `GET /internal/test/tutor-standing/{id}` của class-service, chỉ có khi `E2E_HOOKS=true`), nên test ghi danh ngay sau khi nhận không còn chập chờn.
+- **Vì sao**: rà soát S2 chỉ ra hai điểm này.
+- **Người dùng được gì**: Giáo vụ không bao giờ thấy tiền công; bộ test e2e ổn định.
+
+### 12.7 Dữ liệu mẫu
+
+- **Là gì**: `scripts/seed-demo.mjs` nộp CV cho mọi gia sư, đi đủ vòng CV → mời → hai kết quả Đạt → nhận cho các gia sư đã dạy; cô Ngọc dừng ở bước **đã mời phỏng vấn và dạy thử** (Admin ghi kết quả và nhận / từ chối khi demo, docs/09 mục 4.5).
+- **Vì sao**: buổi demo cần thấy một ứng viên đang giữa quy trình.
+- **Người dùng được gì**: làm theo docs/09 là thấy đủ các tính năng S3, kể cả email trong Mailpit.

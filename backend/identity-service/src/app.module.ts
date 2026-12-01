@@ -3,6 +3,7 @@ import { prismaDatabase, TmsCommonModule } from '@tms/common';
 import { InvitationsModule } from './invitations/invitations.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { PrismaService } from './prisma/prisma.service';
+import { RecruitmentModule } from './recruitment/recruitment-mailer';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -19,6 +20,7 @@ import { UsersModule } from './users/users.module';
     }),
     UsersModule,
     InvitationsModule,
+    RecruitmentModule,
   ],
 })
 export class AppModule {}

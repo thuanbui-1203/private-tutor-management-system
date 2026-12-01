@@ -51,9 +51,9 @@ export class PayrollController {
     return this.report.byClass(q.period);
   }
 
-  /** The hourly rate of each rank in force this month (docs/11 §1), to prefill forms. */
+  /** The hourly rate of each rank in force this month (docs/11 §1). Pay data: ADMIN only. */
   @Get('rank-rates')
-  @Roles('ADMIN', 'STAFF')
+  @Roles('ADMIN')
   rankRates() {
     return this.report.rankRates();
   }

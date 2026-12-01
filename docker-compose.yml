@@ -281,6 +281,8 @@ services:
       FILE_QUOTA_BYTES: ${TUTOR_FILE_QUOTA_BYTES:-}
       # docs/10 schedule match: a Student's free slots from their learning profile.
       STUDENT_SERVICE_URL: http://student-service:3002
+      # docs/11 §4: the default place of the interview and trial teaching invitation.
+      CENTRE_ADDRESS: ${CENTRE_ADDRESS:-}
     ports: ['3009:3009']
 
   # The online classroom (docs/08 §5.1): Session notes, materials, assignments, submissions,
