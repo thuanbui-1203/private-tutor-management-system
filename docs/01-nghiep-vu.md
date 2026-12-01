@@ -218,7 +218,7 @@ Ma trận đầy đủ theo endpoint: [docs/02 §2b](02-cac-service.md).
 | `TutorRecruitmentChanged` | `tutor.recruitment-changed` | Tutor | tutorId, stage (`APPLIED`, `CV_PASSED`, `INVITED`, `HIRED`, `REJECTED`), fullName, invitation, reason, code | Identity (biết email của tài khoản nên gửi email mời phỏng vấn và dạy thử khi `INVITED`, email báo nhận kèm mã `GS` khi `HIRED`, email từ chối kèm lý do khi `REJECTED`, docs/11 §4) |
 | `HomeworkGradingOverdue` | `homework.grading-overdue` | Academic | homeworkId, classId, tutorId, title, dueAt, ungraded | Tutor (vi phạm nhẹ `HOMEWORK_UNGRADED`: bài tập còn bài nộp chưa chấm 7 ngày sau hạn, mỗi bài tập một lần, docs/11 §5) |
 | `TutorPenaltyApplied` | `tutor.penalty-applied` | Tutor | violationId, tutorId, type, occurrence, amount, period, date, classId | Billing (một dòng trừ tiền phạt `PENALTY` vào tiền công của tháng `period` khi Admin bác giải trình hoặc quá 3 ngày không giải trình, mỗi vi phạm một lần, docs/11 §5) |
-| `ClassTutorChanged` | `class.tutor-changed` | Class | classId, fromTutorId, toTutorId, changedBy | Schedule (lịch tuần còn mở và các buổi sắp tới sang gia sư mới), Academic (lớp học trực tuyến sang gia sư mới, BR-CL-08 khi cho gia sư thôi việc) |
+| `ClassTutorChanged` | `class.tutor-changed` | Class | classId, fromTutorId, toTutorId, changedBy | Schedule (lịch tuần còn mở và các buổi sắp tới sang gia sư mới), Academic (lớp học trực tuyến sang gia sư mới, BR-CL-08 khi cho gia sư thôi việc), Billing (dòng học phí lập từ nay mang gia sư mới) |
 
 Nguồn chuẩn của bảng này là package `@tms/contracts` (`packages/contracts`): mỗi event có kiểu dữ liệu, routing key và bộ kiểm tra (zod). Một test đọc bảng này và báo lỗi nếu hai bên lệch nhau, nên khi đổi event phải sửa cả hai trong cùng một PR.
 

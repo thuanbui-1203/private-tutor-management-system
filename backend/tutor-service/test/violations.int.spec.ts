@@ -354,6 +354,11 @@ describe('Tutor violations (docs/11 §5)', () => {
       .expect(200);
     expect(listed.alerts).toHaveLength(1);
     expect(listed.violations[0].tutor).toMatchObject({ code: expect.stringMatching(/^GS\.C\./) });
+    // A search together with one Tutor: that Tutor only when the search matches them.
+    const search = (q: string) =>
+      http().get('/tutors/violations').query({ tutorId: tutor, q }).set(staff).expect(200);
+    expect((await search('Nam')).body.violations).toHaveLength(listed.violations.length);
+    expect((await search('Không Ai Tên Này')).body.violations).toEqual([]);
     // Only the Admin decides; keeping the Tutor closes the alert, nothing is disabled.
     await http()
       .post(`/tutors/violations/${fourth.id}/dismissal`)

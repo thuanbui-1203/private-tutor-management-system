@@ -741,7 +741,13 @@ export class ProfilesService {
    * POST /tutors/{id}/rank-up (ADMIN): one rank up by hand (docs/11 §1). Only the code's prefix
    * changes; the new rank's pay applies from next month (TutorRankChanged, billing-service).
    */
-  async rankUp(actor: AuthUser, tutorId: string, reason: string | undefined, now = new Date()) {
+  async rankUp(
+    actor: AuthUser,
+    tutorId: string,
+    reason: string | undefined,
+    now = new Date(),
+    expectFrom?: TutorRank,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(
         'SELECT 1 FROM tutor_profiles WHERE tutor_id = $1::uuid FOR UPDATE',
@@ -751,6 +757,13 @@ export class ProfilesService {
       if (!p) throw new NotFoundException('tutor profile not found');
       if (!p.rank || !p.codeNumber) {
         throw new ConflictException({ message: 'the tutor is not hired yet', code: 'NOT_HIRED' });
+      }
+      // The up-rank queue approved the rank it showed: someone raised it in between.
+      if (expectFrom && p.rank !== expectFrom) {
+        throw new ConflictException({
+          message: 'the rank changed meanwhile',
+          code: 'RANK_CHANGED',
+        });
       }
       const to = nextRank(p.rank);
       if (!to) {

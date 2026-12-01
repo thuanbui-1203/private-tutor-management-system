@@ -104,7 +104,7 @@ Gia đình báo buổi học có sai sót (thay cho xác nhận), kèm lý do. P
 _Tránh dùng_: Complaint, khiếu nại (dùng cho việc khác của trung tâm)
 
 **Tutor rating** – Đánh giá gia sư (`TutorRating`):
-1–5 sao và nhận xét, gửi kèm lúc xác nhận buổi mà em có mặt, mỗi học sinh – gia sư tối đa một lần mỗi tháng. Giáo vụ duyệt trước khi công khai trên danh bạ gia sư, không kèm tên học sinh.
+1–5 sao và nhận xét **không bắt buộc** (chỉ chấm sao cũng được), gửi kèm lúc xác nhận buổi mà em có mặt, mỗi học sinh – gia sư tối đa một lần mỗi tháng. Giáo vụ duyệt trước khi công khai trên danh bạ gia sư, không kèm tên học sinh.
 _Tránh dùng_: Review (đã dùng cho việc duyệt hồ sơ gia sư), feedback
 
 ### Học phí
@@ -355,6 +355,10 @@ Tiền công của buổi học thử: đơn giá cấp độ × số giờ, ghi
 **Centre share** – Phần của trung tâm:
 Ở trang trả công theo lớp: **thực thu** (phần đã thu của các dòng học phí của tháng, theo tỉ lệ đã trả của từng hóa đơn) trừ **tiền công** của tháng. **Học phí phát sinh** là tổng các dòng phí của hóa đơn đã phát hành cho tháng đó.
 _Tránh dùng_: Lợi nhuận (chưa trừ chi phí khác)
+
+**Up rank queue** – Hàng chờ lên cấp ("Duyệt Up Rank", [docs/11 §6](docs/11-rank-vi-pham-spec.md)):
+Hệ thống tự xét, Admin duyệt. Tính từ lần đổi cấp gần nhất (hoặc ngày nhận): **thâm niên** 3 tháng cho `C → TC`, 4 tháng cho `TC → TT`; **đánh giá** trung bình ≥ 4,5 trên ít nhất 5 đánh giá đã duyệt; **0 vi phạm** (không tính vi phạm được chấp nhận giải trình và lần nghỉ có phép miễn phí); **trách nhiệm**: mọi buổi đã dạy có điểm danh, nội dung buổi và bài tập được chấm đúng hạn. Duyệt → lên một cấp, đổi tiền tố mã, đơn giá mới từ tháng sau.
+_Tránh dùng_: Thăng hạng, xét lương
 
 ### Vi phạm của gia sư ([docs/11 §5](docs/11-rank-vi-pham-spec.md))
 

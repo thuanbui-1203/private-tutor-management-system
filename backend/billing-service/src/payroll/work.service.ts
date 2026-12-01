@@ -282,17 +282,25 @@ export class WorkService implements OnModuleInit {
     return { rate: rate.amount, rateSource: 'RANK', rank } as Pricing;
   }
 
-  /** The scheduled length of a Session in minutes, or null until SessionChanged brought it. */
-  async minutesOf(db: Tx | PrismaService, sessionId: string): Promise<number | null> {
-    const t = await db.sessionTime.findUnique({ where: { sessionId } });
-    return t ? Math.round((t.endsAt.getTime() - t.startsAt.getTime()) / 60_000) : null;
-  }
-
-  /** An open hourly WORK item valued again from the current facts. */
+  /**
+   * An open hourly WORK item valued again from the current facts. The Session's own Tutor wins:
+   * a SessionChanged that moved it to another Tutor (BR-CL-08) after the item was made moves the
+   * pay to that Tutor, at their rate.
+   */
   private async priced(tx: Tx, w: WorkItem, attended = w.attended) {
-    const pricing = await this.pricing(tx, w.classId, w.tutorId, dateOnly(w.date));
-    const minutes = await this.minutesOf(tx, w.sessionId);
-    return { attended, minutes, ...pricing, amount: hourlyPay(attended, pricing.rate, minutes) };
+    const time = await tx.sessionTime.findUnique({ where: { sessionId: w.sessionId } });
+    const tutorId = time?.tutorId ?? w.tutorId;
+    const pricing = await this.pricing(tx, w.classId, tutorId, dateOnly(w.date));
+    const minutes = time
+      ? Math.round((time.endsAt.getTime() - time.startsAt.getTime()) / 60_000)
+      : null;
+    return {
+      tutorId,
+      attended,
+      minutes,
+      ...pricing,
+      amount: hourlyPay(attended, pricing.rate, minutes),
+    };
   }
 
   /**

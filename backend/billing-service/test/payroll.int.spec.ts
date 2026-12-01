@@ -335,6 +335,57 @@ describe('Billing: payroll split (docs/07 §6)', () => {
     });
   });
 
+  it('a Session moved to another Tutor after its work was made moves the pay to them', async () => {
+    const t = await tutorWithClass('12345678');
+    await setRate(t.classId, 65_000, '2000-01-01');
+    const s = session(t.classId, `${PERIOD}-12`);
+    await attend(s, randomUUID(), 'PRESENT');
+    const newTutor = randomUUID();
+    // A later SessionChanged names another Tutor: the open WORK item follows, at their rank.
+    await scheduled(s, 60, newTutor);
+    expect(
+      await prisma().workItem.findFirstOrThrow({ where: { sessionId: s.sessionId } }),
+    ).toMatchObject({ tutorId: newTutor, rateSource: 'RANK', amount: 50_000 });
+  });
+
+  it('ClassTutorChanged names the new Tutor on the fee row in force and later ones, not past ones', async () => {
+    const t = await tutorWithClass('12345678');
+    const newTutor = randomUUID();
+    const copies = app.get(CopiesService);
+    for (const effectiveFrom of ['2024-06', '2099-01']) {
+      await inTx((tx) =>
+        copies.onClass(
+          {
+            data: {
+              classId: t.classId,
+              tutorId: t.id,
+              feeType: 'PER_SESSION',
+              feeAmount: 120_000,
+              chargeAbsent: true,
+              effectiveFrom,
+            },
+          } as never,
+          tx as never,
+        ),
+      );
+    }
+    const event = {
+      occurredAt: '2026-06-15T03:00:00.000Z',
+      data: { classId: t.classId, fromTutorId: t.id, toTutorId: newTutor, changedBy: randomUUID() },
+    };
+    await inTx((tx) => copies.onTutorChanged(event as never, tx as never));
+    await inTx((tx) => copies.onTutorChanged(event as never, tx as never));
+    const rows = await prisma().feePolicy.findMany({
+      where: { classId: t.classId },
+      orderBy: { effectiveFrom: 'asc' },
+    });
+    expect(rows.map((r) => [r.effectiveFrom, r.tutorId])).toEqual([
+      ['2024-06', t.id],
+      ['2025-01', newTutor],
+      ['2099-01', newTutor],
+    ]);
+  });
+
   it("a violation fine is taken once from that month's pay; more fines than pay are held (docs/11 §5)", async () => {
     const t = await tutorWithClass('12345678', 100_000);
     await taught(t.classId, 2);

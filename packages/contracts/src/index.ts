@@ -8,3 +8,4 @@ export * from './provinces';
 export * from './rank';
 export * from './recruitment';
 export * from './violations';
+export * from './uprank';

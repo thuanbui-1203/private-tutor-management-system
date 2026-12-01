@@ -151,7 +151,10 @@ export default function RulesPage() {
             từ lần đổi cấp trước (hoặc ngày được nhận).
           </li>
           <li>Điểm đánh giá trung bình từ 4,5 trở lên với ít nhất 5 đánh giá đã duyệt.</li>
-          <li>Không có vi phạm nào (vi phạm có giải trình được chấp nhận không tính).</li>
+          <li>
+            Không có vi phạm nào (vi phạm có giải trình được chấp nhận và lần nghỉ có xin phép đầu
+            tiên trong tháng không tính).
+          </li>
           <li>Trách nhiệm: mọi buổi đều có điểm danh, nội dung buổi và bài tập đã chấm.</li>
         </ol>
         <p className="hint">Được duyệt: lên một cấp, đổi tiền tố mã, đơn giá mới từ tháng sau.</p>

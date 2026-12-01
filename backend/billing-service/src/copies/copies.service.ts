@@ -1,5 +1,5 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
-import { Messaging, todayInVietnam, type SqlExecutor } from '@tms/common';
+import { Messaging, periodOf, todayInVietnam, type SqlExecutor } from '@tms/common';
 import type { EventEnvelope } from '@tms/contracts';
 import type { FeePolicy, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -35,6 +35,7 @@ export class CopiesService implements OnModuleInit {
     await this.messaging.subscribe('StudentCreated', (e, tx) => this.onStudent(e, tx));
     await this.messaging.subscribe('StudentUpdated', (e, tx) => this.onStudent(e, tx));
     await this.messaging.subscribe('StudentStatusChanged', (e, tx) => this.onStudentStatus(e, tx));
+    await this.messaging.subscribe('ClassTutorChanged', (e, tx) => this.onTutorChanged(e, tx));
     await this.messaging.subscribe('SessionScheduled', (e, tx) => this.onSessionScheduled(e, tx));
     await this.messaging.subscribe('SessionCancelled', (e, tx) => this.onSessionCancelled(e, tx));
     await this.messaging.subscribe('SessionRescheduled', (e, tx) =>
@@ -55,6 +56,28 @@ export class CopiesService implements OnModuleInit {
     });
     // A TRIAL Class (docs/08 C3) is free for the family; its Tutor is paid rank × hours like any
     // Session (docs/11 §1), shown as "Phí học thử". A `trialPay` on an older event is ignored.
+  }
+
+  /**
+   * ClassTutorChanged (BR-CL-08): the fee row in force now and every later one name the new Tutor,
+   * so Invoice lines made from now on carry them. Rows of past months keep the old Tutor (the
+   * Sessions they taught). A redelivery changes nothing.
+   */
+  async onTutorChanged(event: EventEnvelope<'ClassTutorChanged'>, tx: SqlExecutor) {
+    const { classId, toTutorId } = event.data;
+    const t = asTx(tx);
+    const current = await this.policyFor(t, classId, periodOf(localDate(event.occurredAt)));
+    if (!current) {
+      const any = await t.feePolicy.findFirst({ where: { classId } });
+      if (!any) throw new NotYetKnownError(`class ${classId} is not copied yet`);
+    }
+    await t.feePolicy.updateMany({
+      where: {
+        classId,
+        ...(current && { effectiveFrom: { gte: current.effectiveFrom } }),
+      },
+      data: { tutorId: toTutorId },
+    });
   }
 
   /** The fee in force for `period` (YYYY-MM): the latest row starting at or before it. */
