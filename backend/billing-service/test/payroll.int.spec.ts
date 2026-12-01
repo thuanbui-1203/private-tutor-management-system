@@ -45,7 +45,7 @@ describe('Billing: payroll split (docs/07 §6)', () => {
 
   beforeEach(async () => {
     await env.db.query(
-      'TRUNCATE work_items, payouts, payroll_fundings, payroll_runs, pay_rates, session_attendance, session_reviews, fee_policies, session_calendar CASCADE',
+      'TRUNCATE work_items, payouts, payroll_fundings, payroll_runs, pay_rates, session_attendance, session_reviews, fee_policies, session_calendar, session_times, class_pay_overrides, tutor_ranks CASCADE',
     );
   });
 
@@ -54,17 +54,39 @@ describe('Billing: payroll split (docs/07 §6)', () => {
   const inTx = <T>(fn: (tx: Tx) => Promise<T>) => prisma().$transaction(fn);
 
   let seq = 0;
-  const attend = (
+  /** SessionChanged: the Session lasts `minutes` from 10:00 (Vietnam) of its date. */
+  const scheduled = (s: { sessionId: string; classId: string; date: string }, minutes = 60) => {
+    const startAt = new Date(`${s.date}T03:00:00.000Z`);
+    return inTx((tx) =>
+      app.get(WorkService).onSessionTimes(tx, {
+        occurredAt: new Date(Date.UTC(2026, 0, 1) + seq++ * 1000).toISOString(),
+        data: {
+          sessionId: s.sessionId,
+          classId: s.classId,
+          tutorId: randomUUID(),
+          startAt: startAt.toISOString(),
+          endAt: new Date(startAt.getTime() + minutes * 60_000).toISOString(),
+          status: 'COMPLETED',
+          presentStudentIds: [],
+        },
+      }),
+    );
+  };
+  /** An hour-long Session (so the hourly rate is its pay), unless `timed` is false. */
+  const attend = async (
     s: { sessionId: string; classId: string; date: string },
     studentId: string,
     status: AttendanceStatus,
     occurredAt = new Date(Date.UTC(2026, 0, 31) + seq++ * 1000).toISOString(),
-  ) =>
-    inTx(async (tx) => {
+    timed = true,
+  ) => {
+    if (timed) await scheduled(s);
+    await inTx(async (tx) => {
       await app.get(WorkService).onAttendance(tx, { ...s, studentId, status, occurredAt });
       // The family confirmed the Session (docs/08 §5.2): the C6 cases are in pay-rules.int.spec.
       await app.get(WorkService).onReview(tx, { ...s, status: 'CLEARED', occurredAt });
     });
+  };
 
   async function tutorWithClass(accountNumber: string | null = '12345678', rate?: number) {
     const who = as('TUTOR');
@@ -100,8 +122,26 @@ describe('Billing: payroll split (docs/07 §6)', () => {
     if (rate) await setRate(classId, rate);
     return { who, id: who['x-user-id'], classId };
   }
-  const setRate = (classId: string, amount: number) =>
-    http().put(`/billing/payroll/rates/${classId}`).set(admin).send({ amount }).expect(200);
+  /** The Class's own hourly rate from the start (ClassPayRateSet, docs/11 §1). */
+  const setRate = (classId: string, ratePerHour: number, effectiveFrom = '2000-01-01') =>
+    inTx((tx) =>
+      app.get(WorkService).onClassRate(tx, {
+        data: { classId, tutorId: randomUUID(), ratePerHour, setBy: randomUUID(), effectiveFrom },
+      }),
+    );
+  const rankUp = (tutorId: string, to: 'TC' | 'TT', effectiveFrom: string) =>
+    inTx((tx) =>
+      app.get(WorkService).onRankChanged(tx, {
+        occurredAt: new Date().toISOString(),
+        data: {
+          tutorId,
+          from: to === 'TC' ? 'C' : 'TC',
+          to,
+          code: `GS.${to}.26001`,
+          effectiveFrom,
+        },
+      }),
+    );
 
   const session = (classId: string, date = `${PERIOD}-10`) => ({
     sessionId: randomUUID(),
@@ -180,18 +220,19 @@ describe('Billing: payroll split (docs/07 §6)', () => {
     expect(item).toMatchObject({ attended: false, amount: 0 });
   });
 
-  it('waits for the 48h correction window, for a rate, and skips cancelled Sessions', async () => {
+  it('waits for the 48h correction window, for the length of the Session, and skips cancelled Sessions', async () => {
     const t = await tutorWithClass('12345678');
     const today = new Date().toISOString().slice(0, 10);
     await attend(session(t.classId, today), randomUUID(), 'PRESENT');
     const old = session(t.classId);
-    await attend(old, randomUUID(), 'PRESENT');
+    await attend(old, randomUUID(), 'PRESENT', undefined, false);
     const preview = async () =>
       (await http().get(`/billing/payroll/preview?period=${PERIOD}`).set(admin).expect(200)).body;
     expect(await preview()).toMatchObject({ total: 0, classesWithoutRate: [t.classId] });
 
-    await setRate(t.classId, 200_000); // the first rate covers what was already taught
-    expect(await preview()).toMatchObject({ total: 200_000, classesWithoutRate: [] });
+    // SessionChanged brings 1 h 30: rank C (50.000 VND / h) × 1,5 h.
+    await scheduled(old, 90);
+    expect(await preview()).toMatchObject({ total: 75_000, classesWithoutRate: [] });
 
     await env.db.query(
       `INSERT INTO session_calendar (session_id, class_id, date, status, updated_at)
@@ -201,11 +242,129 @@ describe('Billing: payroll split (docs/07 §6)', () => {
     expect(await preview()).toMatchObject({ total: 0 });
   });
 
-  it('a later rate starts next month and never changes what was taught', async () => {
-    const t = await tutorWithClass('12345678', 100_000);
+  it('rank × scheduled hours: a new rank pays from next month, never for what was taught', async () => {
+    const t = await tutorWithClass('12345678');
+    const [jan] = await taught(t.classId, 1);
+    expect(
+      await prisma().workItem.findFirst({ where: { sessionId: jan.sessionId } }),
+    ).toMatchObject({
+      hourly: true,
+      rate: 50_000,
+      rank: 'C',
+      rateSource: 'RANK',
+      minutes: 60,
+      amount: 50_000,
+    });
+    // Raised to TC in January: TC pays from February; January stays at C.
+    await rankUp(t.id, 'TC', '2026-02');
+    const feb = session(t.classId, '2026-02-10');
+    await attend(feb, randomUUID(), 'PRESENT');
+    const rows = await prisma().workItem.findMany({
+      where: { tutorId: t.id },
+      orderBy: { date: 'asc' },
+    });
+    expect(rows.map((r) => [r.period, r.rank, r.rate, r.amount])).toEqual([
+      ['2026-01', 'C', 50_000, 50_000],
+      ['2026-02', 'TC', 70_000, 70_000],
+    ]);
+    // A 45-minute Session at TC: 70.000 × 0,75.
+    const short = session(t.classId, '2026-02-11');
+    await scheduled(short, 45);
+    await attend(short, randomUUID(), 'PRESENT', undefined, false);
+    expect(
+      (await prisma().workItem.findFirst({ where: { sessionId: short.sessionId } }))!.amount,
+    ).toBe(52_500);
+    expect((await draft()).total).toBe(50_000);
+  });
+
+  it("a Class's own rate replaces the rank's from its date, and stays when the rank changes", async () => {
+    const t = await tutorWithClass('12345678');
+    const before = session(t.classId, `${PERIOD}-05`);
+    await attend(before, randomUUID(), 'PRESENT');
+    await setRate(t.classId, 65_000, `${PERIOD}-08`);
+    await rankUp(t.id, 'TC', '2026-02');
+    await rankUp(t.id, 'TT', '2026-03');
+    const after = session(t.classId, `${PERIOD}-12`);
+    const march = session(t.classId, '2026-03-12');
+    await attend(after, randomUUID(), 'PRESENT');
+    await attend(march, randomUUID(), 'PRESENT');
+    const of = async (s: { sessionId: string }) =>
+      prisma().workItem.findFirst({ where: { sessionId: s.sessionId } });
+    expect(await of(before)).toMatchObject({ rateSource: 'RANK', rate: 50_000, amount: 50_000 });
+    expect(await of(after)).toMatchObject({ rateSource: 'OVERRIDE', rate: 65_000, amount: 65_000 });
+    expect(await of(march)).toMatchObject({
+      rateSource: 'OVERRIDE',
+      rank: 'TT',
+      rate: 65_000,
+      amount: 65_000,
+    });
+  });
+
+  it('the payroll page: per Class, hours, rate, pay, fees issued and received, the centre’s share', async () => {
+    const t = await tutorWithClass('12345678');
     await taught(t.classId, 2);
-    await setRate(t.classId, 900_000);
-    expect((await draft()).total).toBe(200_000);
+    const studentId = randomUUID();
+    const invoiceId = randomUUID();
+    await env.db.query(
+      `INSERT INTO invoices (id, kind, student_id, student_name_snapshot, payer_contact_snapshot,
+         period, total, status, issued_at, updated_at)
+       VALUES ($1, 'MONTHLY', $2, 'Lê An', '{}'::jsonb, $3, 400000, 'PARTIALLY_PAID', now(), now())`,
+      [invoiceId, studentId, PERIOD],
+    );
+    await env.db.query(
+      `INSERT INTO invoice_items (id, invoice_id, type, student_id, class_id, service_period,
+         description, amount, updated_at)
+       VALUES (gen_random_uuid(), $1, 'FEE', $2, $3, $4, 'Học phí', 400000, now())`,
+      [invoiceId, studentId, t.classId, PERIOD],
+    );
+    await env.db.query(
+      `INSERT INTO payments (id, invoice_id, kind, amount, method, paid_at, recorded_by)
+       VALUES (gen_random_uuid(), $1, 'PAYMENT', 300000, 'CASH', now(), $2)`,
+      [invoiceId, randomUUID()],
+    );
+    const trial = await tutorWithClass('12345678');
+    await env.db.query(`UPDATE fee_policies SET kind = 'TRIAL' WHERE class_id = $1`, [
+      trial.classId,
+    ]);
+    await taught(trial.classId, 1);
+
+    const { body } = await http()
+      .get('/billing/payroll/classes')
+      .query({ period: PERIOD })
+      .set(admin)
+      .expect(200);
+    expect(body.rows).toEqual([
+      expect.objectContaining({
+        classId: t.classId,
+        tutorId: t.id,
+        kind: 'REGULAR',
+        rank: 'C',
+        sessions: 2,
+        minutes: 120,
+        rates: [50_000],
+        rateSource: 'RANK',
+        pay: 100_000,
+        revenueIssued: 400_000,
+        revenueReceived: 300_000,
+        centreShare: 200_000,
+      }),
+      expect.objectContaining({ classId: trial.classId, kind: 'TRIAL', pay: 50_000 }),
+    ]);
+    expect(body.totals).toEqual({
+      pay: 150_000,
+      revenueIssued: 400_000,
+      revenueReceived: 300_000,
+      centreShare: 150_000,
+    });
+    await http().get('/billing/payroll/classes').query({ period: PERIOD }).set(t.who).expect(403);
+    // "Xem thông tin": the Tutor's bank account, masked, for the Admin only (docs/11 §8).
+    const bank = await http().get(`/billing/bank-accounts/tutors/${t.id}`).set(admin).expect(200);
+    expect(bank.body.account.accountNumberMasked).toMatch(/5678$/);
+    expect(JSON.stringify(bank.body)).not.toContain('12345678');
+    await http().get(`/billing/bank-accounts/tutors/${t.id}`).set(as('STAFF')).expect(403);
+    expect(
+      (await http().get('/billing/payroll/rank-rates').set(as('STAFF')).expect(200)).body,
+    ).toEqual({ C: 50_000, TC: 70_000, TT: 85_000 });
   });
 
   // ---------------------------------------------------------------- the split
@@ -429,19 +588,20 @@ describe('Billing: payroll split (docs/07 §6)', () => {
 
   // ---------------------------------------------------------------- who may do what
 
-  it('only an Admin runs payrolls and sets rates; a Tutor sees only their own work', async () => {
+  it('only an Admin runs payrolls; a Tutor sees only their own work', async () => {
     const t = await tutorWithClass('12345678', 100_000);
     const other = await tutorWithClass('87654321', 100_000);
     await taught(t.classId, 1);
     for (const who of [t.who, as('PARENT'), as('STUDENT')]) {
       await http().post('/billing/payroll/runs').set(who).send({ period: PERIOD }).expect(403);
       await http().get('/billing/payroll/runs').set(who).expect(403);
-      await http()
-        .put(`/billing/payroll/rates/${t.classId}`)
-        .set(who)
-        .send({ amount: 9_000_000 })
-        .expect(403);
     }
+    // Nobody types a pay per Class any more (docs/11 §3).
+    await http()
+      .put(`/billing/payroll/rates/${t.classId}`)
+      .set(admin)
+      .send({ amount: 9_000_000 })
+      .expect(404);
     await http().get(`/billing/payroll/work?period=${PERIOD}`).set(as('PARENT')).expect(403);
     const { body } = await http()
       .get(`/billing/payroll/work?period=${PERIOD}&tutorId=${t.id}`)

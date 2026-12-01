@@ -83,6 +83,8 @@ model FeePolicy {
   feeAmount     Int      @map("fee_amount")
   /// BR-BI-08: whether ABSENT is charged (per Class).
   chargeAbsent  Boolean  @map("charge_absent")
+  /// REGULAR or TRIAL (ClassCreated.kind): a TRIAL Class's pay is shown as "Phí học thử".
+  kind          String   @default("REGULAR") @db.VarChar(10)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@id([classId, effectiveFrom])
@@ -319,8 +321,10 @@ model BankAccount {
 
 // ---------------------------------------------------------------- Payroll (docs/07 §6)
 
-/// What the centre pays a Tutor per taught Session of a Class, set by an Admin. A row per
-/// month it starts in, like FeePolicy: a new rate never changes Sessions already taught.
+/// LEGACY (before docs/11 S2): what the centre paid a Tutor per taught Session of a Class, set by
+/// an Admin. Read by nothing any more; kept as the record of the rates of the work items created
+/// then (work_items.rate, hourly = false). Pay is now rank × hours (RankRate, TutorRankCopy) or
+/// the Class's hourly override (ClassPayOverride).
 model PayRate {
   classId       String   @map("class_id") @db.Uuid
   effectiveFrom String   @map("effective_from") @db.Char(7)
@@ -379,16 +383,27 @@ model WorkItem {
   period    String       @db.Char(7)
   /// Someone was PRESENT or LATE. False = the Session is not paid.
   attended  Boolean
-  /// The rate in force when taught; null until an Admin sets one.
+  /// `hourly` (docs/11 §1, S2): VND per hour, from the rank or the Class's override. Otherwise
+  /// (work from before S2) VND per Session; null when it had none yet.
   rate      Int?
-  /// rate when attended, 0 when not, null without a rate; the difference on an ADJUSTMENT.
+  /// rate × minutes / 60 when attended (hourly), rate per Session (legacy), 0 when nobody came,
+  /// null while the rate or the Session's length is unknown; the difference on an ADJUSTMENT.
   amount    Int?
+  /// Paid by the hour of SCHEDULED teaching (docs/11 §1). False only for work from before S2.
+  hourly    Boolean      @default(false)
+  /// The Session's scheduled length (end − start), from SessionChanged; null until known.
+  minutes   Int?
+  /// Where `rate` comes from: RANK, or OVERRIDE (the Admin's rate of this Class).
+  rateSource String?     @map("rate_source") @db.VarChar(10)
+  /// The Tutor's rank in the month of the Session (C, TC, TT), when the rate is the rank's.
+  rank      String?      @db.VarChar(2)
   payoutId  String?      @map("payout_id") @db.Uuid
   payout    Payout?      @relation(fields: [payoutId], references: [id])
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([sessionId])
+  @@index([classId, period])
   @@index([tutorId, period])
   @@index([payoutId])
   @@map("work_items")
@@ -480,4 +495,56 @@ model InvoiceEmail {
 
   @@index([invoiceId, sentAt])
   @@map("invoice_emails")
+}
+
+// ---------------------------------------------------------------- Hourly pay (docs/11 §1, S2)
+
+/// VND per hour of each rank, by the month it applies from: C 50.000, TC 70.000, TT 85.000.
+model RankRate {
+  rank          String @db.VarChar(2)
+  effectiveFrom String @map("effective_from") @db.Char(7)
+  amount        Int
+
+  @@id([rank, effectiveFrom])
+  @@map("rank_rates")
+}
+
+/// A Tutor's rank by the month it is paid from (TutorRankChanged.effectiveFrom = the month after
+/// the change). No row = C: every hired Tutor starts at C.
+model TutorRankCopy {
+  tutorId       String   @map("tutor_id") @db.Uuid
+  effectiveFrom String   @map("effective_from") @db.Char(7)
+  rank          String   @db.VarChar(2)
+  code          String   @db.VarChar(12)
+  changedAt     DateTime @map("changed_at") @db.Timestamptz(6)
+
+  @@id([tutorId, effectiveFrom])
+  @@map("tutor_ranks")
+}
+
+/// The hourly pay an Admin typed for one Class in "Đề xuất gia sư" (ClassPayRateSet): replaces the
+/// rank's rate for the Sessions of the Class dated `effectiveFrom` or later; a rank change never
+/// touches it.
+model ClassPayOverride {
+  classId       String   @map("class_id") @db.Uuid
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  tutorId       String   @map("tutor_id") @db.Uuid
+  ratePerHour   Int      @map("rate_per_hour")
+  setBy         String   @map("set_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([classId, effectiveFrom])
+  @@map("class_pay_overrides")
+}
+
+/// Each Session's scheduled start and end, from SessionChanged: pay = rate × (end − start).
+model SessionTime {
+  sessionId String   @id @map("session_id") @db.Uuid
+  classId   String   @map("class_id") @db.Uuid
+  startsAt  DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt    DateTime @map("ends_at") @db.Timestamptz(6)
+  /// When the event happened: an older event arriving late never overwrites a newer one.
+  changedAt DateTime @map("changed_at") @db.Timestamptz(6)
+
+  @@map("session_times")
 }

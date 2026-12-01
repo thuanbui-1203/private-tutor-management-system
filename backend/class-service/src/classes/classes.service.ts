@@ -302,7 +302,6 @@ export class ClassesService {
       tutorId: string;
       subject: string;
       studentName: string;
-      pay: { amount: number; setBy: string };
     },
   ): Promise<Class> {
     const created = await tx.class.create({
@@ -319,7 +318,7 @@ export class ClassesService {
         feeEffectiveFrom: currentPeriod(),
       },
     });
-    await this.publishFee(tx, 'ClassCreated', created, t.pay);
+    await this.publishFee(tx, 'ClassCreated', created);
     await recordChange(exec(tx), {
       action: 'class.create',
       entityType: 'Class',
@@ -412,12 +411,7 @@ export class ClassesService {
     return { studentId, classIds: rows.map((r) => r.classId) };
   }
 
-  private publishFee(
-    tx: Tx,
-    type: 'ClassCreated' | 'ClassUpdated',
-    c: Class,
-    trialPay?: { amount: number; setBy: string },
-  ) {
+  private publishFee(tx: Tx, type: 'ClassCreated' | 'ClassUpdated', c: Class) {
     const data = {
       classId: c.id,
       tutorId: c.tutorId,
@@ -427,8 +421,6 @@ export class ClassesService {
       effectiveFrom: c.feeEffectiveFrom,
       kind: c.kind,
     };
-    return type === 'ClassCreated'
-      ? enqueueEvent(exec(tx), type, { ...data, ...(trialPay && { trialPay }) })
-      : enqueueEvent(exec(tx), type, data);
+    return enqueueEvent(exec(tx), type, data);
   }
 }

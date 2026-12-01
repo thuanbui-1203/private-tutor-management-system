@@ -133,7 +133,7 @@ describe('End-to-end: Staff (Giáo vụ) role, docs/08 P0', () => {
     const period = vnPeriod();
 
     const forbidden: [string, string, unknown?][] = [
-      ['GET', '/billing/payroll/rates'],
+      ['GET', `/billing/payroll/classes?period=${period}`],
       ['GET', '/billing/payroll/work'],
       ['GET', '/billing/payroll/payouts'],
       ['GET', `/billing/payroll/preview?period=${period}`],
@@ -157,7 +157,7 @@ describe('End-to-end: Staff (Giáo vụ) role, docs/08 P0', () => {
 
     // The Admin is unchanged.
     for (const path of [
-      '/billing/payroll/rates',
+      `/billing/payroll/classes?period=${period}`,
       '/billing/payroll/runs',
       `/billing/payroll/preview?period=${period}`,
       '/billing/bank-accounts',

@@ -71,7 +71,66 @@ const cls = {
 const base = {
   'GET /users': { body: [tutor(T1, 'an@example.com'), tutor(T2, 'binh@example.com')] },
   'GET /classes': { body: [cls] },
-  'GET /billing/payroll/rates': { body: [] },
+  'GET /tutors': {
+    body: [
+      {
+        tutorId: T1,
+        displayName: 'Nguyễn An',
+        code: 'GS.TC.26123',
+        rank: 'TC',
+        phone: null,
+        provinceCode: null,
+        kind: 'GRADUATE',
+        status: 'VERIFIED',
+        submittedAt: null,
+        pendingCredentials: 0,
+        pendingSubjects: 0,
+      },
+    ],
+  },
+  'GET /billing/payroll/classes': {
+    body: {
+      period: '2026-11',
+      rows: [
+        {
+          classId: CLASS_ID,
+          tutorId: T1,
+          kind: 'REGULAR',
+          rank: 'TC',
+          sessions: 3,
+          minutes: 270,
+          rates: [70_000],
+          rateSource: 'RANK',
+          pay: 315_000,
+          unpriced: 0,
+          revenueIssued: 750_000,
+          revenueReceived: 500_000,
+          centreShare: 185_000,
+        },
+        {
+          classId: 'trial-class',
+          tutorId: T1,
+          kind: 'TRIAL',
+          rank: 'TC',
+          sessions: 1,
+          minutes: 60,
+          rates: [70_000],
+          rateSource: 'RANK',
+          pay: 70_000,
+          unpriced: 0,
+          revenueIssued: 0,
+          revenueReceived: 0,
+          centreShare: -70_000,
+        },
+      ],
+      totals: {
+        pay: 385_000,
+        revenueIssued: 750_000,
+        revenueReceived: 500_000,
+        centreShare: 115_000,
+      },
+    },
+  },
   'GET /billing/payroll/preview': {
     body: {
       period: '2026-10',
@@ -87,16 +146,13 @@ const base = {
   },
 };
 
-test('Admin sets a rate, creates a run, approves it and follows the split until everyone is paid', async ({
+test('Admin reads the pay per Class, creates a run, approves it and follows the split until everyone is paid', async ({
   page,
 }) => {
   let state = run();
   let created = false;
   const api = await as('ADMIN', page, {
     ...base,
-    'PUT /billing/payroll/rates/:id': {
-      body: { classId: CLASS_ID, effectiveFrom: '2000-01', amount: 150_000 },
-    },
     'GET /billing/payroll/runs': () => ({ body: created ? [state] : [] }),
     'POST /billing/payroll/runs': () => {
       created = true;
@@ -110,13 +166,19 @@ test('Admin sets a rate, creates a run, approves it and follows the split until 
   });
   await page.getByRole('link', { name: 'Trả công' }).click();
 
-  await main(page).getByLabel('Lớp', { exact: true }).selectOption(CLASS_ID);
-  await main(page).getByLabel('Tiền công mỗi buổi').fill('150000');
-  await main(page).getByRole('button', { name: 'Lưu mức công' }).click();
-  await expect(main(page).getByText('Đã lưu, áp dụng ngay.')).toBeVisible();
-  expect(api.find('PUT', `/billing/payroll/rates/${CLASS_ID}`)[0].body).toEqual({
-    amount: 150_000,
-  });
+  // docs/11 §3: one line per Class; nobody types a pay per Class any more.
+  const perClass = main(page).getByRole('region', { name: 'Tiền công theo lớp' });
+  const toan = perClass.getByRole('row', { name: /Toán 9/ });
+  await expect(toan).toContainText('Chính thức');
+  await expect(toan).toContainText('GS.TC.26123');
+  await expect(toan).toContainText('Tiêu chuẩn');
+  await expect(toan).toContainText('4 giờ 30 phút');
+  await expect(toan).toContainText('70.000 VND');
+  await expect(toan).toContainText('315.000 VND');
+  await expect(toan).toContainText('750.000 VND');
+  await expect(toan).toContainText('185.000 VND');
+  await expect(perClass.getByText('Phí học thử')).toBeVisible();
+  await expect(main(page).getByText('Lưu mức công')).toHaveCount(0);
 
   await expect(main(page).getByRole('row', { name: /an@example.com/ })).toContainText('300.000');
   await expect(main(page).getByTestId('preview-total')).toContainText('500.000');
@@ -226,7 +288,7 @@ test('a Tutor sees what each Session is worth and why one is not paid', async ({
     'GET /classes': { body: [cls] },
     'GET /billing/payroll/work': {
       body: [
-        item('w1', {}),
+        item('w1', { hourly: true, rate: 100_000, minutes: 90 }),
         item('w2', {
           date: '2026-11-12',
           attended: false,
@@ -250,6 +312,10 @@ test('a Tutor sees what each Session is worth and why one is not paid', async ({
     },
   });
   await page.getByRole('link', { name: 'Công dạy' }).click();
+  // Hourly pay (docs/11 §1): the rate and the scheduled minutes behind the amount.
+  await expect(main(page).getByRole('row', { name: /10\/11\/2026/ })).toContainText(
+    '100.000 VND/giờ × 90 phút',
+  );
   await expect(main(page).getByRole('row', { name: /12\/11\/2026/ })).toContainText(
     'Không tính công',
   );

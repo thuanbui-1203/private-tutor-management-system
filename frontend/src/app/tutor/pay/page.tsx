@@ -23,9 +23,10 @@ export default function PayPage() {
     <>
       <h1>Công dạy</h1>
       <p className="hint">
-        Mỗi buổi đã điểm danh và có ít nhất một học sinh đến được tính một công. Công được chốt sau
-        khi hết hạn sửa điểm danh 48 giờ. Tiền về <Link href="/tutor/bank-account">tài khoản</Link>{' '}
-        bạn đã đồng ý lưu.
+        Mỗi buổi đã điểm danh và có ít nhất một học sinh đến được tính công = đơn giá (VND/giờ, theo
+        cấp độ của bạn hoặc đơn giá riêng của lớp) × số giờ theo lịch. Công được chốt sau khi hết
+        hạn sửa điểm danh 48 giờ. Tiền về <Link href="/tutor/bank-account">tài khoản</Link> bạn đã
+        đồng ý lưu.
       </p>
       <Field label="Tháng">
         <input
@@ -62,6 +63,11 @@ export default function PayPage() {
                         </td>
                         <td className="num">
                           {w.amount === null ? '—' : <Money value={w.amount} />}
+                          {w.hourly && w.rate != null && w.minutes != null && w.kind === 'WORK' && (
+                            <div className="hint nowrap">
+                              {formatMoney(w.rate)}/giờ × {w.minutes} phút
+                            </div>
+                          )}
                         </td>
                         <td>
                           <Badge tone={WORK_STATUS[w.status][1]}>{WORK_STATUS[w.status][0]}</Badge>

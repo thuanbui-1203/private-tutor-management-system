@@ -20,7 +20,8 @@ import {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const FEE = 250_000;
-const RATE = 150_000;
+/** Rank C (every new Tutor): 50.000 VND / hour × the 1-hour Sessions below (docs/11 §1). */
+const RATE = 50_000;
 
 /** A date of birth of someone well past 18: they confirm their own Sessions (C6). */
 const adultDob = () => addDays(vnDate(), -20 * 366);
@@ -46,7 +47,6 @@ describe('End-to-end: leave, confirmation and pay (docs/08 P6)', () => {
     tutorId = ok(await tutor.get('/users/me'), 'me').id;
     classId = (await newClass(tutor, 'PER_SESSION', FEE)).id;
     // No bank account: this Tutor's valid work is held, never part of another suite's payroll run.
-    ok(await admin.put(`/billing/payroll/rates/${classId}`, { amount: RATE }), 'rate');
 
     student = (await selfRegistered('STUDENT', { fullName: 'Phạm Thu Trang', dob: adultDob() }))
       .client;

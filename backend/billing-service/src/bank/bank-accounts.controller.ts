@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser, Roles, ZodBody, type AuthUser } from '@tms/common';
 import { BankAccountInput, BankAccountsService } from './bank-accounts.service';
@@ -43,6 +43,13 @@ export class BankAccountsController {
   @Roles('TUTOR', 'ADMIN', 'PARENT', 'STUDENT')
   withdraw(@CurrentUser() actor: AuthUser) {
     return this.accounts.withdraw(actor);
+  }
+
+  /** A Tutor's account, masked, for their "Xem thông tin" page (docs/11 §8). */
+  @Get('bank-accounts/tutors/:tutorId')
+  @Roles('ADMIN')
+  tutorAccount(@Param('tutorId', ParseUUIDPipe) tutorId: string) {
+    return this.accounts.tutorAccount(tutorId);
   }
 
   /** Payers' accounts for the centre's refunds; never a Tutor (docs/08 C10). */

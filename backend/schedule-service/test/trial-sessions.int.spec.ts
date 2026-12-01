@@ -91,7 +91,6 @@ describe('Schedule: trial Sessions and Session.kind (docs/08 P4)', () => {
         chargeAbsent: !trial,
         effectiveFrom: '2026-11',
         ...(kind && { kind }),
-        ...(trial && { trialPay: { amount: 180000, setBy: randomUUID() } }),
       },
       { correlationId: randomUUID() },
     );

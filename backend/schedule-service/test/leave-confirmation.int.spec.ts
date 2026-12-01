@@ -885,7 +885,8 @@ describe('Schedule: leave requests and session confirmation (docs/08 P6)', () =>
     const rows = (
       await env.db.query(
         `SELECT event_type, payload, created_at > now() AS later FROM outbox_events
-          WHERE payload->'data'->>'sessionId' = $1 ORDER BY event_type`,
+          WHERE payload->'data'->>'sessionId' = $1 AND event_type <> 'SessionChanged'
+          ORDER BY event_type`,
         [old.session],
       )
     ).rows;

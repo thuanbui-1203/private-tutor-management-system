@@ -384,6 +384,7 @@ test('Admin lists: name, phone and province columns, a server search 300 ms afte
   await page.goto('/admin/users');
   const table = main(page).getByRole('table');
   await expect(table.getByRole('columnheader')).toHaveText([
+    'Mã định danh',
     'Họ và tên',
     'Số điện thoại',
     'Tỉnh/thành',

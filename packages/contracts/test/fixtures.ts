@@ -201,6 +201,20 @@ export const validData: { [K in EventType]: EventData<K> } = {
     phone: '0901234567',
     provinceCode: null,
   },
+  TutorRankChanged: {
+    tutorId: ids.tutor,
+    from: 'C',
+    to: 'TC',
+    code: 'GS.TC.26123',
+    effectiveFrom: '2027-01',
+  },
+  ClassPayRateSet: {
+    classId: ids.class,
+    tutorId: ids.tutor,
+    ratePerHour: 60_000,
+    setBy: ids.user,
+    effectiveFrom: '2026-12-01',
+  },
 };
 
 /** One payload per event that breaks its contract, with the reason. */
@@ -322,5 +336,13 @@ export const invalidData: { [K in EventType]: { reason: string; data: unknown } 
   FamilyContactChanged: {
     reason: 'a Tutor is not family',
     data: { ...validData.FamilyContactChanged, role: 'TUTOR' },
+  },
+  TutorRankChanged: {
+    reason: 'the code does not follow GS.<rank>.<YYXXX>',
+    data: { ...validData.TutorRankChanged, code: 'GS.X.1' },
+  },
+  ClassPayRateSet: {
+    reason: 'a zero rate',
+    data: { ...validData.ClassPayRateSet, ratePerHour: 0 },
   },
 };

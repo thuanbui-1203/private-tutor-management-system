@@ -315,11 +315,11 @@ model LearningMatch {
   requestId    String          @map("request_id") @db.Uuid
   request      LearningRequest @relation(fields: [requestId], references: [id])
   tutorId      String          @map("tutor_id") @db.Uuid
-  /// VND per session the Tutor is paid for this assignment, the trial included at the full rate
-  /// (C3). Shown to that Tutor and the centre, never to the family (C10). Pay is an Admin's
-  /// decision (P0: Staff never touch payroll): null until an Admin sets it, and no trial before.
+  /// VND per HOUR the Tutor is paid in the Class the Student joins from this request, instead of
+  /// their rank's rate (docs/11 §1); the trial is paid at the rank's rate. Shown to that Tutor and
+  /// the centre, never to the family (C10). Only an Admin sets it (P0); null = follow the rank.
   payRate      Int?            @map("pay_rate")
-  /// The Admin who set `payRate`; becomes the trial Class's PayRate.setBy in billing.
+  /// The Admin who set `payRate` (ClassPayRateSet.setBy).
   payRateSetBy String?         @map("pay_rate_set_by") @db.Uuid
   /// Staff's note on why this Tutor; the family and the Tutor read it.
   note         String?         @db.VarChar(500)

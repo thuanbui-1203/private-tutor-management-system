@@ -8,6 +8,7 @@ import {
 import { BankModule } from '../bank/bank.module';
 import { PAYROLL_CONFIG, payrollConfig } from './payout-provider';
 import { PayrollController, SandboxPaymentsController } from './payroll.controller';
+import { PayrollReportService } from './payroll-report.service';
 import { PayrollService } from './payroll.service';
 import { WorkModule } from './work.module';
 
@@ -38,6 +39,7 @@ class PayrollJobs implements OnApplicationBootstrap, OnApplicationShutdown {
   controllers: [PayrollController, SandboxPaymentsController],
   providers: [
     PayrollService,
+    PayrollReportService,
     PayrollJobs,
     { provide: PAYROLL_CONFIG, useFactory: () => payrollConfig() },
   ],

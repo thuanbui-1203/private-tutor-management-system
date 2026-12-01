@@ -48,6 +48,8 @@ model Student {
   anonymisedAt    DateTime?       @map("anonymised_at") @db.Timestamptz(6)
   /// Created by the Student themselves at sign-up (docs/08 §3.1), not by the centre or a Parent.
   selfRegistered  Boolean         @default(false) @map("self_registered")
+  /// `YYXXX` of the code `HS.<YYXXX>` (docs/11 §2): YY = year the record was created.
+  codeNumber      String?         @unique @map("code_number") @db.Char(5)
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   parents         StudentParent[]

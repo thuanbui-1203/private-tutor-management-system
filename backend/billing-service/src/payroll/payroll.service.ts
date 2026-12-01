@@ -143,7 +143,8 @@ export class PayrollService {
   async preview(period: string, now = new Date()) {
     const { payable, held, unsettled } = await this.collect(this.prisma, period, now);
     const withoutRate = await this.prisma.workItem.findMany({
-      where: { rate: null, period: { lte: period } },
+      // Pay not known yet: a legacy item without a rate, or a Session whose length has not come.
+      where: { amount: null, payoutId: null, period: { lte: period } },
       distinct: ['classId'],
       select: { classId: true },
     });

@@ -319,6 +319,7 @@ describe('Tutor profiles and their verification (docs/07 §2)', () => {
       fullName: 'Lý Thu Sương',
       phone: '0386111222',
       provinceCode: 79,
+      code: null, // not hired yet (docs/11 §2)
     });
     // Saving the same contact again publishes nothing new.
     await http()

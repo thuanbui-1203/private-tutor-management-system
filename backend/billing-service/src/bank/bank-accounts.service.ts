@@ -203,6 +203,18 @@ export class BankAccountsService {
     }));
   }
 
+  /**
+   * GET /billing/bank-accounts/tutors/{id} (Admin; docs/11 §8 "Xem thông tin"): a Tutor's account,
+   * masked (••••1234) like the owner sees it, or null. Never the full number.
+   */
+  async tutorAccount(tutorId: string) {
+    const account = await this.prisma.bankAccount.findUnique({
+      where: { ownerId: tutorId },
+      include: { consent: true },
+    });
+    return { account: account?.ownerRole === 'TUTOR' ? this.ownerView(account) : null };
+  }
+
   /** Payout target: the Tutor's own account while their consent is active, else undefined. */
   async transferTarget(tutorId: string) {
     const account = await this.prisma.bankAccount.findUnique({ where: { ownerId: tutorId } });

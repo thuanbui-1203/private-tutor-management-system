@@ -9,7 +9,6 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  Put,
   Query,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -18,10 +17,10 @@ import { CurrentUser, Public, Roles, ZodBody, type AuthUser } from '@tms/common'
 import { Id, Period } from '@tms/contracts';
 import { z } from 'zod';
 import { PAYROLL_CONFIG, signFunding, type PayrollConfig } from './payout-provider';
+import { PayrollReportService } from './payroll-report.service';
 import { PayrollService } from './payroll.service';
 import { WorkService } from './work.service';
 
-const RateInput = z.object({ amount: z.number().int().positive().max(100_000_000) });
 const PeriodInput = z.object({ period: Period });
 const WorkQuery = z.object({ period: Period, tutorId: Id.optional() });
 const FundingInput = z.object({
@@ -39,22 +38,24 @@ export class PayrollController {
   constructor(
     private readonly payroll: PayrollService,
     private readonly work: WorkService,
+    private readonly report: PayrollReportService,
   ) {}
 
-  @Get('rates')
+  /**
+   * GET /billing/payroll/classes?period= (docs/11 §3): per Class, its Sessions, hours, rate, pay,
+   * the fees it brought (issued and received) and the centre's share. Admin only.
+   */
+  @Get('classes')
   @Roles('ADMIN')
-  rates() {
-    return this.work.rates();
+  classes(@Query(new ZodBody(PeriodInput)) q: z.infer<typeof PeriodInput>) {
+    return this.report.byClass(q.period);
   }
 
-  @Put('rates/:classId')
-  @Roles('ADMIN')
-  setRate(
-    @CurrentUser() actor: AuthUser,
-    @Param('classId', ParseUUIDPipe) classId: string,
-    @Body(new ZodBody(RateInput)) body: z.infer<typeof RateInput>,
-  ) {
-    return this.work.setRate(actor, classId, body.amount);
+  /** The hourly rate of each rank in force this month (docs/11 §1), to prefill forms. */
+  @Get('rank-rates')
+  @Roles('ADMIN', 'STAFF')
+  rankRates() {
+    return this.report.rankRates();
   }
 
   /** A Tutor's own taught Sessions and what each is worth; an Admin sees everyone's. */

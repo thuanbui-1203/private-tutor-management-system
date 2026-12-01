@@ -79,6 +79,12 @@ enum CredentialKind {
   TRANSCRIPT
 }
 
+enum TutorRank {
+  C
+  TC
+  TT
+}
+
 enum AreaKind {
   LOCAL
   ONLINE
@@ -106,6 +112,14 @@ model TutorProfile {
   /// Province the Tutor lives in (2025 codes): required to submit (docs/11 S1).
   provinceCode        Int?           @map("province_code") @db.SmallInt
   status              ProfileStatus  @default(DRAFT)
+  /// Rank once hired (docs/11 §1): C at hire, raised only by an Admin, never lowered.
+  rank                TutorRank?
+  /// `YYXXX` of the code `GS.<rank>.<YYXXX>` (docs/11 §2): set once at hire, kept on a rank up.
+  codeNumber          String?        @unique @map("code_number") @db.Char(5)
+  /// When the Tutor was hired (first VERIFY; the verification date for Tutors verified before S2).
+  hiredAt             DateTime?      @map("hired_at") @db.Timestamptz(6)
+  /// The last rank change (or the hire): seniority for the next rank counts from it (docs/11 §6).
+  rankChangedAt       DateTime?      @map("rank_changed_at") @db.Timestamptz(6)
   submittedAt         DateTime?      @map("submitted_at") @db.Timestamptz(6)
   verifiedAt          DateTime?      @map("verified_at") @db.Timestamptz(6)
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -115,6 +129,7 @@ model TutorProfile {
   areas               ServiceArea[]
   availability        Availability[]
   reviews             Review[]
+  codes               TutorCodeHistory[]
 
   @@index([status, submittedAt])
   @@map("tutor_profiles")
@@ -303,4 +318,29 @@ model ListedPriceVersion {
   changedAt DateTime @map("changed_at") @db.Timestamptz(6)
 
   @@map("listed_price_versions")
+}
+
+enum CodeChange {
+  /// The Tutor was hired (or was already VERIFIED when codes came, docs/11 §4).
+  HIRED
+  RANK_UP
+}
+
+/// Every code a Tutor has had (docs/11 §2), insert-only: the first at hire, one per rank up.
+model TutorCodeHistory {
+  id            String       @id @default(uuid()) @db.Uuid
+  tutorId       String       @map("tutor_id") @db.Uuid
+  profile       TutorProfile @relation(fields: [tutorId], references: [tutorId])
+  code          String       @db.VarChar(12)
+  rank          TutorRank
+  change        CodeChange
+  /// The month the rank's pay applies from (YYYY-MM): the month after a rank up.
+  payFrom       String       @map("pay_from") @db.Char(7)
+  /// The Admin who decided; null for the backfill.
+  changedBy     String?      @map("changed_by") @db.Uuid
+  reason        String?      @db.VarChar(500)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([tutorId, createdAt])
+  @@map("tutor_code_history")
 }

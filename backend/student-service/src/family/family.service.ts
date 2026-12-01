@@ -11,6 +11,7 @@ import { recordChange, type AuthUser } from '@tms/common';
 import type { FamilyLink, Parent, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { IdentityClient } from '../students/identity.client';
+import { assignStudentCode } from '../students/student-code';
 import type { ParentProfile, SelfProfile } from '../students/schemas';
 import {
   links,
@@ -181,6 +182,7 @@ export class FamilyService {
           payer: 'PRIMARY_PARENT',
         },
       });
+      await assignStudentCode(tx, created.id);
       await tx.studentParent.create({
         data: { studentId: created.id, parentId: parent.id, isPrimary: true },
       });

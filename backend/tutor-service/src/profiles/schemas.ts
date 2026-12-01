@@ -148,3 +148,7 @@ export const ListQuery = z.object({
     .transform((v) => (v ? v.split(',').filter(Boolean) : undefined))
     .pipe(z.array(z.string().uuid()).max(200).optional()),
 });
+
+/** POST /tutors/{id}/rank-up: why, kept in the code history. */
+export const RankUpInput = z.object({ reason: z.string().trim().max(500).optional() });
+export type RankUpInput = z.infer<typeof RankUpInput>;

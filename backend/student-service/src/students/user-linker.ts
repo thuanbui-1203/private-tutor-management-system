@@ -46,10 +46,15 @@ export class UserLinker implements OnModuleInit {
     );
     // The account now has a name (and maybe a phone) here: identity copies it (docs/11 S1).
     const [linked] = await tx.$queryRawUnsafe<
-      { full_name: string; phone: string | null; province_code: number | null }[]
+      {
+        full_name: string;
+        phone: string | null;
+        province_code: number | null;
+        code_number?: string | null;
+      }[]
     >(
-      `SELECT full_name, phone, province_code FROM ${table}
-        WHERE user_id = $1::uuid ORDER BY created_at LIMIT 1`,
+      `SELECT full_name, phone, province_code${table === 'students' ? ', code_number' : ''}
+         FROM ${table} WHERE user_id = $1::uuid ORDER BY created_at LIMIT 1`,
       userId,
     );
     if (linked) {
@@ -60,6 +65,7 @@ export class UserLinker implements OnModuleInit {
           fullName: linked.full_name,
           phone: linked.phone,
           provinceCode: linked.province_code,
+          codeNumber: linked.code_number ?? null,
         },
         role === 'STUDENT' ? 'STUDENT' : 'PARENT',
       );

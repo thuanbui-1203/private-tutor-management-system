@@ -6,7 +6,14 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { HttpError, recordChange, type AuthUser, type SqlExecutor } from '@tms/common';
+import {
+  enqueueEvent,
+  HttpError,
+  recordChange,
+  todayInVietnam,
+  type AuthUser,
+  type SqlExecutor,
+} from '@tms/common';
 import { isCentreRole, type InternalStudentResponse, type StudentRelation } from '@tms/contracts';
 import { z } from 'zod';
 import type {
@@ -96,8 +103,9 @@ export const ProposeTutors = z.object({
       z.object({
         tutorId: z.uuid(),
         /**
-         * VND per session the Tutor is paid for this assignment, the trial included (C3). Only an
-         * Admin may set it (P0: Staff never touch payroll); Staff leave it out.
+         * VND per hour the Tutor is paid in the Class the Student then joins, instead of their
+         * rank's rate (docs/11 §1); the trial is always paid at the rank's rate. Only an Admin
+         * may set it (P0: Staff never touch payroll); left out, the Class follows the rank.
          */
         payRate: PayRateAmount.optional(),
         note: z.string().trim().max(500).optional(),
@@ -648,9 +656,9 @@ export class MatchingService {
   }
 
   /**
-   * PUT /learning-requests/{id}/matches/{matchId}/pay-rate, ADMIN only (the controller): the pay
-   * of a live proposal before its trial (C3). Once the trial Class exists its PayRate lives in
-   * billing (PUT /billing/payroll/rates), so this is refused.
+   * PUT /learning-requests/{id}/matches/{matchId}/pay-rate, ADMIN only (the controller): the
+   * hourly pay of a live proposal (docs/11 §1), until the Student joins a Class: it becomes that
+   * Class's rate then (ClassPayRateSet).
    */
   async setPayRate(actor: AuthUser, id: string, matchId: string, payRate: number) {
     if (actor.role !== 'ADMIN') {
@@ -659,13 +667,11 @@ export class MatchingService {
         code: 'PAY_RATE_ADMIN_ONLY',
       });
     }
-    return this.change(actor, id, ['PROPOSED'], async (tx, r) => {
+    return this.change(actor, id, ['PROPOSED', 'TRIAL_SCHEDULED', 'TRIAL_DONE'], async (tx, r) => {
       const match = r.matches.find(
         (m) => m.id === matchId && (LIVE_MATCH as readonly string[]).includes(m.status),
       );
       if (!match) throw new NotFoundException('proposal not found');
-      if (match.trialClassId)
-        throw new ConflictException('the trial exists; change its rate in payroll');
       await tx.learningMatch.update({
         where: { id: matchId },
         data: { payRate, payRateSetBy: actor.id },
@@ -681,10 +687,10 @@ export class MatchingService {
   }
 
   /**
-   * PROPOSED (a Tutor chosen, their pay set by an Admin) → TRIAL_SCHEDULED: the free TRIAL Class
-   * with the Student in it. Its 1–2 Sessions are then planned with schedule-service
-   * (POST /sessions), which allows no more than 2. No primary Parent is needed: it is free
-   * (C3, BR-ST-11).
+   * PROPOSED (a Tutor chosen) → TRIAL_SCHEDULED: the free TRIAL Class with the Student in it,
+   * paid at the Tutor's rank × hours (docs/11 §1, "Phí học thử"). Its 1–2 Sessions are then
+   * planned with schedule-service (POST /sessions), which allows no more than 2. No primary
+   * Parent is needed: it is free (C3, BR-ST-11).
    */
   async scheduleTrial(actor: AuthUser, id: string) {
     const current = await this.prisma.learningRequest.findUnique({
@@ -704,17 +710,10 @@ export class MatchingService {
     }
     return this.change(actor, id, ['PROPOSED'], async (tx, r) => {
       const match = this.chosen(r);
-      if (match.payRate === null || match.payRateSetBy === null) {
-        throw new ConflictException({
-          message: "an Admin must set the chosen Tutor's pay rate before the trial",
-          code: 'PAY_RATE_REQUIRED',
-        });
-      }
       const cls = await this.classes.createTrial(tx, {
         tutorId: match.tutorId,
         subject: r.subject ?? 'Học thử',
         studentName: student.fullName,
-        pay: { amount: match.payRate, setBy: match.payRateSetBy },
       });
       await this.enrollments.enrollTrial(tx, cls, r.studentId, student.fullName);
       await tx.learningMatch.update({ where: { id: match.id }, data: { trialClassId: cls.id } });
@@ -784,6 +783,16 @@ export class MatchingService {
           if (match) {
             await t.learningMatch.update({ where: { id: match.id }, data: { status: 'ENROLLED' } });
             await this.closeTrial(t, match.trialClassId);
+            // The Admin's hourly pay of this assignment becomes the Class's (docs/11 §1).
+            if (match.payRate !== null && match.payRateSetBy !== null) {
+              await enqueueEvent(exec(t), 'ClassPayRateSet', {
+                classId,
+                tutorId: cls.tutorId,
+                ratePerHour: match.payRate,
+                setBy: match.payRateSetBy,
+                effectiveFrom: todayInVietnam(),
+              });
+            }
           }
           await t.learningRequest.update({
             where: { id },

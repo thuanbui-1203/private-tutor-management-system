@@ -15,7 +15,7 @@ import { CurrentUser, Roles, ZodBody, type AuthUser } from '@tms/common';
 import { download } from '@tms/files';
 import type { z } from 'zod';
 import { ProfilesService, view } from './profiles.service';
-import { CredentialInput, ListQuery, ProfileInput, ReviewInput } from './schemas';
+import { CredentialInput, ListQuery, ProfileInput, RankUpInput, ReviewInput } from './schemas';
 
 /** The Tutor's own profile (docs/07 §2). An Admin who teaches has one too (BR-AU-01). */
 @ApiTags('tutors')
@@ -101,5 +101,17 @@ export class ReviewController {
     @Body(new ZodBody(ReviewInput)) body: ReviewInput,
   ) {
     return view(await this.profiles.review(actor, id, body), true);
+  }
+
+  /** "Lên rank" by hand (docs/11 §1): ADMIN only, one rank at a time. */
+  @Post(':id/rank-up')
+  @HttpCode(200)
+  @Roles('ADMIN')
+  async rankUp(
+    @CurrentUser() actor: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodBody(RankUpInput)) body: RankUpInput,
+  ) {
+    return view(await this.profiles.rankUp(actor, id, body.reason), true);
   }
 }

@@ -103,15 +103,16 @@ Câu chuyện xuyên suốt: **gia đình gửi yêu cầu → trung tâm ghép 
 1. **Lớp học** → Toán 9 – Nhóm nhỏ → **Lớp học trực tuyến**: link phòng học, tài liệu, giao bài tập mới, chấm bài.
 2. **Lịch dạy** → buổi Linh xin nghỉ → **Điểm danh**: thấy đơn xin nghỉ **kèm lý do** ("Em đi thi học sinh giỏi cấp quận") và trạng thái xác nhận của gia đình; gia sư của lớp khác không mở được phiếu này (P8).
 3. **Yêu cầu học**: yêu cầu cô được đề xuất (chỉ phường/xã, không có liên lạc hay ngân sách của gia đình) và đánh giá đầu vào đã nộp.
-4. **Công dạy** (`/tutor/pay`): công từng buổi theo đơn giá Admin đặt; buổi học thử được trả đủ đơn giá. Gia sư **không** thấy hóa đơn, học phí hay thanh toán của gia đình (menu không có, mở thẳng đường dẫn thì báo không có quyền).
+4. **Công dạy** (`/tutor/pay`): công từng buổi = đơn giá giờ theo cấp độ (cô Hạnh `C` 50.000 VND/giờ; thầy Dũng được dữ liệu mẫu nâng lên `TC`, 70.000 VND/giờ từ tháng sau) × số giờ theo lịch; buổi học thử là "Phí học thử" theo cùng cách tính (docs/11 §1). Gia sư **không** thấy hóa đơn, học phí hay thanh toán của gia đình (menu không có, mở thẳng đường dẫn thì báo không có quyền).
 5. **TK nhận lương**: tài khoản ngân hàng chỉ để trung tâm chuyển tiền công, không dùng cho VietQR học phí.
 6. **Học sinh** → Đỗ Khánh Linh: điểm theo thời gian, mục tiêu, chuyên cần; phụ huynh chỉ có tên (không số điện thoại, email, người thanh toán), muốn trao đổi thì nhắn Giáo vụ ([docs/10](10-giao-dien.md) 2.34). **Tạo lớp**: không có ô học phí, lớp lấy giá niêm yết theo môn, khối, hình thức (2.35).
 
 ### 4.5 Admin: tài khoản của chủ dự án
 
 1. **Tổng quan** (`/admin/overview`): cùng bảng điều khiển như Giáo vụ; menu có thêm Doanh thu, Trả công, TK phụ huynh, Nhật ký.
-2. **Người dùng**: thấy `giaovu@tms.demo` là Giáo vụ; cấp / thu hồi vai trò Giáo vụ (chỉ Admin).
-3. **Yêu cầu học** → đặt **đơn giá công** cho đề xuất gia sư Giáo vụ vừa gửi (mục 4.3, bước 2) → Giáo vụ xếp được học thử.
-4. **Doanh thu**: học phí đã lập hóa đơn và đã thu theo tháng của cả trung tâm.
-5. **Trả công**: xem trước kỳ lương, tạo kỳ, quét QR sandbox một lần cho tổng tiền, hệ thống tự chia cho từng gia sư (docs/07 §6).
-6. **Nhật ký**: ai đã làm gì (Access / Change record), tra theo correlation id.
+2. **Người dùng**: cột **Mã định danh** (`GS.C.…` của gia sư, `HS.…` của học sinh); thấy `giaovu@tms.demo` là Giáo vụ; cấp / thu hồi vai trò Giáo vụ (chỉ Admin); **Xem thông tin** theo vai trò (học sinh: mã, ngày sinh, trường, phụ huynh, lớp; phụ huynh: con liên kết).
+3. **Gia sư** → cột **Mã GS** → **Xem thông tin** của thầy Dũng (`/admin/tutors/<id>`): mã `GS.TC.…`, cấp độ, minh chứng, lớp đang dạy, đánh giá, tài khoản ngân hàng che số; nút **Lên rank** (lên `TT`, đơn giá mới từ tháng sau) và **Vô hiệu hóa** (docs/11 §8).
+4. **Yêu cầu học** → "Đề xuất gia sư": mỗi gia sư hiện "Tên - Cấp độ - Môn", đơn giá công (VND/giờ) tự điền theo cấp độ; sửa thì thành đơn giá riêng của lớp chính thức. Học thử không cần đặt đơn giá.
+5. **Doanh thu**: học phí đã lập hóa đơn và đã thu theo tháng của cả trung tâm.
+6. **Trả công**: bảng **Tiền công theo lớp** (loại Chính thức / Phí học thử, Mã GS + cấp độ, số buổi + giờ, đơn giá, tiền công, học phí phát sinh, thực thu, phần trung tâm), rồi xem trước kỳ lương, tạo kỳ, quét QR sandbox một lần cho tổng tiền, hệ thống tự chia cho từng gia sư (docs/07 §6, docs/11 §3).
+7. **Nhật ký**: ai đã làm gì (Access / Change record), tra theo correlation id.
