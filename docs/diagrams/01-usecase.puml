@@ -64,14 +64,6 @@ Parent --> UC_ParentInfo
 Parent --> UC_Child
 Parent --> UC_Approve
 
-legend right
-  Học sinh dưới 18 tuổi: yêu cầu học, chọn gia sư,
-  xác nhận buổi và trả học phí do **phụ huynh chính**;
-  em chỉ đọc học phí của mình.
-  Học sinh từ 18 tuổi tự làm các việc này.
-  Ghi danh lớp có phí cần phụ huynh chính đã được
-  duyệt (PARENT_NOT_VERIFIED, BR-ST-12).
-endlegend
 @enduml
 
 @startuml 01-usecase-gia-su
@@ -117,12 +109,6 @@ Tutor --> UC_Trial
 Tutor --> UC_Pay
 Tutor --> UC_Rules
 
-legend right
-  Gia sư không xem học phí, hóa đơn, liên hệ
-  của gia đình (chỉ trung tâm, docs/11 §8).
-  Hủy buổi từ 3 giờ trước = nghỉ có xin phép;
-  dưới 3 giờ = hủy muộn (vi phạm nhẹ).
-endlegend
 @enduml
 
 @startuml 01-usecase-trung-tam
@@ -180,9 +166,4 @@ Cron --> UC_Close
 Cron --> UC_Detect
 Cron --> UC_AutoConfirm
 
-legend right
-  Admin làm được mọi việc của Giáo vụ.
-  Giáo vụ không xem tiền công, đơn giá cấp độ,
-  số tài khoản ngân hàng, nhật ký, doanh thu.
-endlegend
 @enduml

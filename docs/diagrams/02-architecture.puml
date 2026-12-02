@@ -57,33 +57,4 @@ GW -right-> Redis
 GW --> Services : REST /api/...\nX-User-Id · X-User-Role · X-Correlation-Id
 Services --> Infra : Prisma 7 tới database riêng · event qua RabbitMQ\nfile (tutor, academic) · email (identity, billing)
 
-legend right
-  **Ký hiệu**
-  mũi tên liền: REST đồng bộ (gateway chuyển X-User-Id,
-  X-User-Role, X-Correlation-Id; /internal không qua gateway)
-  Không service nào đọc database của service khác;
-  dữ liệu của service khác đến qua event (bản sao cục bộ).
-  Gateway gửi Access record lên tms.audit cho audit-service.
-
-  **Gọi đồng bộ giữa service** (/internal, timeout 2s,
-  retry 2 lần, circuit breaker)
-  class → student: kiểm tra học sinh, người thanh toán
-  schedule, billing → student: quyền xem học sinh
-  identity → class: lớp còn mở trước khi vô hiệu hóa
-  tutor → student: giờ rảnh của học sinh (khớp lịch)
-  academic → class, schedule: chép roster, buổi lần đầu
-  audit → mọi service: GET /internal/audit
-  identity → Firebase Auth: claim, vô hiệu hóa, thu hồi token
-
-  **Event mới sau S1–S6** (docs/01 §5)
-  tutor: TutorRankChanged, TutorRecruitmentChanged,
-    TutorPenaltyApplied, TutorContactChanged (mã GS)
-  class: ClassPayRateSet, ClassTutorChanged
-  student: FamilyContactChanged (mã HS)
-  academic: HomeworkGradingOverdue
-  schedule: SessionChanged (giờ Bắt đầu / Kết thúc, hủy)
-
-  Mỗi service mở /health, /metrics (Prometheus + Grafana).
-  notification-service chưa làm (BR-SYS-03).
-endlegend
 @enduml
