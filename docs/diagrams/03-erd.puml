@@ -1,145 +1,33 @@
-' ERD - database per service (PostgreSQL 18, Prisma 7), đúng schema trên main sau S1–S6.
-' 03-erd: tổng quan mọi database (chỉ tên bảng). Các sơ đồ 03-erd-<service>: cột chính và khóa ngoại
-' trong cùng một database. Không có khóa ngoại giữa hai database: id của service khác chỉ là cột UUID,
-' bản sao (view, copy) được cập nhật từ event.
-' Mọi service còn có outbox_events, processed_events, audit_log (Change record, ADR-0005): không vẽ lại.
+' ERD tổng quát của cả hệ thống TimGiaSu: 8 database (PostgreSQL 18, Prisma 7), đúng schema trên main sau S1–S6.
+' Một sơ đồ duy nhất thay cho các ERD riêng từng service.
+' Nét liền: khóa ngoại thật trong cùng một database.
+' Nét đứt: tham chiếu giữa hai service (chỉ là cột UUID, không có khóa ngoại); dữ liệu đồng bộ qua event (docs/01 §5).
+' Không vẽ: bảng bản sao từ event (liệt kê ở legend), outbox_events, processed_events, audit_log (Change record, ADR-0005).
 ' Vẽ bằng Graphviz (dot), đường nối vuông góc (linetype ortho).
 
 @startuml 03-erd
 skinparam linetype ortho
 skinparam shadowing false
+skinparam nodesep 40
+skinparam ranksep 60
 hide circle
 hide empty members
 skinparam class {
   BackgroundColor #F5F9FF
   BorderColor #3A6EA5
+  FontSize 12
 }
 skinparam package {
   BorderColor #888888
+  FontSize 13
 }
-title ERD tổng quan - mỗi service một database (chỉ tên bảng)
+title ERD tổng quát - TimGiaSu (mỗi service một database)
 
-package "identity_db" {
-  entity users
-  entity invitations
-}
-package "student_db" {
-  entity students
-  entity parents
-  entity student_parents
-  entity tutor_students
-  entity family_links
-  entity family_code_failures
-  entity learning_profiles
-  entity placement_surveys
-}
-package "class_db" {
-  entity classes
-  entity enrollments
-  entity learning_requests
-  entity learning_matches
-  entity learning_request_steps
-  entity trial_feedback
-  entity parent_proposals
-  entity favourites
-  entity price_list
-  entity "tutor_standings (bản sao)" as cl_ts
-  entity "class_sessions (bản sao)" as cl_cs
-}
-package "schedule_db" {
-  entity schedules
-  entity sessions
-  entity attendances
-  entity leave_requests
-  entity session_confirmations
-  entity tutor_ratings
-  entity "class_view (bản sao)" as sc_cv
-  entity "class_roster_view (bản sao)" as sc_rv
-}
-package "academic_db" {
-  entity session_notes
-  entity materials
-  entity assignments
-  entity submissions
-  entity "stored_files" as ac_sf
-  entity activity_items
-  entity activity_reads
-  entity activity_read_marks
-  entity "academic_classes (bản sao)" as ac_c
-  entity "class_members (bản sao)" as ac_m
-  entity "class_sessions (bản sao)" as ac_s
-  entity "attendance_records (bản sao)" as ac_a
-  entity "leave_copies (bản sao)" as ac_l
-  entity "confirmation_copies (bản sao)" as ac_cc
-}
-package "billing_db" {
-  entity invoices
-  entity invoice_items
-  entity payments
-  entity period_closes
-  entity invoice_reminders
-  entity invoice_emails
-  entity consents
-  entity bank_accounts
-  entity work_items
-  entity payroll_runs
-  entity payroll_fundings
-  entity payouts
-  entity rank_rates
-  entity "tutor_ranks (bản sao)" as bi_tr
-  entity "class_pay_overrides (bản sao)" as bi_po
-  entity "session_times (bản sao)" as bi_st
-  entity "fee_policies (bản sao)" as bi_fp
-  entity "student_snapshots (bản sao)" as bi_ss
-  entity "enrollment_copies (bản sao)" as bi_ec
-  entity "session_calendar (bản sao)" as bi_sc
-  entity "session_attendance (bản sao)" as bi_sa
-  entity "session_reviews (bản sao)" as bi_sr
-  entity "pay_rates (cũ, theo buổi)" as bi_pr
-}
-package "tutor_db" {
-  entity tutor_profiles
-  entity credentials
-  entity tutor_subjects
-  entity service_areas
-  entity availabilities
-  entity reviews
-  entity "stored_files" as tu_sf
-  entity tutor_code_history
-  entity recruitments
-  entity tutor_violations
-  entity "session_checks (bản sao)" as tu_sc
-  entity "tutor_sessions (bản sao)" as tu_ts
-  entity "tutor_ratings (bản sao)" as tu_tr
-  entity "listed_prices (bản sao)" as tu_lp
-}
-package "audit_db" {
-  entity access_log
-}
-
-legend bottom
-  Bảng "(bản sao)" được cập nhật từ event của service sở hữu (docs/01 §5), không gọi đồng bộ.
-  Chi tiết cột: 03-erd-identity-student, 03-erd-class, 03-erd-schedule,
-  03-erd-academic, 03-erd-billing, 03-erd-tutor.
-endlegend
-@enduml
-
-@startuml 03-erd-identity-student
-skinparam linetype ortho
-skinparam shadowing false
-hide circle
-skinparam class {
-  BackgroundColor #F5F9FF
-  BorderColor #3A6EA5
-}
-title ERD - identity_db và student_db
-
-package "identity_db" {
+package "identity_db (identity-service)" #FAFAFA {
   entity users {
     * id : uuid <<PK>>
     --
-    firebase_uid : text <<UNIQUE>>
-    email : text
+    firebase_uid <<UNIQUE>>, email
     role : ADMIN | STAFF | TUTOR | PARENT | STUDENT
     status : PENDING | ACTIVE | DISABLED
     full_name, phone, province_code
@@ -148,545 +36,291 @@ package "identity_db" {
   entity invitations {
     * id : uuid <<PK>>
     --
-    user_id : uuid <<FK>>
-    token_hash, invited_by
+    user_id <<FK>>, token_hash
     expires_at, used_at, revoked_at
   }
 }
 
-package "student_db" {
+package "student_db (student-service)" #FAFAFA {
   entity students {
     * id : uuid <<PK>>
     --
-    user_id : uuid (tài khoản, nếu có)
-    code_number : 5 số của HS.<YY><XXX> <<UNIQUE>>
+    user_id, code_number (HS.<YY><XXX>)
     full_name, dob, school, grade
-    email, phone, province_code, note
+    phone, province_code
     payer : PRIMARY_PARENT | SELF
     status : ACTIVE | PAUSED | GRADUATED | DROPPED
-    self_registered, anonymised_at
   }
   entity parents {
     * id : uuid <<PK>>
     --
-    user_id : uuid
-    full_name, phone (bắt buộc)
-    email, province_code
+    user_id, full_name, phone, email
     verification : PENDING | VERIFIED | REJECTED
-    reviewed_by, reviewed_at, rejection_reason
   }
   entity student_parents {
-    * student_id : uuid <<PK, FK>>
-    * parent_id : uuid <<PK, FK>>
+    * student_id <<PK, FK>>
+    * parent_id <<PK, FK>>
     --
-    is_primary : bool
-  }
-  entity tutor_students {
-    * tutor_id : uuid <<PK>>
-    * student_id : uuid <<PK, FK>>
-    --
-    source : LEGACY | CREATED | ENROLLED
+    is_primary
   }
   entity family_links {
     * id : uuid <<PK>>
     --
-    student_id : uuid <<FK>>
-    direction : PARENT_INVITES_CHILD
-      | STUDENT_INVITES_GUARDIAN
-    code_hash (HMAC), expires_at (72 giờ)
-    failed_attempts, locked_at, used_at
+    student_id <<FK>>, direction
+    code_hash, expires_at (72 giờ)
   }
   entity learning_profiles {
-    * student_id : uuid <<PK, FK>>
+    * student_id <<PK, FK>>
     --
-    programme, subject_levels, goals
-    province_code, ward_code, mode
-    free_slots : json
+    goals, province_code, ward_code, free_slots
   }
-  entity placement_surveys {
+}
+
+package "tutor_db (tutor-service)" #FAFAFA {
+  entity tutor_profiles {
+    * tutor_id : uuid <<PK>>
+    --
+    display_name, phone, province_code
+    status : DRAFT | SUBMITTED | NEEDS_CHANGES
+      | VERIFIED | REJECTED | SUSPENDED
+    rank : C | TC | TT
+    code_number (GS.<rank>.<YY><XXX>)
+    hired_at, rank_changed_at
+  }
+  entity credentials {
     * id : uuid <<PK>>
     --
-    student_id : uuid <<FK>>
-    subject, self_level, weak_areas, goal
-    learning_request_id
+    tutor_id <<FK>>, kind (có CV), file_id
+    status : PENDING | VERIFIED | REJECTED
+  }
+  entity recruitments {
+    * tutor_id <<PK, FK>>
+    --
+    stage : APPLIED | CV_PASSED | INVITED
+      | HIRED | REJECTED
+    interview_at, trial_at, interview_result, trial_result
+  }
+  entity tutor_code_history {
+    * id : uuid <<PK>>
+    --
+    tutor_id <<FK>>, code, rank
+    change : HIRED | RANK_UP, pay_from
+  }
+  entity tutor_violations {
+    * id : uuid <<PK>>
+    --
+    tutor_id <<FK>>, type, occurrence, severity
+    penalty (VND), period (YYYY-MM)
+    status : AWAITING_EXPLANATION | PENDING_REVIEW
+      | ACCEPTED | REJECTED | AUTO_PENALIZED
+  }
+  entity tutor_subjects {
+    * id : uuid <<PK>>
+    --
+    tutor_id <<FK>>, subject, grade_from, grade_to
   }
 }
 
-users ||--o{ invitations
-students ||--o{ student_parents
-parents ||--o{ student_parents
-students ||--o{ tutor_students
-students ||--o{ family_links
-students ||--o| learning_profiles
-students ||--o{ placement_surveys
-@enduml
-
-@startuml 03-erd-class
-skinparam linetype ortho
-skinparam shadowing false
-hide circle
-skinparam class {
-  BackgroundColor #F5F9FF
-  BorderColor #3A6EA5
-}
-title ERD - class_db (lớp, ghi danh, yêu cầu học, bảng học phí)
-
-entity classes {
-  * id : uuid <<PK>>
-  --
-  tutor_id : uuid
-  name, subject, grade_from, grade_to
-  type : ONE_ON_ONE | GROUP
-  kind : REGULAR | TRIAL
-  mode : OFFLINE | ONLINE, province_code, ward_code
-  fee_type : PER_SESSION | MONTHLY
-  fee_amount, charge_absent, fee_effective_from
-  status : OPEN | CLOSED
-}
-entity enrollments {
-  * id : uuid <<PK>>
-  --
-  class_id : uuid <<FK>>
-  student_id, student_name
-  status : PENDING | AWAITING_PAYMENT | ACTIVE
-    | PAUSED | WITHDRAWN | REJECTED
-  payment_deadline, withdraw_reason
-  joined_at, left_at
-}
-entity learning_requests {
-  * id : uuid <<PK>>
-  --
-  student_id, subject, grade, goal, mode
-  preferred_slots, budget, tutor_wishes
-  status : SUBMITTED | MATCHING | PROPOSED
-    | TRIAL_SCHEDULED | TRIAL_DONE | ENROLLED | CANCELLED
-  proposal_id <<FK>>, assigned_to, enrollment_id
-}
-entity learning_matches {
-  * id : uuid <<PK>>
-  --
-  request_id : uuid <<FK>>
-  tutor_id
-  pay_rate : VND/giờ (đơn giá riêng, Admin)
-  status : PROPOSED | CHOSEN | NOT_CHOSEN | ENDED | ENROLLED
-  trial_class_id, assessment, plan
-}
-entity trial_feedback {
-  * match_id <<PK, FK>>
-  * user_id <<PK>>
-  --
-  fit : 1–5, comment
-}
-entity learning_request_steps {
-  * id : uuid <<PK>>
-  --
-  request_id <<FK>>
-  from_status, to_status, actor_id, actor_role, at
-}
-entity parent_proposals {
-  * id : uuid <<PK>>
-  --
-  student_id, proposed_by, class_id, tutor_id
-  status : PENDING | APPROVED | DECLINED
-}
-entity favourites {
-  * user_id, kind, target_id <<PK>>
-}
-entity price_list {
-  * id : uuid <<PK>>
-  --
-  subject, grade_from, grade_to, mode
-  fee_type, amount, effective_from
-}
-entity "tutor_standings (bản sao)" as ts {
-  * tutor_id <<PK>>
-  --
-  status (từ TutorStatusChanged)
-}
-entity "class_sessions (bản sao)" as cs {
-  * session_id <<PK>>
-  --
-  class_id, starts_at, ends_at, status
-  (từ SessionChanged, lọc catalog)
+package "class_db (class-service)" #FAFAFA {
+  entity classes {
+    * id : uuid <<PK>>
+    --
+    tutor_id, name, subject, grade_from, grade_to
+    kind : REGULAR | TRIAL, mode, province_code
+    fee_type : PER_SESSION | MONTHLY, fee_amount
+    status : OPEN | CLOSED
+  }
+  entity enrollments {
+    * id : uuid <<PK>>
+    --
+    class_id <<FK>>, student_id
+    status : PENDING | AWAITING_PAYMENT | ACTIVE
+      | PAUSED | WITHDRAWN | REJECTED
+  }
+  entity learning_requests {
+    * id : uuid <<PK>>
+    --
+    student_id, subject, grade, budget
+    status : SUBMITTED → … → ENROLLED | CANCELLED
+  }
+  entity learning_matches {
+    * id : uuid <<PK>>
+    --
+    request_id <<FK>>, tutor_id
+    pay_rate (VND/giờ, đơn giá riêng)
+    status, trial_class_id
+  }
+  entity price_list {
+    * id : uuid <<PK>>
+    --
+    subject, grade_from, grade_to, mode
+    fee_type, amount, effective_from
+  }
 }
 
-classes ||--o{ enrollments
-parent_proposals ||--o| learning_requests
-learning_requests ||--o{ learning_matches
-learning_requests ||--o{ learning_request_steps
-learning_matches ||--o{ trial_feedback
-@enduml
-
-@startuml 03-erd-schedule
-skinparam linetype ortho
-skinparam shadowing false
-hide circle
-skinparam class {
-  BackgroundColor #F5F9FF
-  BorderColor #3A6EA5
-}
-title ERD - schedule_db (lịch, buổi, điểm danh, xin nghỉ, xác nhận, đánh giá)
-
-entity schedules {
-  * id : uuid <<PK>>
-  --
-  class_id, tutor_id
-  weekday, start_time, end_time
-  from_date, to_date, generated_until
-}
-entity sessions {
-  * id : uuid <<PK>>
-  --
-  schedule_id <<FK>>, class_id, tutor_id
-  date, start_time, end_time, starts_at, ends_at
-  status : SCHEDULED | IN_PROGRESS | COMPLETED
-    | CANCELLED | RESCHEDULED | MISSED
-  kind : REGULAR | TRIAL | MAKEUP, makeup_of
-  joined_at, started_at, ended_at (nút của gia sư)
-  cancelled_at, cancelled_by, cancelled_by_role
-  notes_at, review_status : AWAITING | DISPUTED | CLEARED
-}
-entity attendances {
-  * session_id <<PK, FK>>
-  * student_id <<PK>>
-  --
-  status : PRESENT | LATE | EXCUSED | ABSENT
-  recorded_by, recorded_at
-}
-entity leave_requests {
-  * id : uuid <<PK>>
-  --
-  session_id, class_id, student_id, reason
-  status : PENDING_PARENT | ACCEPTED | REJECTED | CANCELLED
-  late (dưới 24 giờ), submitted_by, submitted_role
-}
-entity session_confirmations {
-  * id : uuid <<PK>>
-  --
-  session_id, class_id, tutor_id, student_id
-  status : PENDING | CONFIRMED | AUTO_CONFIRMED
-    | DISPUTED | UPHELD | DISMISSED
-  due_at (48 giờ), dispute_reason, resolved_by
-}
-entity tutor_ratings {
-  * id : uuid <<PK>>
-  --
-  confirmation_id, session_id, tutor_id, student_id
-  month, score : 1–5, comment (không bắt buộc)
-  status : PENDING | APPROVED | REJECTED
-}
-entity "class_view (bản sao)" as cv {
-  * class_id <<PK>>
-  --
-  tutor_id, open, kind
-}
-entity "class_roster_view (bản sao)" as rv {
-  * class_id, student_id <<PK>>
-  --
-  enrollment_id, student_name, joined_at, left_at
+package "schedule_db (schedule-service)" #FAFAFA {
+  entity schedules {
+    * id : uuid <<PK>>
+    --
+    class_id, tutor_id, weekday, start_time, end_time
+  }
+  entity sessions {
+    * id : uuid <<PK>>
+    --
+    schedule_id <<FK>>, class_id, tutor_id
+    starts_at, ends_at, kind : REGULAR | TRIAL | MAKEUP
+    status : SCHEDULED | IN_PROGRESS | COMPLETED
+      | CANCELLED | RESCHEDULED | MISSED
+    started_at, ended_at, cancelled_by_role, notes_at
+  }
+  entity attendances {
+    * session_id <<PK, FK>>
+    * student_id <<PK>>
+    --
+    status : PRESENT | LATE | EXCUSED | ABSENT
+  }
+  entity leave_requests {
+    * id : uuid <<PK>>
+    --
+    session_id, student_id
+    status : PENDING_PARENT | ACCEPTED | REJECTED | CANCELLED
+  }
+  entity tutor_ratings {
+    * id : uuid <<PK>>
+    --
+    session_id, tutor_id, student_id
+    score 1–5, comment (không bắt buộc)
+    status : PENDING | APPROVED | REJECTED
+  }
 }
 
-schedules ||--o{ sessions
-sessions ||--o{ attendances
-@enduml
-
-@startuml 03-erd-academic
-skinparam linetype ortho
-skinparam shadowing false
-hide circle
-skinparam class {
-  BackgroundColor #F5F9FF
-  BorderColor #3A6EA5
-}
-title ERD - academic_db (lớp học trực tuyến) và audit_db
-
-package "academic_db" {
+package "academic_db (academic-service)" #FAFAFA {
   entity session_notes {
     * session_id <<PK>>
     --
-    class_id, topic, summary, homework
-    meeting_url, author_id
-  }
-  entity materials {
-    * id : uuid <<PK>>
-    --
-    class_id, session_id, title
-    kind : FILE | LINK, url
+    class_id, topic, summary, homework, meeting_url
   }
   entity assignments {
     * id : uuid <<PK>>
     --
-    class_id, session_id, title, instructions
-    due_at, allow_late, max_score
-    grading_overdue_at (HomeworkGradingOverdue)
+    class_id, session_id, title, due_at, max_score
   }
   entity submissions {
     * id : uuid <<PK>>
     --
     assignment_id <<FK>>, student_id
     status : SUBMITTED | LATE | RETURNED | GRADED
-    score, comment, graded_by, graded_at
-    submitted_by, acted_by (Xem như con)
-  }
-  entity stored_files {
-    * id : uuid <<PK>>
-    --
-    owner_id, name, mime, size, sha256
-    location (RTDB), chunks, key_version
-    purpose : MATERIAL | ASSIGNMENT
-      | SUBMISSION | FEEDBACK
-  }
-  entity activity_items {
-    * id : uuid <<PK>>
-    --
-    key <<UNIQUE>>, class_id, student_id
-    kind, ref_id, occurred_at, data
-  }
-  entity "bản sao từ event" as ac_copy {
-    academic_classes, class_members
-    class_sessions, attendance_records
-    leave_copies, confirmation_copies
+    score, acted_by
   }
 }
 
-package "audit_db" {
-  entity access_log {
-    * id : uuid <<PK>>
-    --
-    occurred_at, correlation_id, user_id, role
-    ip, method, path, query_keys
-    status, duration_ms, service
-  }
-}
-
-assignments ||--o{ submissions
-@enduml
-
-@startuml 03-erd-billing
-skinparam linetype ortho
-skinparam shadowing false
-hide circle
-skinparam class {
-  BackgroundColor #F5F9FF
-  BorderColor #3A6EA5
-}
-title ERD - billing_db (học phí và tiền công theo giờ)
-
-package "Học phí" {
+package "billing_db (billing-service)" #FAFAFA {
   entity invoices {
     * id : uuid <<PK>>
     --
-    kind : MONTHLY | ENROLLMENT
-    student_id, enrollment_id, period
-    payer_contact, total, due_date
+    student_id, enrollment_id, period, total
     status : DRAFT | ISSUED | PARTIALLY_PAID
       | PAID | OVERDUE | VOID
-    replaces_invoice_id
   }
   entity invoice_items {
     * id : uuid <<PK>>
     --
-    invoice_id <<FK>>
-    type : FEE | ADJUSTMENT, adjusts_item_id
-    class_id, tutor_id, session_id
-    service_period, amount, superseded
+    invoice_id <<FK>>, class_id, tutor_id, session_id
+    type : FEE | ADJUSTMENT, amount
   }
   entity payments {
     * id : uuid <<PK>>
     --
-    invoice_id <<FK>>
-    kind : PAYMENT | REVERSAL, reverses_payment_id
-    amount, method, paid_at, recorded_by
+    invoice_id <<FK>>, kind, amount, paid_at
   }
-  entity consents {
-    * id : uuid <<PK>>
-    --
-    user_id, purpose, policy_version
-    granted_at, withdrawn_at
-  }
-  entity bank_accounts {
-    * id : uuid <<PK>>
-    --
-    owner_id, owner_role, bank_bin
-    account_number_enc (AES-256-GCM)
-    account_last4, consent_id <<FK>>
-  }
-}
-
-package "Tiền công" {
   entity rank_rates {
     * rank : C | TC | TT <<PK>>
-    * effective_from : YYYY-MM <<PK>>
+    * effective_from <<PK>>
     --
-    amount : VND/giờ (50.000 / 70.000 / 85.000)
-  }
-  entity "tutor_ranks (bản sao)" as tr {
-    * tutor_id, effective_from <<PK>>
-    --
-    rank, code (từ TutorRankChanged)
-  }
-  entity "class_pay_overrides (bản sao)" as po {
-    * class_id, effective_from <<PK>>
-    --
-    tutor_id, rate_per_hour (từ ClassPayRateSet)
-  }
-  entity "session_times (bản sao)" as st {
-    * session_id <<PK>>
-    --
-    class_id, tutor_id, starts_at, ends_at
-    (giờ theo lịch, từ SessionChanged)
+    amount : 50.000 / 70.000 / 85.000 VND/giờ
   }
   entity work_items {
     * id : uuid <<PK>>
     --
-    kind : WORK | ADJUSTMENT | PENALTY
     session_id, class_id, tutor_id, period
-    hourly, minutes, rate, rank
-    rate_source : RANK | OVERRIDE
-    amount (PENALTY âm), payout_id <<FK>>
+    kind : WORK | ADJUSTMENT | PENALTY
+    minutes, rate, rate_source : RANK | OVERRIDE
+    amount, payout_id <<FK>>
   }
   entity payroll_runs {
     * id : uuid <<PK>>
     --
-    period, total, received
+    period, total
     status : DRAFT | AWAITING_FUNDS | SETTLING
       | PARTIAL | COMPLETED | CANCELLED
-  }
-  entity payroll_fundings {
-    * transaction_id <<PK>>
-    --
-    run_id <<FK>>, amount, received_at
   }
   entity payouts {
     * id : uuid <<PK>>
     --
     run_id <<FK>>, tutor_id, amount
     status : PENDING | PROCESSING | PAID | FAILED
-    bank_bin, account_last4
+  }
+  entity bank_accounts {
+    * id : uuid <<PK>>
+    --
+    owner_id, account_number_enc, account_last4
   }
 }
 
+package "audit_db (audit-service)" #FAFAFA {
+  entity access_log {
+    * id : uuid <<PK>>
+    --
+    user_id, role, method, path, status, service
+  }
+}
+
+' ---- Khóa ngoại trong cùng database (nét liền)
+users ||--o{ invitations
+students ||--o{ student_parents
+parents ||--o{ student_parents
+students ||--o{ family_links
+students ||--o| learning_profiles
+tutor_profiles ||--o{ credentials
+tutor_profiles ||--o| recruitments
+tutor_profiles ||--o{ tutor_code_history
+tutor_profiles ||--o{ tutor_violations
+tutor_profiles ||--o{ tutor_subjects
+classes ||--o{ enrollments
+learning_requests ||--o{ learning_matches
+schedules ||--o{ sessions
+sessions ||--o{ attendances
+assignments ||--o{ submissions
 invoices ||--o{ invoice_items
 invoices ||--o{ payments
-consents ||--o{ bank_accounts
 payroll_runs ||--o{ payouts
-payroll_runs ||--o{ payroll_fundings
 payouts ||--o{ work_items
 
+' ---- Tham chiếu giữa các service (nét đứt, chỉ là id)
+users ..o| students : user_id
+users ..o| parents : user_id
+users ..o| tutor_profiles : tutor_id = users.id
+tutor_profiles ....o{ classes : tutor_id
+students ....o{ enrollments : student_id
+students ....o{ learning_requests : student_id
+classes ....o{ sessions : class_id
+sessions ..o| session_notes : session_id
+classes ....o{ assignments : class_id
+students ..........o{ invoices : student_id
+sessions ....o{ work_items : session_id
+rank_rates ..o{ work_items : đơn giá theo cấp độ
+tutor_profiles ......o{ tutor_ratings : tutor_id
+
+users -[hidden]-> access_log
+
 legend bottom
-  Bản sao khác (từ event): fee_policies, student_snapshots, enrollment_copies,
-  session_calendar, session_attendance, session_reviews; pay_rates là đơn giá theo buổi
-  cũ (trước S2), dòng công cũ giữ nguyên. Bảng phụ: period_closes, invoice_reminders, invoice_emails.
-  Tiền công một buổi = đơn giá (đơn giá riêng của đúng gia sư, nếu không thì cấp độ của tháng)
-  × phút theo lịch / 60. Tiền phạt vi phạm: dòng PENALTY âm của tháng vi phạm.
+  **Nét liền**: khóa ngoại trong cùng database. **Nét đứt**: id của service khác (không có khóa ngoại, đồng bộ qua event).
+  Bảng bản sao từ event (không vẽ): class_db: tutor_standings, class_sessions · schedule_db: class_view, class_roster_view ·
+  academic_db: academic_classes, class_members, class_sessions, attendance_records, leave_copies, confirmation_copies ·
+  billing_db: tutor_ranks, class_pay_overrides, session_times, fee_policies, student_snapshots, enrollment_copies ·
+  tutor_db: session_checks, tutor_sessions, tutor_ratings, listed_prices.
+  Bảng phụ khác: materials, stored_files, activity_items (academic); consents, period_closes, payroll_fundings (billing);
+  service_areas, availabilities, reviews (tutor); trial_feedback, parent_proposals, favourites (class); session_confirmations (schedule).
+  Tiền công một buổi = đơn giá (đơn giá riêng của đúng gia sư, nếu không thì cấp độ trong tháng) × phút theo lịch / 60.
 endlegend
-@enduml
-
-@startuml 03-erd-tutor
-skinparam linetype ortho
-skinparam shadowing false
-hide circle
-skinparam class {
-  BackgroundColor #F5F9FF
-  BorderColor #3A6EA5
-}
-title ERD - tutor_db (hồ sơ, mã GS, cấp độ, tuyển dụng, vi phạm)
-
-entity tutor_profiles {
-  * tutor_id : uuid <<PK>>
-  --
-  kind : STUDENT | TEACHER | GRADUATE
-  display_name, school, phone, province_code
-  status : DRAFT | SUBMITTED | NEEDS_CHANGES
-    | VERIFIED | REJECTED | SUSPENDED
-  rank : C | TC | TT
-  code_number : 5 số của GS.<rank>.<YY><XXX> <<UNIQUE>>
-  hired_at, rank_changed_at, verified_at
-}
-entity credentials {
-  * id : uuid <<PK>>
-  --
-  tutor_id <<FK>>
-  kind : STUDENT_CARD | DEGREE | CERTIFICATE
-    | TRANSCRIPT | CV
-  title, issuer, score, file_id <<FK>>
-  status : PENDING | VERIFIED | REJECTED
-}
-entity stored_files {
-  * id : uuid <<PK>>
-  --
-  name, mime, size, sha256
-  location (RTDB), chunks, key_version
-}
-entity tutor_subjects {
-  * id : uuid <<PK>>
-  --
-  tutor_id <<FK>>, subject
-  grade_from, grade_to, suggested_fee, status
-}
-entity service_areas {
-  * id : uuid <<PK>>
-  --
-  tutor_id <<FK>>
-  kind : LOCAL | ONLINE | ABROAD
-  province_code, ward_code
-}
-entity availabilities {
-  * id : uuid <<PK>>
-  --
-  tutor_id <<FK>>, weekday
-  start_time, end_time, timezone
-}
-entity reviews {
-  * id : uuid <<PK>>
-  --
-  tutor_id <<FK>>, reviewer_id
-  decision : VERIFY | NEEDS_CHANGES | REJECT
-    | SUSPEND | REINSTATE
-  reason (chỉ thêm, không sửa)
-}
-entity tutor_code_history {
-  * id : uuid <<PK>>
-  --
-  tutor_id <<FK>>, code, rank
-  change : HIRED | RANK_UP
-  pay_from : YYYY-MM, changed_by, reason
-}
-entity recruitments {
-  * tutor_id <<PK, FK>>
-  --
-  stage : APPLIED | CV_PASSED | INVITED
-    | HIRED | REJECTED
-  cv_passed_at, cv_note
-  interview_at, trial_at, online, place, trial_subject
-  interview_result, trial_result : PASSED | FAILED
-  decided_at, decided_by
-}
-entity tutor_violations {
-  * id : uuid <<PK>>
-  --
-  tutor_id, type (10 loại), occurrence (lần)
-  severity : LIGHT | LEAVE | HEAVY
-  outcome : NONE | WARNING | FINE | DISMISSAL | ADMIN_DECIDES
-  penalty : VND, period : YYYY-MM
-  status : AWAITING_EXPLANATION | PENDING_REVIEW
-    | ACCEPTED | REJECTED | AUTO_PENALIZED
-  source_key <<UNIQUE>>, explain_by (3 ngày)
-  explanation, decision_note, dismissal : DISMISSED | KEPT
-}
-entity "bản sao từ event" as tu_copy {
-  session_checks : giờ Bắt đầu / Kết thúc, hủy, notes_at
-  tutor_sessions : lịch trống, thống kê
-  tutor_ratings : đánh giá đã duyệt
-  listed_prices, listed_price_versions : bảng học phí
-}
-
-tutor_profiles ||--o{ credentials
-credentials |o--o| stored_files
-tutor_profiles ||--o{ tutor_subjects
-tutor_profiles ||--o{ service_areas
-tutor_profiles ||--o{ availabilities
-tutor_profiles ||--o{ reviews
-tutor_profiles ||--o{ tutor_code_history
-tutor_profiles ||--o| recruitments
 @enduml
