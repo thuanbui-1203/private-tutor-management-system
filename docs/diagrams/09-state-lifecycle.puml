@@ -1,10 +1,11 @@
 ' State diagram - vòng đời các đối tượng chính, đúng enum trong schema Prisma trên main sau S1–S6.
-' Máy không có Graphviz nên dùng smetana; smetana không vẽ được ortho nên dùng polyline.
+' Vẽ bằng Graphviz (dot), đường nối thẳng (linetype polyline): ortho đặt nhãn chồng nhau ở sơ đồ state.
 ' Mỗi sơ đồ đi từ trên xuống, nhánh phụ đặt sang phải để hạn chế đường cong.
 
 @startuml 09-state-student
-!pragma layout smetana
 skinparam linetype polyline
+skinparam nodesep 90
+skinparam ranksep 80
 skinparam shadowing false
 title State - Học sinh (student-service)
 
@@ -26,8 +27,9 @@ end note
 @enduml
 
 @startuml 09-state-parent
-!pragma layout smetana
 skinparam linetype polyline
+skinparam nodesep 90
+skinparam ranksep 80
 skinparam shadowing false
 title State - Duyệt phụ huynh (parents.verification, S6)
 
@@ -45,8 +47,9 @@ end note
 @enduml
 
 @startuml 09-state-enrollment
-!pragma layout smetana
 skinparam linetype polyline
+skinparam nodesep 90
+skinparam ranksep 80
 skinparam shadowing false
 title State - Ghi danh (class-service)
 
@@ -67,8 +70,9 @@ WITHDRAWN --> [*]
 @enduml
 
 @startuml 09-state-session
-!pragma layout smetana
 skinparam linetype polyline
+skinparam nodesep 90
+skinparam ranksep 80
 skinparam shadowing false
 title State - Buổi học (schedule-service)
 
@@ -94,8 +98,9 @@ end note
 @enduml
 
 @startuml 09-state-invoice
-!pragma layout smetana
 skinparam linetype polyline
+skinparam nodesep 90
+skinparam ranksep 80
 skinparam shadowing false
 title State - Hóa đơn (billing-service)
 
@@ -121,8 +126,9 @@ end note
 @enduml
 
 @startuml 09-state-tutor
-!pragma layout smetana
 skinparam linetype polyline
+skinparam nodesep 90
+skinparam ranksep 80
 skinparam shadowing false
 title State - Hồ sơ gia sư và tuyển dụng (tutor-service, S3)
 
@@ -152,8 +158,9 @@ P -[hidden]right-> R
 @enduml
 
 @startuml 09-state-violation
-!pragma layout smetana
 skinparam linetype polyline
+skinparam nodesep 90
+skinparam ranksep 80
 skinparam shadowing false
 title State - Vi phạm của gia sư (tutor_violations.status, S4)
 
@@ -175,8 +182,9 @@ end note
 @enduml
 
 @startuml 09-state-learning-request
-!pragma layout smetana
 skinparam linetype polyline
+skinparam nodesep 90
+skinparam ranksep 80
 skinparam shadowing false
 title State - Yêu cầu học (class-service, docs/08 §4.2)
 
@@ -195,8 +203,9 @@ CANCELLED --> [*]
 @enduml
 
 @startuml 09-state-payroll
-!pragma layout smetana
 skinparam linetype polyline
+skinparam nodesep 90
+skinparam ranksep 80
 skinparam shadowing false
 title State - Kỳ chi trả tiền công (payroll_runs.status, billing-service)
 
@@ -213,8 +222,9 @@ CANCELLED --> [*]
 @enduml
 
 @startuml 09-state-service-runtime
-!pragma layout smetana
 skinparam linetype polyline
+skinparam nodesep 90
+skinparam ranksep 80
 skinparam shadowing false
 title State - Vòng đời runtime của một service (container)
 

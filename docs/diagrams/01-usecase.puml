@@ -1,11 +1,10 @@
 ' Use-case diagram - TimGiaSu (Tutor Management System) theo mô hình trung tâm, sau S1–S6.
 ' Ba sơ đồ: gia đình và khách, gia sư, trung tâm (Giáo vụ, Admin, job định kỳ).
-' Máy không có Graphviz nên dùng smetana; smetana không vẽ được ortho nên dùng polyline.
+' Vẽ bằng Graphviz (dot), đường nối vuông góc (linetype ortho).
 ' Mỗi tác nhân nối tới tối đa 5 use case để đường nối gần như thẳng.
 
 @startuml 01-usecase
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 skinparam actorStyle awesome
 skinparam packageStyle rectangle
@@ -76,8 +75,7 @@ endlegend
 @enduml
 
 @startuml 01-usecase-gia-su
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 skinparam actorStyle awesome
 skinparam packageStyle rectangle
@@ -128,8 +126,7 @@ endlegend
 @enduml
 
 @startuml 01-usecase-trung-tam
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 skinparam actorStyle awesome
 skinparam packageStyle rectangle

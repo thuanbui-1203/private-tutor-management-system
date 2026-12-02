@@ -3,11 +3,10 @@
 ' trong cùng một database. Không có khóa ngoại giữa hai database: id của service khác chỉ là cột UUID,
 ' bản sao (view, copy) được cập nhật từ event.
 ' Mọi service còn có outbox_events, processed_events, audit_log (Change record, ADR-0005): không vẽ lại.
-' Máy không có Graphviz nên dùng smetana; smetana không vẽ được ortho nên dùng polyline.
+' Vẽ bằng Graphviz (dot), đường nối vuông góc (linetype ortho).
 
 @startuml 03-erd
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 hide circle
 hide empty members
@@ -126,8 +125,7 @@ endlegend
 @enduml
 
 @startuml 03-erd-identity-student
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 hide circle
 skinparam class {
@@ -224,8 +222,7 @@ students ||--o{ placement_surveys
 @enduml
 
 @startuml 03-erd-class
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 hide circle
 skinparam class {
@@ -321,8 +318,7 @@ learning_matches ||--o{ trial_feedback
 @enduml
 
 @startuml 03-erd-schedule
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 hide circle
 skinparam class {
@@ -395,8 +391,7 @@ sessions ||--o{ attendances
 @enduml
 
 @startuml 03-erd-academic
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 hide circle
 skinparam class {
@@ -468,8 +463,7 @@ assignments ||--o{ submissions
 @enduml
 
 @startuml 03-erd-billing
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 hide circle
 skinparam class {
@@ -589,8 +583,7 @@ endlegend
 @enduml
 
 @startuml 03-erd-tutor
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 hide circle
 skinparam class {
