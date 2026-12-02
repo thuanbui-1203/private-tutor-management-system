@@ -1,6 +1,6 @@
 # 02. Danh mục service
 
-> Sơ đồ liên quan: [architecture](diagrams/02-architecture.puml), [ERD](diagrams/03-erd.puml) (tổng quan và từng service), [sequence](diagrams/08-sequence-attendance-billing.puml), [tuyển dụng](diagrams/10-activity-tuyen-dung.puml), [vi phạm](diagrams/11-activity-vi-pham.puml), [lên cấp](diagrams/12-activity-len-rank.puml), [trả công](diagrams/13-activity-tra-cong.puml); danh sách đủ ở [docs/README](README.md).
+> Sơ đồ liên quan: [architecture](diagrams/02-architecture.puml), [ERD](diagrams/03-erd.puml) (tổng quát cả hệ thống), [sequence](diagrams/08-sequence-attendance-billing.puml), [tuyển dụng](diagrams/10-activity-tuyen-dung.puml), [vi phạm](diagrams/11-activity-vi-pham.puml), [lên cấp](diagrams/12-activity-len-rank.puml), [trả công](diagrams/13-activity-tra-cong.puml); danh sách đủ ở [docs/README](README.md).
 
 ## 1. Tổng quan
 
