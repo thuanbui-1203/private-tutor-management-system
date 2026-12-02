@@ -1,169 +1,105 @@
-' Use-case diagram - TimGiaSu (Tutor Management System) theo mô hình trung tâm, sau S1–S6.
-' Ba sơ đồ: gia đình và khách, gia sư, trung tâm (Giáo vụ, Admin, job định kỳ).
+' Use-case diagram tổng quát - TimGiaSu (mô hình trung tâm, sau S1–S6).
+' Một sơ đồ chung cho mọi tác nhân: gia đình và gia sư ở bên trái, trung tâm và job định kỳ ở bên phải.
+' Kế thừa tác nhân: Học sinh và Phụ huynh là "Gia đình" (dùng chung use case của gia đình);
+' Admin làm được mọi việc của Giáo vụ; Gia sư đã nhận từng là Ứng viên.
 ' Vẽ bằng Graphviz (dot), đường nối vuông góc (linetype ortho).
-' Mỗi tác nhân nối tới tối đa 5 use case để đường nối gần như thẳng.
 
 @startuml 01-usecase
 skinparam linetype ortho
 skinparam shadowing false
 skinparam actorStyle awesome
 skinparam packageStyle rectangle
-skinparam ranksep 70
+skinparam nodesep 30
+skinparam ranksep 90
 skinparam usecase {
   BackgroundColor #F5F9FF
   BorderColor #3A6EA5
 }
 left to right direction
-title Use-case 1/3 - Khách, học sinh và phụ huynh
+title Use-case tổng quát - TimGiaSu (mọi tác nhân)
 
+' ---------------- Tác nhân bên trái
 actor "Khách\n(chưa đăng nhập)" as Guest
+actor "Gia đình" as Family
 actor "Học sinh" as Learner
-actor "Học sinh\nhoặc phụ huynh" as Family
 actor "Phụ huynh" as Parent
+actor "Ứng viên\ngia sư" as Applicant
+actor "Gia sư\n(đã nhận, có mã GS)" as Tutor
 
-rectangle "TimGiaSu" {
-  package "Công khai" {
-    usecase "Tìm lớp và gia sư\n(môn, khối, phường/xã,\nhọc phí, khớp lịch)" as UC_Search
-    usecase "Xem hồ sơ gia sư công khai\nvà bảng học phí niêm yết" as UC_Public
-    usecase "Đăng ký / đăng nhập\n(Google hoặc email, Firebase)" as UC_Login
+' ---------------- Tác nhân bên phải
+actor "Giáo vụ\n(STAFF)" as Staff
+actor "Admin\n(chủ trung tâm)" as Admin
+actor "Job định kỳ" as Cron <<system>>
+
+rectangle "Hệ thống TimGiaSu" {
+  package "Trung tâm" {
+    usecase "Duyệt hồ sơ gia sư\nvà Duyệt phụ huynh" as UC_Review
+    usecase "Yêu cầu học: đề xuất gia sư,\nxếp học thử, ghi danh" as UC_Match
+    usecase "Học sinh, lớp, lịch, hóa đơn,\nghi nhận thanh toán" as UC_Ops
+    usecase "Xử lý phản ánh, duyệt đánh giá;\nghi vi phạm bằng tay" as UC_Dispute
+    usecase "Tuyển dụng: vòng CV, email mời,\nnhận / từ chối" as UC_Recruit
+    usecase "Xét giải trình; cho thôi việc,\nchuyển lớp" as UC_Decide
+    usecase "Duyệt Up Rank;\nđơn giá riêng khi đề xuất" as UC_Rank
+    usecase "Trả công theo lớp, kỳ chi trả;\nbảng học phí, doanh thu, phân quyền" as UC_Admin
+    usecase "Chốt hóa đơn, quá hạn;\ntự phát hiện vi phạm, tự trừ sau 3 ngày;\ntự xác nhận buổi sau 48 giờ" as UC_Auto
   }
-  package "Riêng học sinh" {
-    usecase "Gửi đề xuất lớp / gia sư\ncho phụ huynh" as UC_Propose
-    usecase "Nộp bài tập" as UC_Submit
-    usecase "“Tôi tự thanh toán”\n(từ 18 tuổi)" as UC_SelfPay
+  package "Gia sư" {
+    usecase "Ứng tuyển: hồ sơ, CV, minh chứng;\nxem lời mời phỏng vấn, dạy thử" as UC_Apply
+    usecase "Buổi học: Vào lớp / Bắt đầu / Kết thúc,\nđiểm danh, hủy buổi" as UC_Session
+    usecase "Lớp học trực tuyến: tài liệu,\ngiao bài, chấm bài; dạy học thử" as UC_Teach
+    usecase "Công dạy theo giờ, tiền phạt;\ntài khoản nhận lương" as UC_Pay
+    usecase "Nội quy; Vi phạm của tôi, giải trình" as UC_Rules
   }
-  package "Chung cho gia đình" {
-    usecase "Liên kết gia đình\nbằng mã 6 số" as UC_Link
-    usecase "Gửi yêu cầu học + khảo sát,\nchọn gia sư, chấm buổi học thử" as UC_Request
+  package "Gia đình (học sinh, phụ huynh)" {
+    usecase "Liên kết gia đình bằng mã 6 số;\nmời phụ huynh thứ hai" as UC_Link
+    usecase "Gửi yêu cầu học, chọn gia sư,\nchấm buổi học thử" as UC_Request
     usecase "Xem lịch, hoạt động,\nbảng điểm, tiến trình" as UC_View
     usecase "Xin nghỉ; xác nhận buổi,\nphản ánh, đánh giá sao" as UC_Confirm
-    usecase "Xem học phí, VietQR,\ngửi hóa đơn qua email" as UC_Bill
+    usecase "Xem và trả học phí (VietQR)" as UC_Bill
+    usecase "Nộp bài tập;\n“Tôi tự thanh toán” (từ 18 tuổi)" as UC_Learner
+    usecase "Thêm con, “Xem như con”,\nđồng ý đề xuất / đơn nghỉ của con" as UC_Parent
   }
-  package "Riêng phụ huynh" {
-    usecase "Khai thông tin phụ huynh\n(chờ Duyệt phụ huynh)" as UC_ParentInfo
-    usecase "Thêm con, “Xem như con”,\nmời phụ huynh thứ hai" as UC_Child
-    usecase "Đồng ý / từ chối đề xuất\nvà đơn xin nghỉ của con" as UC_Approve
+  package "Công khai" {
+    usecase "Tìm lớp và gia sư\n(môn, khối, khu vực, học phí, lịch)" as UC_Search
+    usecase "Xem hồ sơ gia sư và\nbảng học phí niêm yết" as UC_Public
+    usecase "Đăng ký / đăng nhập\n(Google hoặc email)" as UC_Login
   }
 }
 
+' ---------------- Kế thừa tác nhân
+Learner -up-|> Family
+Parent -up-|> Family
+Tutor -up-|> Applicant
+Admin -up-|> Staff
+
+' ---------------- Bên trái: tác nhân --> use case
 Guest --> UC_Search
 Guest --> UC_Public
 Guest --> UC_Login
-
-Learner --> UC_Propose
-Learner --> UC_Submit
-Learner --> UC_SelfPay
 
 Family --> UC_Link
 Family --> UC_Request
 Family --> UC_View
 Family --> UC_Confirm
 Family --> UC_Bill
+Learner --> UC_Learner
+Parent --> UC_Parent
 
-Parent --> UC_ParentInfo
-Parent --> UC_Child
-Parent --> UC_Approve
-
-@enduml
-
-@startuml 01-usecase-gia-su
-skinparam linetype ortho
-skinparam shadowing false
-skinparam actorStyle awesome
-skinparam packageStyle rectangle
-skinparam ranksep 70
-skinparam usecase {
-  BackgroundColor #F5F9FF
-  BorderColor #3A6EA5
-}
-left to right direction
-title Use-case 2/3 - Gia sư (ứng viên và gia sư đã được nhận)
-
-actor "Ứng viên" as Applicant
-actor "Gia sư\n(đã nhận, có mã GS)" as Tutor
-
-rectangle "TimGiaSu" {
-  package "Ứng tuyển" {
-    usecase "Khai hồ sơ: SĐT, tỉnh/thành,\nmôn, khu vực, giờ rảnh" as UC_Profile
-    usecase "Tải CV và minh chứng\n(bằng cấp, chứng chỉ...)" as UC_Cv
-    usecase "Gửi ứng tuyển" as UC_Apply
-    usecase "Xem lời mời phỏng vấn\nvà dạy thử, kết quả" as UC_Invite
-  }
-  package "Gia sư đã được nhận" {
-    usecase "Buổi học: Vào lớp / Bắt đầu /\nKết thúc, điểm danh, hủy buổi" as UC_Session
-    usecase "Lớp học trực tuyến: nội dung buổi,\ntài liệu, giao bài, chấm bài" as UC_Teach
-    usecase "Dạy học thử,\nghi đánh giá đầu vào" as UC_Trial
-    usecase "Công dạy (theo giờ, tiền phạt),\nTK nhận lương (ADR-0006)" as UC_Pay
-    usecase "Nội quy & Quy định;\nVi phạm của tôi, giải trình" as UC_Rules
-  }
-}
-
-Applicant --> UC_Profile
-Applicant --> UC_Cv
 Applicant --> UC_Apply
-Applicant --> UC_Invite
-
 Tutor --> UC_Session
 Tutor --> UC_Teach
-Tutor --> UC_Trial
 Tutor --> UC_Pay
 Tutor --> UC_Rules
 
-@enduml
-
-@startuml 01-usecase-trung-tam
-skinparam linetype ortho
-skinparam shadowing false
-skinparam actorStyle awesome
-skinparam packageStyle rectangle
-skinparam ranksep 70
-skinparam usecase {
-  BackgroundColor #F5F9FF
-  BorderColor #3A6EA5
-}
-left to right direction
-title Use-case 3/3 - Trung tâm: Giáo vụ, Admin và job định kỳ
-
-actor "Giáo vụ\n(STAFF)" as Staff
-actor "Admin\n(chủ trung tâm)" as Admin
-actor "Job định kỳ\n(trong từng service)" as Cron <<system>>
-
-rectangle "TimGiaSu" {
-  package "Vận hành (Giáo vụ và Admin)" {
-    usecase "Duyệt hồ sơ gia sư\nvà Duyệt phụ huynh" as UC_Review
-    usecase "Yêu cầu học: đề xuất gia sư,\nxếp học thử, ghi danh" as UC_Match
-    usecase "Học sinh, lớp, lịch, hóa đơn,\nghi nhận / đảo thanh toán" as UC_Ops
-    usecase "Xử lý phản ánh,\nduyệt đánh giá" as UC_Dispute
-    usecase "Ghi vi phạm bằng tay;\nXem thông tin (mã GS / HS)" as UC_Violation
-  }
-  package "Chỉ Admin" {
-    usecase "Tuyển dụng: vòng CV, email mời,\nkết quả, nhận / từ chối" as UC_Recruit
-    usecase "Xét giải trình; cho thôi việc,\nchuyển lớp (BR-CL-08)" as UC_Decide
-    usecase "Duyệt Up Rank / Lên rank;\nđơn giá riêng khi đề xuất" as UC_Rank
-    usecase "Trả công theo lớp,\nkỳ chi trả, QR" as UC_Payroll
-    usecase "Bảng học phí, doanh thu,\nphân quyền, nhật ký" as UC_Admin
-  }
-  package "Tự động" {
-    usecase "Chốt hóa đơn ngày 1,\nquá hạn, rút ghi danh 7 ngày" as UC_Close
-    usecase "Tự phát hiện vi phạm,\ntự động trừ sau 3 ngày" as UC_Detect
-    usecase "Tự xác nhận buổi sau 48 giờ" as UC_AutoConfirm
-  }
-}
-
-Staff --> UC_Review
-Staff --> UC_Match
-Staff --> UC_Ops
-Staff --> UC_Dispute
-Staff --> UC_Violation
-
-Admin --> UC_Recruit
-Admin --> UC_Decide
-Admin --> UC_Rank
-Admin --> UC_Payroll
-Admin --> UC_Admin
-
-Cron --> UC_Close
-Cron --> UC_Detect
-Cron --> UC_AutoConfirm
+' ---------------- Bên phải: use case <-- tác nhân (đặt tác nhân sang phải)
+UC_Review <-- Staff
+UC_Match <-- Staff
+UC_Ops <-- Staff
+UC_Dispute <-- Staff
+UC_Recruit <-- Admin
+UC_Decide <-- Admin
+UC_Rank <-- Admin
+UC_Admin <-- Admin
+UC_Auto <-- Cron
 
 @enduml
