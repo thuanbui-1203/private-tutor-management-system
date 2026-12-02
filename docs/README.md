@@ -37,7 +37,7 @@ Mọi sơ đồ dùng nhãn tiếng Việt, gọi người dạy là "gia sư", 
 
 | File | Ảnh trong `out/` | Nội dung |
 |---|---|---|
-| [01-usecase.puml](diagrams/01-usecase.puml) | `01-usecase`, `01-usecase-gia-su`, `01-usecase-trung-tam` | Use-case: khách và gia đình; gia sư (ứng viên, đã nhận); Giáo vụ, Admin, job định kỳ |
+| [01-usecase.puml](diagrams/01-usecase.puml) | `01-usecase` | Use-case tổng quát, một sơ đồ cho mọi tác nhân: Khách, Gia đình (Học sinh, Phụ huynh), Ứng viên, Gia sư, Giáo vụ, Admin, Job định kỳ |
 | [02-architecture.puml](diagrams/02-architecture.puml) | `02-architecture` | Kiến trúc: web, gateway, 8 business service + database riêng, hạ tầng dùng chung |
 | [03-erd.puml](diagrams/03-erd.puml) | `03-erd` | ERD tổng quát cả hệ thống trong một sơ đồ: 8 database, bảng chính với cột chính; nét liền là khóa ngoại trong cùng database, nét đứt là id của service khác (đồng bộ qua event) |
 | [04-activity-attendance-billing.puml](diagrams/04-activity-attendance-billing.puml) | `04-activity-attendance-billing` | Activity: một buổi học (Vào lớp / Bắt đầu / Kết thúc, điểm danh, nội dung buổi, xác nhận) → học phí và tiền công |
