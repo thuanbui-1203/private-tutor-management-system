@@ -2,7 +2,7 @@
 ' Sequence diagram không dùng Graphviz: mũi tên luôn thẳng.
 
 @startuml 08-sequence-attendance-billing
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 skinparam responseMessageBelowArrow true
 title Sequence - Điểm danh, Outbox và consumer idempotent (billing, tutor-service)

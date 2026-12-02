@@ -1,13 +1,12 @@
 ' Architecture diagram - TimGiaSu (TMS) sau S1–S6: 9 service sau một API Gateway.
 ' Mỗi service có database riêng (ghi trong khung của service) để sơ đồ ít đường nối, mũi tên thẳng.
-' Máy không có Graphviz nên dùng smetana; smetana không vẽ được ortho nên dùng polyline.
+' Vẽ bằng Graphviz (dot), đường nối vuông góc (linetype ortho).
 
 @startuml 02-architecture
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 skinparam componentStyle rectangle
-skinparam nodesep 20
+skinparam nodesep 60
 skinparam ranksep 70
 skinparam component {
   BackgroundColor #F5F9FF
@@ -27,7 +26,7 @@ title Kiến trúc tổng thể - TimGiaSu (microservice, database per service)
 actor "Khách, học sinh, phụ huynh,\ngia sư, Giáo vụ, Admin" as Users
 
 component "Web TimGiaSu\nNext.js 16 :5173\n(chỉ gọi API Gateway)" as Web
-component "Firebase Authentication\n(Google / email, ID token,\ncustom claim userId + role)" as FBA
+component "Firebase Authentication\nđăng nhập qua Firebase SDK\n(Google / email, ID token,\ncustom claim userId + role)" as FBA
 
 component "API Gateway :8080\nxác thực ID token (checkRevoked)\nđường dẫn khách cho tìm kiếm công khai\nrate limit (Redis) · CORS · Access record" as GW
 database "Redis\n(rate limit)" as Redis
@@ -51,7 +50,7 @@ rectangle "Hạ tầng dùng chung" as Infra {
 }
 
 Users --> Web
-Web -right-> FBA : đăng nhập\n(Firebase SDK)
+Web -right-> FBA
 Web --> GW : HTTPS / REST\nBearer ID token
 GW -right-> Redis
 

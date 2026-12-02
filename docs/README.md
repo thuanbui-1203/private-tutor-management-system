@@ -52,12 +52,12 @@ Mọi sơ đồ dùng nhãn tiếng Việt, gọi người dạy là "gia sư", 
 | [13-activity-tra-cong.puml](diagrams/13-activity-tra-cong.puml) | `13-activity-tra-cong` | Activity: tiền công theo giờ, trang trả công theo lớp (doanh thu, phần của trung tâm), kỳ chi trả |
 | [14-activity-gia-dinh.puml](diagrams/14-activity-gia-dinh.puml) | `14-activity-gia-dinh` | Activity: đăng ký học sinh, liên kết gia đình bằng mã, Duyệt phụ huynh, người thanh toán |
 
-**Mũi tên thẳng:** sơ đồ activity và sequence luôn vẽ mũi tên thẳng. Use-case, kiến trúc, ERD và state dùng bố cục `smetana` (máy không có Graphviz); smetana không hỗ trợ `skinparam linetype ortho` nên mọi file đặt `skinparam linetype polyline` và được bố cục để ít đường nối (mỗi tác nhân tối đa 5 use case, kiến trúc nối theo nhóm, ERD tách theo service). Nếu máy có Graphviz, bỏ dòng `!pragma layout smetana` và đổi sang `skinparam linetype ortho` để có mũi tên vuông góc.
+**Mũi tên thẳng:** sơ đồ được vẽ bằng **Graphviz** (`dot`, cài bằng `winget install Graphviz.Graphviz`). Use-case, kiến trúc, ERD, activity và sequence dùng `skinparam linetype ortho` (đường nối vuông góc). Riêng sơ đồ state (09) dùng `skinparam linetype polyline` (đoạn thẳng, không cong) vì với ortho Graphviz đặt nhãn chồng lên nhau.
 
 Lệnh render lại (chạy ở thư mục gốc repo; `PLANTUML_LIMIT_SIZE` để ảnh rộng hơn 4096px không bị cắt):
 
 ```bash
-java -DPLANTUML_LIMIT_SIZE=16384 -jar ~/.vscode/extensions/jebbs.plantuml-2.18.1/plantuml.jar -charset UTF-8 -tpng -o out docs/diagrams/*.puml
+java -DPLANTUML_LIMIT_SIZE=16384 -jar ~/.vscode/extensions/jebbs.plantuml-2.18.1/plantuml.jar -graphvizdot "C:/Program Files/Graphviz/bin/dot.exe" -charset UTF-8 -tpng -o out docs/diagrams/*.puml
 ```
 
 ## Tóm tắt kiến trúc

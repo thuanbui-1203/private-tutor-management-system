@@ -2,8 +2,7 @@
 ' Activity diagram không dùng Graphviz: mũi tên luôn thẳng.
 
 @startuml 12-activity-len-rank
-!pragma layout smetana
-skinparam linetype polyline
+skinparam linetype ortho
 skinparam shadowing false
 skinparam ActivityBackgroundColor #F5F9FF
 skinparam ActivityBorderColor #3A6EA5
